@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.1-beta.1
+
+- Correção: os tiros agora nascem na ponta da arma em qualquer direção,
+  sem parecer que saem do chão.
+- Correção: as pernas acompanham a direção da corrida, sem movimento de
+  andar para trás.
+
 ## v0.4.0-beta.1
 
 - Abertura animada do nome do jogo (tocar pula) e 4 mapas escolhíveis

@@ -1,4 +1,4 @@
-# SALTO ZERO — v0.4.0
+# SALTO ZERO — v0.4.1
 
 Arena shooter 2D lateral original: estação orbital roxo/ciano/laranja, pulo duplo
 com propulsor, joystick direito de mira/tiro e partida de **5 minutos**
@@ -67,6 +67,18 @@ sintetizado em código — nenhum asset externo.
   números ou card trocam de arma · `R` recarrega · `P`/`Esc` pausa.
 - Multitouch real com vários dedos, áreas de toque generosas, feedback visual
   ao apertar, buffer de pulo e tolerância de borda (coyote time).
+
+## O que a v0.4.1 corrige
+
+- **Tiros nascem na ponta da arma desenhada** em qualquer direção (frente,
+  trás, cima, baixo e diagonais), para jogador e bots e nas 12 armas.
+  Desenho, projétil, clarão, cápsulas, rastro e linha de mira usam a mesma
+  geometria do cano; o rastro não atravessa mais o personagem nem desenha
+  uma linha pontilhada até o chão.
+- **Corrida na direção certa:** a fase das pernas acompanha o sinal e a
+  velocidade do deslocamento, sem parecer andar para trás ao correr para a
+  esquerda e sem deslizar o pé plantado. Mirando ao contrário do movimento,
+  pernas e botas seguem o deslocamento e o tronco vira para a mira.
 
 ## O que a v0.4 entrega
 

@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.4.0 — arena shooter 2D original.
+/* SALTO ZERO v0.4.1 — arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -1217,6 +1217,92 @@ function reloadProgress(f){
   return clamp(1-f.reloadT/f.reloadDur,0,1);
 }
 function nearPlayer(f,d){return player&&dist2(f.x,f.y,player.x,player.y)<d*d;}
+
+// Geometria única do lutador: desenho, projétil, clarão, cápsula e linha de
+// mira usam exatamente os mesmos pontos. Antes o tiro nascia de uma fórmula
+// no centro do corpo, enquanto a arma desenhada ficava deslocada pelo
+// ombro/tronco — mirando para cima, a trajetória parecia sair do chão.
+const FIGHTER_BODY_SCALE=1.09,FIGHTER_GUN_SCALE=1.07,RUN_STRIDE=19;
+const RUN_PHASE_PER_PX=1/(RUN_STRIDE*FIGHTER_BODY_SCALE);
+// Ponta real do cano no desenho de cada arma (coordenada local de drawGunShape).
+const WEAPON_MUZZLE_X={pistol:22,smg:33,rifle:41,shotgun:37,sniper:51,heavy:45,
+  grenade:37,rocket:40,energy:36,rail:40,plasma:35,cryo:44};
+// Centro do projétil nasce um pouco à frente da ponta, para a traseira do
+// desenho do projétil começar no cano e nunca atravessar o personagem.
+const WEAPON_SPAWN_AHEAD={pistol:3,smg:3,rifle:3,shotgun:3,sniper:6,heavy:3,
+  grenade:8,rocket:11,energy:10,rail:6,plasma:7,cryo:10};
+function fighterRunPose(f){
+  const run=f.onGround&&Math.abs(f.vx)>30;
+  const phase=f.runPhase||0;
+  const moveDir=Math.abs(f.vx)>30?Math.sign(f.vx):f.facing;
+  const bob=run?Math.abs(Math.sin(phase))*2.6:Math.sin(state.time*2.2+f.idx)*1.1;
+  const hipY=9,footY=31;
+  let feet,knees;
+  if(run){
+    const s1=Math.sin(phase),s2=Math.sin(phase+Math.PI);
+    const lift1=Math.max(0,Math.cos(phase)),lift2=Math.max(0,-Math.cos(phase));
+    feet=[[-3+s1*RUN_STRIDE,footY-lift1*10],[4+s2*RUN_STRIDE,footY-lift2*10]];
+    knees=[[-3+s1*(RUN_STRIDE/2)+moveDir*(5+lift1*6),20-lift1*4],
+           [4+s2*(RUN_STRIDE/2)+moveDir*(5+lift2*6),20-lift2*4]];
+  }else if(!f.onGround){
+    const d=f.facing,rising=f.vy<-120,falling=f.vy>260;
+    feet=rising?[[d*-10,footY-4],[d*13,footY-16]]
+      :falling?[[d*-12,footY-12],[d*11,footY-6]]:[[d*-9,footY-7],[d*12,footY-13]];
+    knees=rising?[[d*-3,20],[d*8,15]]:falling?[[d*-5,16],[d*6,19]]:[[d*-2,19],[d*7,17]];
+  }else{
+    const d=f.facing;
+    feet=[[d*-8,footY],[d*9,footY]];
+    knees=[[d*-6,20],[d*7,20]];
+  }
+  return {run,phase,moveDir,bootDir:run?moveDir:f.facing,bob,hipY,footY,feet,knees};
+}
+function advanceRunPhase(f,dt){
+  // Sinal pela velocidade: correr para a esquerda gira o ciclo ao contrário.
+  // Sem o sinal, as pernas faziam o movimento de andar para trás nesse sentido.
+  if(f.onGround&&Math.abs(f.vx)>30)f.runPhase+=f.vx*dt*RUN_PHASE_PER_PX;
+  else if(!f.onGround)f.runPhase+=f.vx*dt*RUN_PHASE_PER_PX*0.35;
+  f.runPhase%=Math.PI*2;
+  return f.runPhase;
+}
+function fighterGunPose(f){
+  const runPose=fighterRunPose(f),dir=f.facing;
+  const recoilKick=f.recoilT>0?f.recoilT/130*0.06:0;
+  const flinch=f.flinchT>0?Math.sin(clamp(f.flinchT/0.18,0,1)*Math.PI)*0.14:0;
+  const leanRot=dir*clamp(f.aimPitch||0,-1.15,1.15)*0.52-dir*(recoilKick+flinch)
+    +(runPose.run?dir*0.07:Math.sin(state.time*2.2+f.idx)*0.012);
+  const rotPt=(px,py)=>{const c=Math.cos(leanRot),sn=Math.sin(leanRot);
+    return [px*c-(py-4)*sn,4+px*sn+(py-4)*c];};
+  const shoulderBack=rotPt(-dir*11,-22),shoulderFront=rotPt(dir*11,-22);
+  const shoulderC=rotPt(0,-20);
+  const w=WEAPONS[f.weapon];
+  const recoil=f.recoilT>0?f.recoilT/130*5.5:0;
+  const pickupRaise=f.pickupAnimT>0?Math.sin(clamp(1-f.pickupAnimT/0.55,0,1)*Math.PI)*9:0;
+  const swapLift=f.swapAnimT>0?Math.sin(clamp(f.swapAnimT/0.22,0,1)*Math.PI)*7:0;
+  const ax=Math.cos(f.aim),ay=Math.sin(f.aim);
+  const gunLocal=[shoulderC[0]+ax*(15-recoil),
+                  shoulderC[1]+8+ay*(15-recoil)-pickupRaise+swapLift];
+  const muzzleLocal=[gunLocal[0]+ax*WEAPON_MUZZLE_X[f.weapon]*FIGHTER_GUN_SCALE,
+                     gunLocal[1]+ay*WEAPON_MUZZLE_X[f.weapon]*FIGHTER_GUN_SCALE];
+  const gunYAxis=ax>=0?[-ay,ax]:[ay,-ax]; // eixo +y do desenho da arma (com flip)
+  const ejectLocal=[gunLocal[0]+ax*7-gunYAxis[0]*7,
+                    gunLocal[1]+ay*7-gunYAxis[1]*7];
+  const handBack=[gunLocal[0]+ax*2,gunLocal[1]+ay*2+5];
+  const gripDist=Math.min(26,w.len*0.55);
+  const handFront=[gunLocal[0]+ax*gripDist,gunLocal[1]+ay*gripDist+4];
+  let bodyScaleX=1,bodyScaleY=1;
+  if(f.landT>0){
+    bodyScaleY=1-Math.sin(clamp(f.landT/0.18,0,1)*Math.PI)*0.10;
+    bodyScaleX=2-bodyScaleY>1.1?1.08:1+(1-bodyScaleY)*0.8;
+  }
+  const toWorld=p=>({
+    x:f.x+FIGHTER_BODY_SCALE*bodyScaleX*p[0],
+    y:f.y-runPose.bob+31+FIGHTER_BODY_SCALE*bodyScaleY*(p[1]-31),
+  });
+  return {runPose,leanRot,shoulderBack,shoulderFront,shoulderC,
+    gunLocal,muzzleLocal,ejectLocal,handBack,handFront,gunYAxis,
+    bodyScaleX,bodyScaleY,toWorld,
+    gun:toWorld(gunLocal),muzzle:toWorld(muzzleLocal),eject:toWorld(ejectLocal)};
+}
 function tryShoot(f,extraSpread){
   const w=WEAPONS[f.weapon],inv=f.inv[f.weapon];
   if(!inv||f.cooldown>0||f.reloadT>0||!f.alive)return false;
@@ -1226,12 +1312,13 @@ function tryShoot(f,extraSpread){
   }
   inv.mag--;f.cooldown=w.rate;f.muzzle=80;f.recoilT=130;f.shootAnimT=0.16;
   if(f.isPlayer)state.stats.shots++;
-  const gx=f.x+Math.cos(f.aim)*(w.len+14),gy=f.y-10+Math.sin(f.aim)*(w.len+14);
+  const pose=fighterGunPose(f),ahead=WEAPON_SPAWN_AHEAD[w.id]||3;
+  const gx=pose.muzzle.x+Math.cos(f.aim)*ahead,gy=pose.muzzle.y+Math.sin(f.aim)*ahead;
   const spread=w.spread+(extraSpread||0);
   for(let i=0;i<w.pellets;i++){
     const a=f.aim+rand(-spread,spread)+(w.pellets>1?(i/(w.pellets-1)-0.5)*w.spread*1.7:0);
     state.bullets.push({
-      x:gx,y:gy,vx:Math.cos(a)*w.speed,vy:Math.sin(a)*w.speed,
+      x:gx,y:gy,vx:Math.cos(a)*w.speed,vy:Math.sin(a)*w.speed,age:0,spawnAhead:ahead,
       dmg:w.dmg,owner:f,weapon:w.id,color:w.color,life:w.life,
       pierce:!!w.pierce,explosive:!!w.explosive,splash:w.splash||0,
       grav:w.grav||0,homing:!!w.homing,slow:!!w.slow,
@@ -1239,14 +1326,17 @@ function tryShoot(f,extraSpread){
       hitSet:new Set(),
     });
   }
-  burst(gx,gy,w.id==="shotgun"||w.id==="sniper"?10:4,"#ffcf7a",210,0.15,3);
-  // cápsulas ejetadas nas armas balísticas
+  burst(pose.muzzle.x,pose.muzzle.y,w.id==="shotgun"||w.id==="sniper"?10:4,"#ffcf7a",210,0.15,3);
+  // cápsulas ejetadas da janela da arma desenhada, para cima/trás do cano
   if(["pistol","smg","rifle","shotgun","sniper","heavy"].includes(w.id)){
-    const side=f.facing;
-    for(let i=0;i<(w.id==="shotgun"?3:1);i++)
-      state.particles.push({x:f.x+Math.cos(f.aim)*16,y:f.y-16+Math.sin(f.aim)*10,
-        vx:-side*rand(55,120)+rand(-25,25),vy:rand(-190,-110),life:rand(0.45,0.7),maxLife:0.7,
-        color:"#ffcf7a",size:2.6,grav:900});
+    const upX=-pose.gunYAxis[0],upY=-pose.gunYAxis[1];
+    for(let i=0;i<(w.id==="shotgun"?3:1);i++){
+      const up=rand(105,175),back=rand(25,70);
+      state.particles.push({x:pose.eject.x,y:pose.eject.y,
+        vx:upX*up-Math.cos(f.aim)*back+rand(-18,18),
+        vy:upY*up-Math.sin(f.aim)*back+rand(-18,18),
+        life:rand(0.45,0.7),maxLife:0.7,color:"#ffcf7a",size:2.6,grav:900});
+    }
   }
   f.vx-=Math.cos(f.aim)*w.recoil;
   sfxAt(w.sfx,f.x,f.y,f.isPlayer?1:0.92);
@@ -1264,8 +1354,9 @@ function tryShoot(f,extraSpread){
 }
 function breakWeapon(f,id){
   if(id==="pistol"||!f.inv[id])return false;
+  const pose=f.weapon===id?fighterGunPose(f):null;
   delete f.inv[id];
-  burst(f.x+Math.cos(f.aim)*22,f.y-10+Math.sin(f.aim)*22,20,"#ffb35c",280,0.5,3.6,500);
+  burst(pose?pose.gun.x:f.x,pose?pose.gun.y:f.y-10,20,"#ffb35c",280,0.5,3.6,500);
   sfxAt("weaponBreak",f.x,f.y,f.isPlayer?1:0.85);
   if(f.isPlayer)addText(f.x,f.y-78,"💥 "+WEAPONS[id].name+" QUEBROU!","#ff7a7a",18);
   if(f.weapon===id){
@@ -1591,8 +1682,7 @@ function moveFighter(f,dt,moveDir){
     f.jumps=1; // saiu da borda: ainda tem o propulsor
   }
   if(f.y>WORLD.h+160)damage(f,999,null,null);
-  if(f.onGround&&Math.abs(f.vx)>30)f.runPhase+=dt*Math.abs(f.vx)*0.045;
-  else if(!f.onGround)f.runPhase+=dt*2;
+  advanceRunPhase(f,dt);
   if(f.slowT>0&&Math.random()<dt*14)
     state.particles.push({x:f.x+rand(-16,16),y:f.y+rand(-26,26),vx:rand(-20,20),vy:rand(-30,10),
       life:0.5,maxLife:0.5,color:"#bffcff",size:2.4,grav:0});
@@ -1684,7 +1774,7 @@ function updatePlayer(dt){
 function updateBullets(dt){
   for(let i=state.bullets.length-1;i>=0;i--){
     const b=state.bullets[i];
-    b.life-=dt;
+    b.life-=dt;b.age=(b.age||0)+dt;
     if(b.grav)b.vy+=b.grav*dt;
     if(b.homing){
       if(!b.target||!b.target.alive)b.target=nearestEnemy(b.owner,900);
@@ -1695,8 +1785,10 @@ function updateBullets(dt){
         const sp=Math.hypot(b.vx,b.vy);
         b.vx=Math.cos(next)*sp;b.vy=Math.sin(next)*sp;
       }
-      if(Math.random()<0.85)
-        state.particles.push({x:b.x,y:b.y,vx:rand(-24,24),vy:rand(-24,24),life:0.35,maxLife:0.35,color:"#c792ff",size:3.2,grav:0});
+      // rastro curto: o antigo durava o bastante para desenhar uma linha
+      // pontilhada do projétil até perto do chão quando ele subia
+      if(Math.random()<dt*26)
+        state.particles.push({x:b.x,y:b.y,vx:rand(-24,24),vy:rand(-24,24),life:0.18,maxLife:0.18,color:"#c792ff",size:3.2,grav:0});
     }
     const steps=(b.weapon==="rail"||b.weapon==="sniper")?5:3;
     let dead=b.life<=0;
@@ -1704,8 +1796,8 @@ function updateBullets(dt){
     for(let s=0;s<steps&&!dead;s++){
       const prevY=b.y;
       b.x+=b.vx*dt/steps;b.y+=b.vy*dt/steps;
-      if(b.weapon==="rocket"&&Math.random()<0.8)
-        state.particles.push({x:b.x,y:b.y,vx:rand(-30,30),vy:rand(-30,30),life:0.4,maxLife:0.4,color:"#ffb35c",size:3.4,grav:-160});
+      if(b.weapon==="rocket"&&Math.random()<dt*10)
+        state.particles.push({x:b.x,y:b.y,vx:rand(-30,30),vy:rand(-30,30),life:0.24,maxLife:0.24,color:"#ffb35c",size:3.4,grav:-160});
       if(b.x<16||b.x>WORLD.w-16||b.y<8||b.y>WORLD.h-4){
         if(b.explosive)explode(clamp(b.x,24,WORLD.w-24),clamp(b.y,24,WORLD.h-24),b.owner,b.weapon);
         dead=true;break;
@@ -2240,12 +2332,11 @@ function limb(x1,y1,x2,y2,x3,y3,width,color){
   ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.stroke();
 }
 function drawFighterBody(f){
-  const run=f.onGround&&Math.abs(f.vx)>30;
-  const phase=f.runPhase;
-  const bob=run?Math.abs(Math.sin(phase))*2.6:Math.sin(state.time*2.2+f.idx)*1.1;
-  const dir=f.facing;
-  ctx.save();ctx.translate(f.x,f.y-bob);ctx.translate(0,31);ctx.scale(1.09,1.09);ctx.translate(0,-31);
-  if(f.landT>0){const sq=1-Math.sin(clamp(f.landT/0.18,0,1)*Math.PI)*0.10;ctx.translate(0,31*(1-sq));ctx.scale(2-sq>1.1?1.08:1+(1-sq)*0.8,sq);}
+  const pose=fighterGunPose(f),runPose=pose.runPose;
+  const run=runPose.run,bob=runPose.bob,dir=f.facing;
+  ctx.save();ctx.translate(f.x,f.y-bob);ctx.translate(0,31);
+  ctx.scale(FIGHTER_BODY_SCALE,FIGHTER_BODY_SCALE);ctx.translate(0,-31);
+  if(f.landT>0){ctx.translate(0,31*(1-pose.bodyScaleY));ctx.scale(pose.bodyScaleX,pose.bodyScaleY);}
   // mochila propulsora atrás
   ctx.fillStyle="#2b2b44";rr(ctx,-dir*17-6,-26,12,28,5);ctx.fill();
   ctx.fillStyle=f.accent;ctx.fillRect(-dir*17-6,-26,12,6);
@@ -2257,22 +2348,8 @@ function drawFighterBody(f){
     ctx.fillStyle=fg;ctx.beginPath();
     ctx.moveTo(-dir*17-5,2);ctx.lineTo(-dir*17+5,2);ctx.lineTo(-dir*17,2+fl+15);ctx.closePath();ctx.fill();
   }
-  // pernas humanoides (coxa + canela + bota), animadas
-  const hipY=9,footY=31;
-  let feet,knees;
-  if(run){
-    const s1=Math.sin(phase),s2=Math.sin(phase+Math.PI);
-    const lift1=Math.max(0,Math.cos(phase)),lift2=Math.max(0,-Math.cos(phase));
-    feet=[[-3+s1*16,footY-lift1*10],[4+s2*16,footY-lift2*10]];
-    knees=[[-3+s1*8+dir*(5+lift1*6),20-lift1*4],[4+s2*8+dir*(5+lift2*6),20-lift2*4]];
-  }else if(!f.onGround){
-    const rising=f.vy<-120, falling=f.vy>260;
-    feet=rising?[[-10,footY-4],[13,footY-16]]:falling?[[-12,footY-12],[11,footY-6]]:[[-9,footY-7],[12,footY-13]];
-    knees=rising?[[-3,20],[8,15]]:falling?[[-5,16],[6,19]]:[[-2,19],[7,17]];
-  }else{
-    feet=[[-8,footY],[9,footY]];
-    knees=[[-6,20],[7,20]];
-  }
+  // pernas humanoides (coxa + canela + bota), animadas na direção do movimento
+  const {hipY,feet,knees,bootDir}=runPose;
   const legColor=f.type==="robot"?"#5d7186":"#262640";
   limb(-4,hipY,knees[0][0],knees[0][1],feet[0][0],feet[0][1],8.5,legColor);
   limb(5,hipY,knees[1][0],knees[1][1],feet[1][0],feet[1][1],8.5,legColor);
@@ -2281,20 +2358,15 @@ function drawFighterBody(f){
   ctx.fillStyle="rgba(255,255,255,0.35)";
   ctx.beginPath();ctx.arc(knees[0][0]-1.5,knees[0][1]-1.8,2,0,6.29);ctx.arc(knees[1][0]-1.5,knees[1][1]-1.8,2,0,6.29);ctx.fill();
   ctx.fillStyle=f.accent;
-  rr(ctx,feet[0][0]-4,feet[0][1]-3.5,14,6.5,3);ctx.fill();
-  rr(ctx,feet[1][0]-4,feet[1][1]-3.5,14,6.5,3);ctx.fill();
+  const bootX=foot=>foot[0]-(bootDir>0?4:10); // ponta da bota para onde ele anda
+  rr(ctx,bootX(feet[0]),feet[0][1]-3.5,14,6.5,3);ctx.fill();
+  rr(ctx,bootX(feet[1]),feet[1][1]-3.5,14,6.5,3);ctx.fill();
   ctx.fillStyle="#14142a";
-  ctx.fillRect(feet[0][0]-4,feet[0][1]+1.8,14,2.2);ctx.fillRect(feet[1][0]-4,feet[1][1]+1.8,14,2.2);
+  ctx.fillRect(bootX(feet[0]),feet[0][1]+1.8,14,2.2);
+  ctx.fillRect(bootX(feet[1]),feet[1][1]+1.8,14,2.2);
   // quadril + tronco proporcional (tronco/cabeça inclinam conforme a mira)
   ctx.fillStyle="#1c1c30";rr(ctx,-11,3,22,10,4);ctx.fill();
-  const recoilKick=f.recoilT>0?f.recoilT/130*0.06:0;
-  const flinch=f.flinchT>0?Math.sin(clamp(f.flinchT/0.18,0,1)*Math.PI)*0.14:0;
-  const leanRot=dir*clamp(f.aimPitch||0,-1.15,1.15)*0.52-dir*(recoilKick+flinch)
-    +(run?dir*0.07:Math.sin(state.time*2.2+f.idx)*0.012);
-  const rotPt=(px,py)=>{const c=Math.cos(leanRot),sn=Math.sin(leanRot);
-    return [px*c-(py-4)*sn,4+px*sn+(py-4)*c];};
-  const shoulderBack=rotPt(-dir*11,-22), shoulderFront=rotPt(dir*11,-22);
-  const shoulderC=rotPt(0,-20);
+  const {leanRot,shoulderBack,shoulderFront}=pose;
   ctx.save();ctx.translate(0,4);ctx.rotate(leanRot);ctx.translate(0,-4);
   const tg=ctx.createLinearGradient(-14,-28,14,10);
   tg.addColorStop(0,f.body);tg.addColorStop(1,f.accent);
@@ -2363,14 +2435,7 @@ function drawFighterBody(f){
   }
   ctx.restore();
   // braços (2) segurando a arma na direção da mira + arma detalhada
-  const w=WEAPONS[f.weapon];
-  const recoil=f.recoilT>0?f.recoilT/130*5.5:0;
-  const pickupRaise=f.pickupAnimT>0?Math.sin(clamp(1-f.pickupAnimT/0.55,0,1)*Math.PI)*9:0;
-  const gunX=shoulderC[0]+Math.cos(f.aim)*(15-recoil),
-        gunY=shoulderC[1]+8+Math.sin(f.aim)*(15-recoil)-pickupRaise;
-  const handBack=[gunX+Math.cos(f.aim)*2,gunY+Math.sin(f.aim)*2+5];
-  const gripDist=Math.min(26,w.len*0.55);
-  const handFront=[gunX+Math.cos(f.aim)*gripDist,gunY+Math.sin(f.aim)*gripDist+4];
+  const [gunX,gunY]=pose.gunLocal,{handBack,handFront}=pose;
   const armColor=f.type==="alien"?f.body:f.accent;
   // braço de trás (ombro oposto) até a empunhadura
   limb(shoulderBack[0],shoulderBack[1],(shoulderBack[0]+handBack[0])/2,(shoulderBack[1]+handBack[1])/2+10,handBack[0],handBack[1],7.5,armColor);
@@ -2378,17 +2443,16 @@ function drawFighterBody(f){
   ctx.beginPath();ctx.arc((shoulderBack[0]+handBack[0])/2,(shoulderBack[1]+handBack[1])/2+10,4.6,0,6.29);ctx.fill();
   // arma (vira sem ficar de cabeça para baixo)
   const reloadTilt=f.reloadT>0?Math.sin(reloadProgress(f)*Math.PI)*0.55:0;
-  const swapLift=f.swapAnimT>0?Math.sin(clamp(f.swapAnimT/0.22,0,1)*Math.PI)*7:0;
-  ctx.save();ctx.translate(gunX,gunY+swapLift);ctx.rotate(f.aim+reloadTilt*(Math.cos(f.aim)>=0?1:-1));
+  ctx.save();ctx.translate(gunX,gunY);ctx.rotate(f.aim+reloadTilt*(Math.cos(f.aim)>=0?1:-1));
   if(Math.cos(f.aim)<0)ctx.scale(1,-1);
-  drawGunShape(ctx,f.weapon,1.07);
+  drawGunShape(ctx,f.weapon,FIGHTER_GUN_SCALE);
   if(f.reloadT>0){
     const rp=reloadProgress(f),drop=Math.sin(clamp(rp*1.15,0,1)*Math.PI)*13;
     ctx.fillStyle="#22223e";rr(ctx,-1,7+drop,8,13,2);ctx.fill();
     ctx.fillStyle="#ffd76a";ctx.fillRect(1,9+drop,4,3);
   }
   if(f.muzzle>0){
-    const mx=w.len*1.07+2;
+    const mx=WEAPON_MUZZLE_X[f.weapon]*FIGHTER_GUN_SCALE+1;
     ctx.fillStyle="rgba(255,220,130,0.95)";
     ctx.beginPath();
     ctx.moveTo(mx,-7);ctx.lineTo(mx+23+Math.random()*13,0);ctx.lineTo(mx,7);ctx.lineTo(mx+6,0);
@@ -2419,11 +2483,15 @@ function drawFighterBody(f){
 function drawBullets(){
   for(const b of state.bullets){
     const a=Math.atan2(b.vy,b.vx);
+    // O rastro só cresce com a distância já percorrida: nunca passa para
+    // trás da ponta do cano de onde o projétil nasceu.
+    const traveled=(b.age||0)*Math.hypot(b.vx,b.vy);
+    const tail=full=>Math.min(full,(b.spawnAhead||3)+traveled);
     ctx.save();ctx.translate(b.x,b.y);ctx.rotate(a);
     if(b.weapon==="rocket"){
       ctx.fillStyle="#e8ecf5";rr(ctx,-11,-4.5,20,9,4);ctx.fill();
       ctx.fillStyle="#ff8a2a";ctx.beginPath();ctx.moveTo(9,-4.5);ctx.lineTo(16,0);ctx.lineTo(9,4.5);ctx.closePath();ctx.fill();
-      ctx.fillStyle="rgba(255,170,60,0.9)";ctx.beginPath();ctx.moveTo(-11,-3);ctx.lineTo(-20-Math.random()*8,0);ctx.lineTo(-11,3);ctx.closePath();ctx.fill();
+      ctx.fillStyle="rgba(255,170,60,0.9)";ctx.beginPath();ctx.moveTo(-11,-3);ctx.lineTo(-tail(20+Math.random()*8),0);ctx.lineTo(-11,3);ctx.closePath();ctx.fill();
     }else if(b.weapon==="grenade"){
       ctx.fillStyle="#2e4d14";ctx.beginPath();ctx.arc(0,0,7.5,0,6.29);ctx.fill();
       ctx.fillStyle="#9dff57";ctx.beginPath();ctx.arc(-2,-2,3,0,6.29);ctx.fill();
@@ -2431,25 +2499,25 @@ function drawBullets(){
     }else if(b.weapon==="plasma"){
       ctx.shadowColor="#c792ff";ctx.shadowBlur=16;
       ctx.fillStyle="#f3e8ff";ctx.beginPath();ctx.arc(0,0,7,0,6.29);ctx.fill();
-      ctx.fillStyle="#c792ff";ctx.beginPath();ctx.ellipse(-6,0,11,5,0,0,6.29);ctx.fill();
+      ctx.fillStyle="#c792ff";ctx.beginPath();ctx.ellipse(11-tail(17),0,11,5,0,0,6.29);ctx.fill();
     }else if(b.weapon==="energy"){
       ctx.shadowColor="#ff6ee7";ctx.shadowBlur=14;
       ctx.fillStyle="#ffd7fb";ctx.beginPath();ctx.ellipse(0,0,10,4.4,0,0,6.29);ctx.fill();
-      ctx.fillStyle="#ff6ee7";ctx.beginPath();ctx.ellipse(-4,0,9,3,0,0,6.29);ctx.fill();
+      ctx.fillStyle="#ff6ee7";ctx.beginPath();ctx.ellipse(9-tail(13),0,9,3,0,0,6.29);ctx.fill();
     }else if(b.weapon==="cryo"){
       ctx.shadowColor="#9be9ff";ctx.shadowBlur=12;
       ctx.fillStyle="#eaffff";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-4,-4.5);ctx.lineTo(-8,0);ctx.lineTo(-4,4.5);ctx.closePath();ctx.fill();
-      ctx.fillStyle="#9be9ff";ctx.beginPath();ctx.ellipse(-9,0,8,2.8,0,0,6.29);ctx.fill();
+      ctx.fillStyle="#9be9ff";ctx.beginPath();ctx.ellipse(8-tail(17),0,8,2.8,0,0,6.29);ctx.fill();
     }else if(b.weapon==="rail"||b.weapon==="sniper"){
       ctx.shadowColor=b.color;ctx.shadowBlur=16;
       ctx.strokeStyle=b.weapon==="rail"?"rgba(125,243,255,0.55)":"rgba(163,255,215,0.5)";
       ctx.lineWidth=7;ctx.lineCap="round";
-      ctx.beginPath();ctx.moveTo(-54,0);ctx.lineTo(4,0);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-tail(54),0);ctx.lineTo(4,0);ctx.stroke();
       ctx.strokeStyle="#eaffff";ctx.lineWidth=2.6;
-      ctx.beginPath();ctx.moveTo(-54,0);ctx.lineTo(6,0);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-tail(54),0);ctx.lineTo(6,0);ctx.stroke();
     }else{
       ctx.strokeStyle=b.color;ctx.lineWidth=b.weapon==="shotgun"?3:3.6;ctx.lineCap="round";
-      ctx.beginPath();ctx.moveTo(-17,0);ctx.lineTo(3,0);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-tail(17),0);ctx.lineTo(3,0);ctx.stroke();
       ctx.fillStyle="#fff7dd";ctx.beginPath();ctx.arc(3,0,2.4,0,6.29);ctx.fill();
     }
     ctx.restore();
@@ -2618,9 +2686,10 @@ function render(){
   if(state.mode==="playing"&&player.alive&&(aim.active||mouse.down||keys["j"]||keys["f"]||touch.aimJoy.firing)){
     ctx.strokeStyle="rgba(125,243,255,0.30)";
     ctx.lineWidth=2/zoom+0.8;ctx.setLineDash([4,9]);
+    const muzzle=fighterGunPose(player).muzzle;
     ctx.beginPath();
-    ctx.moveTo(player.x+Math.cos(player.aim)*56,player.y-10+Math.sin(player.aim)*56);
-    ctx.lineTo(player.x+Math.cos(player.aim)*150,player.y-10+Math.sin(player.aim)*150);
+    ctx.moveTo(muzzle.x+Math.cos(player.aim)*10,muzzle.y+Math.sin(player.aim)*10);
+    ctx.lineTo(muzzle.x+Math.cos(player.aim)*104,muzzle.y+Math.sin(player.aim)*104);
     ctx.stroke();ctx.setLineDash([]);
   }
   if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")for(const f of state.fighters)drawFighter(f);
@@ -2721,6 +2790,7 @@ window.__SALTO__={
   loadMap,mapById,openMapSelect,finishSplash,breakWeapon,setAimMode,updateAimJoystick,resetAimJoystick,
   startGame,pauseGame,resumeGame,damage,swapWeapon,selectWeapon,giveWeapon,ownedWeapons,
   jump,endMatch,tryShoot,nearestEnemy,teleportFighter,respawnPickup,startReload,reloadProgress,
+  fighterGunPose,fighterRunPose,advanceRunPhase,WEAPON_MUZZLE_X,WEAPON_SPAWN_AHEAD,
   cameraZoom,setCamera,save,playerRank,totalAmmo,updateCards,touch,keys,aim,mouse,
   setControlScheme,resetLayout,openSettings,closeSettings,openLayoutEditor,closeLayoutEditor,
   controlsForScheme,applyControlSettings,refreshTouchUI,playerMoveInput,updateAimFromScreen,
@@ -2730,6 +2800,6 @@ window.__SALTO__={
   get audio(){return {ctx:AC?AC.state:null,musicSteps:audioStats.musicSteps,shots:audioStats.shots,
     musicGain:musicGain?musicGain.gain.value:0};},
   get player(){return player;},
-  version:"0.4.0",
+  version:"0.4.1",
 };
 if(new URLSearchParams(location.search).get("autostart")==="1"){finishSplash();startGame();}
