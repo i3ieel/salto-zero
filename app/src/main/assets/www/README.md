@@ -1,18 +1,24 @@
-# SALTO ZERO — v0.8.1-beta.1
+# SALTO ZERO — v0.8.2-beta.1
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
 Equipe x Equipe, Capturar o Núcleo, Defender a Área e Sobrevivência em
 ondas) contra bots com personalidade. A Estação Aurora é a nave inteira —
-o próprio mapa tem formato de nave (proa com nome, cúpula da ponte, motores
-com chama, quilha e asas solares), com salas separadas por paredes de
+o próprio mapa tem formato de nave (casco afunilado com proa pontuda e nome,
+cúpula da ponte, motores com chama na popa e quilha curva), com conveses
+estreitos no topo/fundo e largos no meio, salas separadas por paredes de
 verdade, portas planas 2D que abrem para cima com sensor
 vermelho/amarelo/verde, elevadores, câmaras de descompressão e gravidade
 baixa fora do casco. A aura só aparece ao coletar kit médico (verde,
 regenerando), ao coletar escudo (azul) e quando o escudo absorve dano no
 impacto — nunca permanente — seguindo o corpo como uma segunda pele. Os
-eventos de cada mapa ganharam banner grande com contagem regressiva, barra
-de duração, alarmes nas bordas e efeito inconfundível. Os **8 personagens** (humano, humana, alienígena, robô, zumbi, mutante,
+eventos de cada mapa têm efeito inconfundível no mapa, mas o aviso virou
+uma pílula bem pequena no canto esquerdo (ícone, nome curto, segundos e
+barrinha), sem cobrir a ação. Não há teleportes/portais em nenhum mapa:
+a circulação é andando/pulando, por portas, elevadores e plataformas. O
+jogador tem marcador permanente próprio (nome “VOCÊ”, seta laranja e anel
+nos pés) e a corrida ficou mais calma (jogador 398 → 330 px/s; base dos
+bots 338 → 280 px/s, com aceleração/frenagem e passada ajustadas). Os **8 personagens** (humano, humana, alienígena, robô, zumbi, mutante,
 ciborgue e ninja) foram reconstruídos como combatentes 2D de perfil,
 desenhados e animados por um rig articulado em código, com mira 360° de
 verdade; os bots são o elenco inteiro com personalidades próprias e dá
@@ -38,7 +44,7 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
   índice espacial, portas de lâminas que abrem para cima, elevadores/câmaras
   de descompressão, eventos visuais por mapa, objetos
   interativos (barris explosivos, painéis de atalho, plataformas de
-  lançamento), iluminação dinâmica, pickups 3D que mudam de lugar, portais,
+  lançamento), iluminação dinâmica, pickups 3D que mudam de lugar,
   partículas, desenho dos personagens/cenário em canvas, sons e música via
   WebAudio.
 - Salvamento em `localStorage` (chave `salto-zero-save-v1`): configurações
@@ -58,22 +64,46 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
   - `node tests/logic-test.mjs` — simula o loop real em Node (stubs de
     DOM/Canvas): tudo da base (joystick 360°, semiautomática contínua, mira
     só “+”, máx. 5 armas, barrinha de recarga, durabilidade, escudo, layout,
-    portal, câmera, pausa, bots, fim/empate) + v0.6: aura escudo/cura e
+    câmera, pausa, bots, fim/empate) + v0.6: aura escudo/cura e
     reação ao impacto, salas/portas da nave, gravidade dentro/fora e cabo
     de segurança, descompressão, elevadores, personalização salvar/aplicar
     (masc/fem/cores/acessórios/rastro/skins), iluminação por qualidade,
     morte em partículas, marcador/números de dano, personalidades, eventos
     dos 8 mapas, interativos, os 5 modos completos, 8 mapas navegáveis por
-    bots, vibração/FPS. **215/215** na v0.8.1-beta.1 (rig/elenco/animações/mira/migração + aura pela máscara real da silhueta, aviso de evento compacto e design próprio das 12 armas).
+    bots, vibração/FPS. **222/222** na v0.8.2-beta.1 (rig/elenco/animações/mira/migração + aura nas curvas, armas próprias, sem teleportes, marcador do jogador, velocidades 330/280, aviso no canto e Aurora afunilada).
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.8.1-beta.1, personalizar/modos/mapas/configurações em 844×390,
+    CDP: menu v0.8.2-beta.1, personalizar/modos/mapas/configurações em 844×390,
     jogar/mover/pular/atirar, semiautomática segurada, mira “+”, 5 cards,
     barrinha de recarga, nave/aura/gravidade, evento/modo núcleo, áudio+
     música, troca por card, pausa → configurações → voltar, fim/empate,
     mobile landscape com multitouch, esquemas de controle, zero erros de
-    console e screenshots em `screenshots/`. **74/74** na v0.8.1-beta.1, zero erros de console (rig sem atlas, elenco, mira 360°, personalização, aura seguindo as curvas, evento compacto e folha das 12 armas com screenshots v081-*).
+    console e screenshots em `screenshots/`. **79/79** na v0.8.2-beta.1, zero erros de console (rig sem atlas, elenco, mira 360°, personalização, aura nas curvas, armas próprias, aviso no canto, combate com marcador, Aurora panorâmica/gameplay e screenshots v082-*).
 
-## O que a v0.8.1-beta.1 entrega
+## O que a v0.8.2-beta.1 entrega
+
+- **Aviso de evento bem menor e no canto:** pílula de 184×30 no canto
+  esquerdo abaixo do HUD de vida, só ícone, nome curto, segundos restantes
+  e barrinha fina. Avisos semelhantes (gravidade/ondas/cabo) também
+  compactos no canto e feed de abates menor, empilhados sem cobrir centro,
+  personagens ou controles. Efeito visual do evento no mapa intacto.
+- **Sem teleportes:** portais removidos dos 8 mapas/modos, da IA, do
+  minimapa/prévia e do tutorial. Bots, spawns, itens e objetivos circulam
+  andando/pulando, por portas, elevadores e plataformas, sem área isolada.
+- **Jogador identificável:** marcador permanente só do jogador com nome
+  “VOCÊ”, seta laranja pulsante acima da cabeça e anel laranja/branco nos
+  pés, acompanhando corrida/pulo/agachamento/mira e sem confundir com aura.
+- **Velocidade mais calma:** jogador 398 → 330 px/s e base dos bots
+  338 → 280 px/s; aceleração 3900 → 3200, frenagem 3600 → 3000, ar
+  2500 → 2100 e espaço 1900 → 1650, com fase/passada da corrida compensada
+  para o pé plantado continuar sem deslizar.
+- **Estação Aurora é a própria nave:** casco afunilado envolvendo as salas,
+  proa pontuda à direita com janelões/nome, motores com chama na popa,
+  cúpula da ponte, quilha curva e espaço ao redor. Conveses estreitos no
+  topo/fundo e largos no meio; salas, paredes, portas para cima, elevadores,
+  descompressão, gravidade baixa fora, Tempestade Solar, spawns, itens e
+  objetivos dos modos ajustados ao contorno.
+
+## O que a v0.8.1-beta.1 entregou
 
 - Aura azul (escudo) e verde (cura) desenhada da máscara real da
   silhueta renderizada do personagem: contorno segunda pele seguindo

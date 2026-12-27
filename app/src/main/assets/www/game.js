@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.8.1-beta.1 — arena shooter 2D original.
+/* SALTO ZERO v0.8.2-beta.1 — arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -345,7 +345,6 @@ const SFX={
   shieldUp(){tone(420,0.22,"sine",0.14,980);tone(840,0.26,"triangle",0.1,1560,0.05);},
   hurt(){tone(210,0.13,"square",0.12,105);noiseBurst(0.08,0.08,900);},
   hit(){tone(1250,0.045,"sine",0.07);},
-  portal(v,pan){tone(240,0.42,"sine",0.16*(v||1),1480,0,null,pan);tone(480,0.42,"triangle",0.1*(v||1),1960,0.05,null,pan);noiseBurst(0.32,0.06*(v||1),3200,0,{type:"bandpass",q:1.4,pan});},
   death(v,pan){tone(430,0.48,"sawtooth",0.13*(v||1),58,0,null,pan);noiseBurst(0.34,0.16*(v||1),820,0,{pan});},
   reloadStart(v,pan){noiseBurst(0.045,0.13*(v||1),2800,0,{type:"bandpass",q:2.4,pan});tone(300,0.05,"square",0.05*(v||1),190,0.02,null,pan);},
   reloadEnd(v,pan){noiseBurst(0.04,0.12*(v||1),3400,0,{type:"bandpass",q:2.4,pan});tone(560,0.06,"square",0.06*(v||1),760,0.045,null,pan);},
@@ -499,8 +498,8 @@ function startMusic(){
 
 // ---------------------------------------------------------------- mapas (4, originais)
 // Sem paredes/obstáculos sólidos (pedido do Gabriel): circulação aberta,
-// só plataformas one-way e portais no chão. Cada mapa tem layout, tema,
-// portais e pontos de spawn próprios.
+// só plataformas one-way (sem atalhos instantâneos: circulação andando/pulando).
+// Cada mapa tem layout, tema e pontos de spawn próprios.
 const WORLD={w:3400,h:1700};
 const GRAV=1850;
 const _P=(x,y,w)=>({x,y,w,h:24});
@@ -520,61 +519,66 @@ const MAPS=[
   // paredes divisórias e portas planas que abrem para cima; câmaras de
   // descompressão nas laterais e gravidade baixa fora do casco.
   ship:{x:460,y:260,w:2480,h:1260,
-    // contorno do casco (polígono em corte, desenhado atrás das salas)
-    hull:[[400,430],[620,272],[1050,216],[2350,216],[2820,302],[3284,502],
-      [3062,702],[2946,824],[2946,1480],[2620,1590],[2050,1638],[1350,1638],
-      [760,1590],[454,1480],[400,1180],[400,700]],
+    // O próprio mapa é a nave (v0.8.2): casco afunilado em corte, proa
+    // pontuda à direita, motores na popa à esquerda, cúpula da ponte no
+    // topo e quilha embaixo. Os conveses acompanham o contorno: estreitos
+    // no topo e no fundo, largos no meio. Nada de nave decorativa dentro
+    // de um retângulo — as salas vivem dentro deste casco.
+    hull:[[430,760],[500,455],[690,300],[980,215],[1500,185],[2250,205],
+      [2750,285],[3260,560],[3020,760],[2946,900],[2946,1320],[2860,1430],
+      [2500,1580],[1700,1640],[900,1580],[560,1430],[460,1320],[430,980]],
+    // trechos sólidos do casco onde o convés afunila (sem prender: as
+    // saídas das câmaras ficam no convés largo do meio, y=1160)
+    hullSolids:[
+      {x:460,y:260,w:160,h:300},{x:2780,y:260,w:160,h:300},
+      {x:460,y:560,w:40,h:300},{x:2900,y:560,w:40,h:300},
+      {x:460,y:1160,w:160,h:300},{x:2780,y:1160,w:160,h:300}],
     rooms:[
-      {x:460,y:260,w:940,h:300,name:"PONTE DE COMANDO",kind:"bridge",tint:"rgba(56,120,220,0.13)"},
-      {x:1400,y:260,w:900,h:300,name:"OBSERVATÓRIO",kind:"windows",tint:"rgba(14,165,233,0.10)"},
-      {x:2300,y:260,w:640,h:300,name:"COMUNICAÇÕES",kind:"comms",tint:"rgba(167,139,250,0.12)"},
-      {x:460,y:560,w:780,h:300,name:"ENFERMARIA",kind:"medbay",tint:"rgba(81,255,138,0.09)"},
-      {x:1240,y:560,w:880,h:300,name:"CORREDOR CENTRAL",kind:"corridor",tint:"rgba(125,243,255,0.07)"},
-      {x:2120,y:560,w:820,h:300,name:"ENGENHARIA · REATOR",kind:"engineering",tint:"rgba(255,138,42,0.11)"},
-      {x:460,y:860,w:640,h:300,name:"CARGA",kind:"cargo",tint:"rgba(255,215,106,0.08)"},
-      {x:1100,y:860,w:1000,h:300,name:"HANGAR",kind:"hangar",tint:"rgba(255,179,92,0.09)"},
-      {x:2100,y:860,w:840,h:300,name:"OFICINA",kind:"workshop",tint:"rgba(45,212,191,0.09)"},
-      {x:460,y:1160,w:780,h:300,name:"ARMAZÉM",kind:"cargo",tint:"rgba(255,215,106,0.07)"},
-      {x:1240,y:1160,w:880,h:300,name:"DOCA DE CARGA",kind:"dock",tint:"rgba(125,243,255,0.07)"},
-      {x:2120,y:1160,w:820,h:300,name:"SALA DE MÁQUINAS",kind:"engineering",tint:"rgba(255,110,80,0.10)"},
+      {x:620,y:260,w:760,h:300,name:"PONTE DE COMANDO",kind:"bridge",tint:"rgba(56,120,220,0.13)"},
+      {x:1380,y:260,w:880,h:300,name:"OBSERVATÓRIO",kind:"windows",tint:"rgba(14,165,233,0.10)"},
+      {x:2260,y:260,w:520,h:300,name:"COMUNICAÇÕES",kind:"comms",tint:"rgba(167,139,250,0.12)"},
+      {x:500,y:560,w:720,h:300,name:"ENFERMARIA",kind:"medbay",tint:"rgba(81,255,138,0.09)"},
+      {x:1220,y:560,w:880,h:300,name:"CORREDOR CENTRAL",kind:"corridor",tint:"rgba(125,243,255,0.07)"},
+      {x:2100,y:560,w:800,h:300,name:"ENGENHARIA · REATOR",kind:"engineering",tint:"rgba(255,138,42,0.11)"},
+      {x:460,y:860,w:620,h:300,name:"CARGA",kind:"cargo",tint:"rgba(255,215,106,0.08)"},
+      {x:1080,y:860,w:1000,h:300,name:"HANGAR",kind:"hangar",tint:"rgba(255,179,92,0.09)"},
+      {x:2080,y:860,w:860,h:300,name:"OFICINA",kind:"workshop",tint:"rgba(45,212,191,0.09)"},
+      {x:620,y:1160,w:700,h:300,name:"ARMAZÉM",kind:"cargo",tint:"rgba(255,215,106,0.07)"},
+      {x:1320,y:1160,w:880,h:300,name:"DOCA DE CARGA",kind:"dock",tint:"rgba(125,243,255,0.07)"},
+      {x:2200,y:1160,w:580,h:300,name:"SALA DE MÁQUINAS",kind:"engineering",tint:"rgba(255,110,80,0.10)"},
     ],
     doors:[
-      {x:1400,y:560},{x:2300,y:560},
-      {x:1240,y:860},{x:2120,y:860},
-      {x:1100,y:1160},{x:2100,y:1160},
-      {x:1240,y:1460},{x:2120,y:1460},
+      {x:1380,y:560},{x:2260,y:560},
+      {x:1220,y:860},{x:2100,y:860},
+      {x:1080,y:1160},{x:2080,y:1160},
+      {x:1320,y:1460},{x:2200,y:1460},
     ],
     airlocks:[{side:-1,y:1160},{side:1,y:1160}],
-    elevators:[{x:965,yTop:590,yBottom:1430},{x:2365,yTop:590,yBottom:1430}],
+    elevators:[{x:900,yTop:590,yBottom:1430},{x:2480,yTop:590,yBottom:1430}],
   },
   structures:[
-    {kind:"antenna",x:300,y:700,s:0.9},{kind:"antenna",x:3100,y:700,s:0.9,flip:-1},
-    {kind:"solarWing",x:215,y:1050,s:1},{kind:"solarWing",x:3185,y:1050,s:1,flip:-1}],
+    {kind:"antenna",x:760,y:252,s:0.8},{kind:"antenna",x:2640,y:252,s:0.8,flip:-1}],
   platforms:[
-    {x:0,y:1580,w:430,h:120,ground:true},{x:2970,y:1580,w:430,h:120,ground:true},
     _P(760,252,1880),                       // teto do casco (fora da nave)
-    _P(170,700,260),_P(2970,700,260),       // plataformas das antenas
-    _P(60,1050,340),_P(3000,1050,340),      // asas solares
-    _P(80,1160,380),_P(2940,1160,380),      // saídas das câmaras
+    _P(80,1160,380),_P(2940,1160,380),      // saídas das câmaras, presas ao casco
     _P(1450,1620,500),                      // quilha de resgate sob a nave
-    _P(460,1460,2480),                      // convés inferior
-    _P(460,1160,490),_P(1130,1160,1200),_P(2510,1160,430),
-    _P(460,860,490),_P(1130,860,1200),_P(2510,860,430),
-    _P(460,560,490),_P(1130,560,1200),_P(2510,560,430),
-    _P(700,400,420),_P(1500,400,420),_P(2280,400,420)],
-  portals:[{x:1700,y:1428},{x:900,y:528},{x:1700,y:220},{x:250,y:1128},{x:3150,y:1128}],
-  spawns:[{x:700,y:1370},{x:2700,y:1370},{x:1700,y:1370},{x:700,y:770},{x:2700,y:770},
-    {x:1700,y:1070},{x:800,y:470},{x:2600,y:470},{x:1700,y:160},{x:600,y:1070},
-    {x:2800,y:1070},{x:1700,y:770}],
-  weaponPoints:[{x:700,y:1426},{x:1700,y:1426},{x:2700,y:1426},
+    _P(620,1460,2160),                      // convés inferior afunilado
+    _P(460,1160,380),_P(920,1160,1500),_P(2500,1160,440),
+    _P(500,860,340),_P(920,860,1500),_P(2500,860,400),
+    _P(620,560,220),_P(920,560,1500),_P(2500,560,280),
+    _P(760,400,380),_P(1500,400,420),_P(2280,400,380)],
+  spawns:[{x:800,y:1370},{x:2600,y:1370},{x:1700,y:1370},{x:800,y:770},{x:2600,y:770},
+    {x:1700,y:1070},{x:900,y:470},{x:2500,y:470},{x:1700,y:160},{x:700,y:1070},
+    {x:2700,y:1070},{x:1700,y:770}],
+  weaponPoints:[{x:800,y:1426},{x:1700,y:1426},{x:2600,y:1426},
     {x:700,y:1126},{x:1600,y:1126},{x:2700,y:1126},
-    {x:700,y:826},{x:1700,y:826},{x:2700,y:826},
-    {x:700,y:526},{x:1700,y:526},{x:2700,y:526},
-    {x:900,y:366},{x:1700,y:366},{x:2500,y:366},{x:1700,y:218},
+    {x:800,y:826},{x:1700,y:826},{x:2600,y:826},
+    {x:800,y:526},{x:1700,y:526},{x:2600,y:526},
+    {x:950,y:366},{x:1700,y:366},{x:2470,y:366},{x:1700,y:218},
     {x:250,y:1126},{x:3150,y:1126}],
-  supplyPoints:[{x:1000,y:1426},{x:2400,y:1426},{x:850,y:826},{x:2550,y:826},
-    {x:850,y:526},{x:2550,y:526},{x:1400,y:1126},{x:2000,y:1126},
-    {x:1200,y:218},{x:2200,y:218},{x:1700,y:366},{x:600,y:1126},{x:2800,y:1126}]},
+  supplyPoints:[{x:1050,y:1426},{x:2350,y:1426},{x:900,y:826},{x:2500,y:826},
+    {x:900,y:526},{x:2500,y:526},{x:1400,y:1126},{x:2000,y:1126},
+    {x:1200,y:218},{x:2200,y:218},{x:1700,y:366},{x:650,y:1126},{x:2750,y:1126}]},
 { id:"hangar", name:"Hangar do Reator", desc:"Núcleo de energia no centro, anéis de plataformas",
   theme:{sky:["#0a1428","#12304a","#1a1030","#070a18"],neb:["rgba(255,122,26,0.20)","rgba(20,184,166,0.20)"],
     planet:["#ffd9ae","#f97316","#431407"],plat:["#3f5a72","#274156","#101e2c"],accent:"#ffb35c",prop:"reactor"},
@@ -590,7 +594,6 @@ const MAPS=[
     _P(260,510,500),_P(1150,510,500),_P(1750,510,500),_P(2640,510,500),
     _P(760,320,520),_P(2120,320,520),_P(1450,170,500)],
   walls:[_W(800,964,78),_W(2780,964,78),_W(900,534,68),_W(2500,534,68)],
-  portals:[{x:240,y:1548},{x:3160,y:1548},{x:500,y:478},{x:2900,y:478},{x:1700,y:688}],
   spawns:[{x:340,y:1480},{x:3060,y:1480},{x:1290,y:1480},{x:2110,y:1480},
     {x:400,y:850},{x:3000,y:850},{x:1700,y:1070},{x:900,y:630},
     {x:2500,y:630},{x:1700,y:80},{x:1020,y:230},{x:2380,y:230}],
@@ -619,7 +622,6 @@ const MAPS=[
     _P(220,560,460),_P(1040,560,620),_P(1980,560,460),_P(2820,560,420),
     _P(720,350,520),_P(1680,350,620),_P(1240,180,420),_P(2160,180,420)],
   walls:[_W(1770,1004,68,"building"),_W(870,584,68,"building"),_W(2630,584,68,"building")],
-  portals:[{x:200,y:1548},{x:3200,y:1548},{x:450,y:528},{x:3000,y:528},{x:1790,y:738}],
   spawns:[{x:390,y:1480},{x:3010,y:1480},{x:1390,y:1480},{x:2410,y:1480},
     {x:400,y:890},{x:2940,y:890},{x:1770,y:1100},{x:870,y:680},
     {x:2630,y:680},{x:1450,y:90},{x:2370,y:90},{x:1990,y:260}],
@@ -649,7 +651,6 @@ const MAPS=[
     _P(720,410,520),_P(1620,410,520),_P(2420,410,460),
     _P(1220,220,460),_P(2120,220,460)],
   walls:[_W(1550,1034,58,"rock"),_W(1700,634,58,"rock"),_W(1880,234,58,"rock")],
-  portals:[{x:260,y:1548},{x:3140,y:1548},{x:450,y:578},{x:3000,y:578},{x:1700,y:778}],
   spawns:[{x:320,y:1480},{x:3080,y:1480},{x:1340,y:1480},{x:2340,y:1480},
     {x:350,y:920},{x:2950,y:920},{x:1550,y:1120},{x:780,y:720},
     {x:2580,y:720},{x:1450,y:130},{x:2350,y:130},{x:1880,y:320}],
@@ -676,8 +677,7 @@ const MAPS=[
     _P(560,730,620),_P(1490,730,620),_P(2420,730,520),
     _P(240,520,560),_P(1140,520,560),_P(2040,520,560),_P(2880,520,360),
     _P(760,320,560),_P(1760,320,560),_P(1260,170,880)],
-  walls:[_W(1700,974,78,"ice"),_W(1800,544,68,"ice"),_W(1580,344,58,"ice")],
-  portals:[{x:240,y:1548},{x:3160,y:1548},{x:520,y:488},{x:3000,y:488},{x:1700,y:698}]},
+  walls:[_W(1700,974,78,"ice"),_W(1800,544,68,"ice"),_W(1580,344,58,"ice")],},
 { id:"deserto", name:"Colônia do Deserto", desc:"Dunas, domos da colônia e pirâmide de plataformas",
   theme:{sky:["#2a1408","#5c2e10","#7a3d16","#1c0d05"],neb:["rgba(255,170,60,0.22)","rgba(255,110,60,0.16)"],
     planet:["#ffe9c9","#f59e0b","#78350f"],plat:["#b07a45","#7d5228","#3d2712"],accent:"#ffd76a",prop:"desert"},
@@ -691,8 +691,7 @@ const MAPS=[
     _P(980,770,620),_P(1900,770,520),_P(300,770,460),
     _P(1240,560,920),_P(420,560,460),_P(2520,560,460),
     _P(1460,360,480),_P(760,360,420),_P(2220,360,420),_P(1520,190,360)],
-  walls:[_W(1700,1004,68,"adobe"),_W(1290,584,68,"adobe"),_W(1700,384,58,"adobe")],
-  portals:[{x:260,y:1548},{x:3140,y:1548},{x:650,y:528},{x:2750,y:528},{x:1700,y:528}]},
+  walls:[_W(1700,1004,68,"adobe"),_W(1290,584,68,"adobe"),_W(1700,384,58,"adobe")],},
 { id:"submersa", name:"Estação Submersa", desc:"Bolhas, corais e flutuação suave no fundo do oceano",
   theme:{sky:["#02141f","#06334a","#084a63","#010a12"],neb:["rgba(45,212,191,0.20)","rgba(56,200,255,0.18)"],
     planet:["#c9f7ff","#0ea5b7","#083344"],plat:["#2c6a7a","#1b4757","#0b2733"],accent:"#2dd4bf",prop:"underwater"},
@@ -706,8 +705,7 @@ const MAPS=[
     _P(600,770,560),_P(1520,770,560),_P(2400,770,520),
     _P(260,560,520),_P(1160,560,520),_P(2060,560,520),_P(2900,560,360),
     _P(780,350,520),_P(1780,350,520),_P(1280,180,840)],
-  walls:[_W(1700,1004,68),_W(1800,584,68),_W(1580,374,68)],
-  portals:[{x:240,y:1548},{x:3160,y:1548},{x:520,y:528},{x:3000,y:528},{x:1700,y:738}]},
+  walls:[_W(1700,1004,68),_W(1800,584,68),_W(1580,374,68)],},
 { id:"cidade", name:"Cidade Abandonada", desc:"Telhados em ruínas de outro planeta, chuva e névoa",
   theme:{sky:["#0d1220","#1d2a3d","#2a3648","#070a12"],neb:["rgba(148,180,220,0.18)","rgba(255,150,80,0.12)"],
     planet:["#dbeafe","#64748b","#1e293b"],plat:["#5b6b82","#3a465c","#1a2233"],accent:"#fbbf24",prop:"ruin"},
@@ -721,8 +719,7 @@ const MAPS=[
     _P(560,780,560),_P(1480,780,440),_P(2320,780,560),
     _P(240,570,460),_P(1060,570,560),_P(1980,570,460),_P(2820,570,420),
     _P(740,360,520),_P(1680,360,560),_P(1240,190,420),_P(2140,190,420)],
-  walls:[_W(1500,1014,68,"ruin"),_W(1700,594,68,"ruin"),_W(1340,384,68,"ruin")],
-  portals:[{x:220,y:1548},{x:3180,y:1548},{x:470,y:538},{x:3000,y:538},{x:1700,y:748}]},
+  walls:[_W(1500,1014,68,"ruin"),_W(1700,594,68,"ruin"),_W(1340,384,68,"ruin")],},
 ];
 // Mapas novos: spawns e pontos de itens derivados das plataformas (sempre alcançáveis).
 for(const m of MAPS){
@@ -735,13 +732,13 @@ for(const m of MAPS){
     .concat([{x:900,y:1546},{x:2500,y:1546}]);
 }
 let currentMap=MAPS[0];
-let PLATFORMS=currentMap.platforms, PORTALS=currentMap.portals, SPAWNS=currentMap.spawns;
+let PLATFORMS=currentMap.platforms, SPAWNS=currentMap.spawns;
 let WEAPON_POINTS=currentMap.weaponPoints, SUPPLY_POINTS=currentMap.supplyPoints;
 let SHIP=currentMap.ship||null;
 function mapById(id){return MAPS.find(m=>m.id===id)||MAPS[0];}
 function loadMap(id){
   currentMap=mapById(id);
-  PLATFORMS=currentMap.platforms;PORTALS=currentMap.portals;SPAWNS=currentMap.spawns;
+  PLATFORMS=currentMap.platforms;SPAWNS=currentMap.spawns;
   WEAPON_POINTS=currentMap.weaponPoints;SUPPLY_POINTS=currentMap.supplyPoints;
   SHIP=currentMap.ship||null;
   settings.lastMap=currentMap.id;
@@ -771,6 +768,9 @@ function shipWalls(ship){
   }
   // fundo do casco (quilha interna)
   walls.push({x:ship.x,y:1520,w:ship.w,h:24,kind:"hull"});
+  // afunilamento dos conveses: casco sólido onde a nave estreita
+  for(const hs of ship.hullSolids||[])
+    walls.push({x:hs.x,y:hs.y,w:hs.w,h:hs.h,kind:"hull"});
   return walls;
 }
 function mapWalls(map){
@@ -905,37 +905,37 @@ function randomWeaponId(){
 // ---------------------------------------------------------------- lutadores
 // Bots com personalidade (v0.6): nome, visual próprio e estilo de jogo.
 // aggression: persegue; heal: busca cura cedo; accuracy: precisão;
-// portal: usa portais; strafe: troca de lado; weaponPref: armas favoritas.
+// strafe: troca de lado; weaponPref: armas favoritas.
 const ROSTER=[
   {name:"Você",   type:"human", body:"#f4f6ff",accent:"#ff8a2a",visor:"#12304a",isPlayer:true},
   {name:"Vex",    type:"human", body:"#2ec4ff",accent:"#0b5f8a",visor:"#062a3d",
-   personality:{label:"Agressivo",aggression:1.35,heal:0.25,accuracy:0.8,portal:0.5,strafe:1.4,weaponPref:["shotgun","smg","energy"]},
+   personality:{label:"Agressivo",aggression:1.35,heal:0.25,accuracy:0.8,strafe:1.4,weaponPref:["shotgun","smg","energy"]},
    look:{character:"humano",skin:"humano-azul",bodyType:"m",primary:"#2ec4ff",detail:"#0b5f8a",visor:"#062a3d",lights:"#bffcff",helmet:"crista",antenna:"curta",backpack:"propulsor",shoulders:"grandes",gloves:"escuras",boots:"altas",belt:"utilitario",emblem:"raio",pattern:"listras",trailColor:"#2ec4ff",trailShape:"faiscas",weaponColor:"#2ec4ff",weaponPattern:"neon"}},
   {name:"Rubi",   type:"human", body:"#ff4d6d",accent:"#8a1030",visor:"#3d0616",
-   personality:{label:"Precisa",aggression:0.85,heal:0.6,accuracy:0.97,portal:0.35,strafe:0.7,weaponPref:["sniper","rail","rifle"]},
+   personality:{label:"Precisa",aggression:0.85,heal:0.6,accuracy:0.97,strafe:0.7,weaponPref:["sniper","rail","rifle"]},
    look:{character:"humana",skin:"base",bodyType:"f",primary:"#ff4d6d",detail:"#8a1030",visor:"#3d0616",lights:"#ffd7e0",helmet:"padrao",antenna:"sem",backpack:"asa",shoulders:"padrao",gloves:"claras",boots:"leves",belt:"padrao",emblem:"estrela",pattern:"raios",trailColor:"#ff4d6d",trailShape:"aneis",weaponColor:"#ff4d6d",weaponPattern:"listras"}},
   {name:"Toro",   type:"robot", body:"#9fb4c7",accent:"#ffb020",visor:"#ffcf3f",
-   personality:{label:"Tanque",aggression:1.1,heal:0.35,accuracy:0.68,portal:0.2,strafe:0.5,weaponPref:["heavy","rocket","grenade"]},
+   personality:{label:"Tanque",aggression:1.1,heal:0.35,accuracy:0.68,strafe:0.5,weaponPref:["heavy","rocket","grenade"]},
    look:{character:"robo",skin:"armadura-branca",bodyType:"m",primary:"#9fb4c7",detail:"#ffb020",visor:"#ffcf3f",lights:"#ffb020",helmet:"fechado",antenna:"dupla",backpack:"tanque",shoulders:"grandes",gloves:"escuras",boots:"altas",belt:"utilitario",emblem:"circulo",pattern:"carbono",trailColor:"#ffb020",trailShape:"chama",weaponColor:"#ffb020",weaponPattern:"carbono"}},
   {name:"Nilo",   type:"human", body:"#37e08b",accent:"#0c6b3c",visor:"#063d22",
-   personality:{label:"Sobrevivente",aggression:0.7,heal:1.0,accuracy:0.78,portal:0.65,strafe:1.0,weaponPref:["rifle","cryo","plasma"]},
+   personality:{label:"Sobrevivente",aggression:0.7,heal:1.0,accuracy:0.78,strafe:1.0,weaponPref:["rifle","cryo","plasma"]},
    look:{character:"humano",skin:"humano-verde",bodyType:"m",primary:"#37e08b",detail:"#0c6b3c",visor:"#063d22",lights:"#d1ffe2",helmet:"aberto",antenna:"sem",backpack:"mochila",shoulders:"sem",gloves:"padrao",boots:"padrao",belt:"utilitario",emblem:"asa",pattern:"camuflado",trailColor:"#37e08b",trailShape:"bolhas",weaponColor:"#37e08b",weaponPattern:"camuflado"}},
   {name:"Zora",   type:"alien", body:"#b26bff",accent:"#5b21b6",visor:"#1e063d",
-   personality:{label:"Teleportadora",aggression:0.95,heal:0.5,accuracy:0.85,portal:1.0,strafe:1.7,weaponPref:["plasma","energy","rail"]},
+   personality:{label:"Imprevisível",aggression:0.95,heal:0.5,accuracy:0.85,strafe:1.7,weaponPref:["plasma","energy","rail"]},
    look:{character:"alienigena",skin:"base",bodyType:"f",primary:"#b26bff",detail:"#5b21b6",visor:"#1e063d",lights:"#e9d5ff",helmet:"sem",antenna:"longa",backpack:"asa",shoulders:"espinhos",gloves:"claras",boots:"leves",belt:"sem",emblem:"estrela",pattern:"raios",trailColor:"#b26bff",trailShape:"aneis",weaponColor:"#b26bff",weaponPattern:"neon"}},
   // Elenco completo: os outros 4 personagens entram como
   // bots com personalidade própria, sem tirar os 5 que já existiam.
   {name:"Necro",  type:"human", body:"#8a7a68",accent:"#5c4a38",visor:"#2b1d12",
-   personality:{label:"Implacável",aggression:1.25,heal:0.15,accuracy:0.62,portal:0.25,strafe:0.8,weaponPref:["shotgun","heavy","grenade"]},
+   personality:{label:"Implacável",aggression:1.25,heal:0.15,accuracy:0.62,strafe:0.8,weaponPref:["shotgun","heavy","grenade"]},
    look:{character:"zumbi",skin:"base",bodyType:"m",primary:"#8a7a68",detail:"#5c4a38",visor:"#2b1d12",lights:"#c9b896",helmet:"sem",antenna:"sem",backpack:"mochila",shoulders:"sem",gloves:"escuras",boots:"padrao",belt:"sem",emblem:"sem",pattern:"camuflado",trailColor:"#a3e635",trailShape:"bolhas",weaponColor:"#8a7a68",weaponPattern:"camuflado"}},
   {name:"Karg",   type:"alien", body:"#7b3fd4",accent:"#3b1470",visor:"#ff5c5c",
-   personality:{label:"Brutal",aggression:1.3,heal:0.3,accuracy:0.6,portal:0.15,strafe:0.6,weaponPref:["heavy","rocket","shotgun"]},
+   personality:{label:"Brutal",aggression:1.3,heal:0.3,accuracy:0.6,strafe:0.6,weaponPref:["heavy","rocket","shotgun"]},
    look:{character:"mutante",skin:"base",bodyType:"m",primary:"#7b3fd4",detail:"#3b1470",visor:"#ff5c5c",lights:"#ff8a5c",helmet:"sem",antenna:"sem",backpack:"tanque",shoulders:"espinhos",gloves:"escuras",boots:"altas",belt:"utilitario",emblem:"raio",pattern:"raios",trailColor:"#b26bff",trailShape:"chama",weaponColor:"#7b3fd4",weaponPattern:"neon"}},
   {name:"Vera",   type:"human", body:"#e8ecf2",accent:"#c1272d",visor:"#ff3b3b",
-   personality:{label:"Calculista",aggression:0.9,heal:0.55,accuracy:0.95,portal:0.45,strafe:1.1,weaponPref:["rail","sniper","energy"]},
+   personality:{label:"Calculista",aggression:0.9,heal:0.55,accuracy:0.95,strafe:1.1,weaponPref:["rail","sniper","energy"]},
    look:{character:"ciborgue",skin:"ciborgue-branco",bodyType:"f",primary:"#e8ecf2",detail:"#c1272d",visor:"#ff3b3b",lights:"#ffb3b3",helmet:"aberto",antenna:"curta",backpack:"propulsor",shoulders:"padrao",gloves:"claras",boots:"leves",belt:"utilitario",emblem:"circulo",pattern:"carbono",trailColor:"#ff5c5c",trailShape:"faiscas",weaponColor:"#e8323e",weaponPattern:"carbono"}},
   {name:"Sombra", type:"human", body:"#3b2a6e",accent:"#17102e",visor:"#c4b5fd",
-   personality:{label:"Furtiva",aggression:1.15,heal:0.45,accuracy:0.88,portal:0.9,strafe:1.8,weaponPref:["smg","energy","plasma"]},
+   personality:{label:"Furtiva",aggression:1.15,heal:0.45,accuracy:0.88,strafe:1.8,weaponPref:["smg","energy","plasma"]},
    look:{character:"ninja",skin:"base",bodyType:"f",primary:"#3b2a6e",detail:"#17102e",visor:"#c4b5fd",lights:"#a78bfa",helmet:"fechado",antenna:"sem",backpack:"asa",shoulders:"sem",gloves:"escuras",boots:"leves",belt:"padrao",emblem:"estrela",pattern:"sem",trailColor:"#7c3aed",trailShape:"aneis",weaponColor:"#7c3aed",weaponPattern:"neon"}},
 ];
 function makeFighter(def,i){
@@ -953,8 +953,8 @@ function makeFighter(def,i){
     facing:1,aim:0,onGround:false,jumps:0,runPhase:0,
     weapon:"pistol",
     inv:{pistol:{mag:WEAPONS.pistol.mag,reserve:Infinity,dur:100}},
-    cooldown:0,reloadT:0,muzzle:0,hurtFlash:0,deadT:0,recoilT:0,slowT:0,portalCd:0,
-    aiTarget:null,shootAnimT:0,portalAnimT:0,spawnAnimT:0,aimPitch:0,flinchT:0,shieldRegenT:0,spawnProtectT:0,reloadDur:0,pickupAnimT:0,shieldAnimT:0,healAnimT:0,shieldHitT:0,landT:0,swapAnimT:0,coyoteT:0,jumpBufferT:0,wasGround:false,
+    cooldown:0,reloadT:0,muzzle:0,hurtFlash:0,deadT:0,recoilT:0,slowT:0,
+    aiTarget:null,shootAnimT:0,spawnAnimT:0,aimPitch:0,flinchT:0,shieldRegenT:0,spawnProtectT:0,reloadDur:0,pickupAnimT:0,shieldAnimT:0,healAnimT:0,shieldHitT:0,landT:0,swapAnimT:0,coyoteT:0,jumpBufferT:0,wasGround:false,
     crouchAmt:0,crouchWantT:0,takeoffT:0,hurtDir:1,deathDir:1,
     ai:{target:null,thinkT:rand(0,0.3),moveDir:0,wantJump:false,strafe:1,strafeT:0,goal:null,skill:rand(0.72,0.92),stuckT:0,lastX:0,reactT:0,burstT:rand(0.4,1),pauseT:0,retargetT:rand(0.5,1.4)},
   };
@@ -1114,7 +1114,7 @@ function fighterRigPose(f){
   // ---- tronco / cabeça (inclinação segue mira, corrida, agachar, dano) ----
   const aimPitch=clamp(f.aimPitch||0,-1.15,1.15);
   let lean=0.09+(design.hunch||0)+breath*0.015;
-  if(run)lean+=0.10+0.12*clamp(speed/380,0,1);
+  if(run)lean+=0.10+0.12*clamp(speed/330,0,1);
   if(air)lean+=vy<-140?0.13:-0.03;
   lean+=aimPitch*0.34*(1-crouch*0.55);
   lean+=crouch*0.27+land*0.22-takeoff*0.06;
@@ -1130,7 +1130,7 @@ function fighterRigPose(f){
   // ---- pés (tornozelos) por estado ----
   const feet=[null,null],footPitch=[0,0];
   if(run){
-    const amp=clamp(speed/340,0.55,1);
+    const amp=runAmp(speed);
     for(let i=0;i<2;i++){
       const ph=phase+i*Math.PI;
       const s=Math.sin(ph),c=Math.cos(ph);
@@ -1223,8 +1223,6 @@ function fighterRigPose(f){
   }
   if((f.spawnAnimT||0)>0){const t=1-clamp(f.spawnAnimT/0.4,0,1);
     pose.alpha*=0.25+0.75*t;pose.scaleMul*=0.84+0.16*t;}
-  if((f.portalAnimT||0)>0){const t=1-clamp(f.portalAnimT/0.45,0,1);
-    pose.alpha*=0.3+0.7*t;pose.scaleMul*=0.9+0.1*t;}
   return pose;
 }
 // Compatibilidade: pose de corrida usada por testes/ferramentas.
@@ -2239,7 +2237,7 @@ const state={
   time:0, timeLeft:MATCH.duration, shake:0, hitmark:0, killmark:0, dmgDir:null, dmgT:0,
   fighters:[], bullets:[], particles:[], texts:[], pickups:[], feed:[], fx:[],
   cam:{x:WORLD.w/2,y:WORLD.h/2}, tie:false, winner:null, winnerTeam:null,
-  stats:{portals:0,shots:0,dmgToPlayer:0,dmgToBots:0},
+  stats:{shots:0,dmgToPlayer:0,dmgToBots:0},
   teamScore:[0,0], core:null, bases:[], defendZone:null, wave:{n:0,remaining:0,betweenT:0},
   event:null, eventNext:50, interactives:[], shortcut:null,
   doors:[], elevators:[], banner:null, gravityWarnT:0, fps:60,
@@ -2295,7 +2293,7 @@ function resetMatch(){
     // drones extras entram nas ondas avançadas (ativados por startWave)
     for(let i=0;i<3;i++){
       const d=makeFighter({name:"Drone-"+(7+i),type:"robot",
-        personality:{label:"Drone",aggression:1.15,heal:0,accuracy:0.72,portal:0.3,strafe:0.9,weaponPref:["smg","energy","rifle"]},
+        personality:{label:"Drone",aggression:1.15,heal:0,accuracy:0.72,strafe:0.9,weaponPref:["smg","energy","rifle"]},
         look:Object.assign({},DEFAULT_CUSTOM,{character:"robo",skin:"armadura-vermelha",primary:"#64748b",detail:"#e8323e",visor:"#ff5c5c",lights:"#ff5c5c",helmet:"fechado",antenna:"dupla",trailColor:"#ff5c5c",weaponColor:"#e8323e"})},10+i);
       d.alive=false;d.respawnT=99999;state.fighters.push(d);
     }
@@ -2305,7 +2303,7 @@ function resetMatch(){
   state.bullets=[];state.particles=[];state.texts=[];state.feed=[];state.fx=[];
   state.time=0;state.shake=0;state.tie=false;state.winner=null;state.winnerTeam=null;
   state.timeLeft=state.matchMode==="waves"?Infinity:MATCH.duration;
-  state.stats={portals:0,shots:0,dmgToPlayer:0,dmgToBots:0};
+  state.stats={shots:0,dmgToPlayer:0,dmgToBots:0};
   state.teamScore=[0,0];state.banner=null;state.gravityWarnT=0;
   state.event=null;state.eventNext=rand(42,62);
   state.interactives=makeInteractives();state.shortcut=null;
@@ -2328,8 +2326,11 @@ function resetMatch(){
   state.core=null;state.bases=[];state.defendZone=null;
   state.wave={n:0,remaining:0,betweenT:0};
   if(state.matchMode==="core"){
-    state.bases=[{x:340,y:1500,team:0},{x:WORLD.w-340,y:1500,team:1}];
-    state.core={x:WORLD.w/2,y:760,carrier:null,homeX:WORLD.w/2,homeY:760,respawnT:0};
+    // na Aurora, bases e núcleo ficam dentro da nave (conveses reais)
+    state.bases=SHIP?[{x:820,y:1428,team:0},{x:2580,y:1428,team:1}]
+      :[{x:340,y:1500,team:0},{x:WORLD.w-340,y:1500,team:1}];
+    const coreY=SHIP?828:760;
+    state.core={x:WORLD.w/2,y:coreY,carrier:null,homeX:WORLD.w/2,homeY:coreY,respawnT:0};
   }
   if(state.matchMode==="defend"){
     state.defendZone={x:WORLD.w/2,y:900,r:230,rotateT:45};
@@ -2347,7 +2348,8 @@ function resetMatch(){
 }
 function placeDefendZone(center){
   // zona sempre sobre uma plataforma alcançável (dá para ficar nela)
-  const plats=PLATFORMS.filter(p=>!p.ground&&p.w>=420);
+  const plats=PLATFORMS.filter(p=>!p.ground&&p.w>=420&&
+    (!SHIP||(p.x>=460&&p.x+p.w<=2940&&p.y>=560&&p.y<=1460)));
   const pl=center?plats[Math.floor(plats.length/2)]
     :plats[Math.floor(Math.random()*plats.length)];
   if(pl&&state.defendZone){
@@ -2381,10 +2383,10 @@ function spawnFighter(f,initial){
     if(score>bestScore){bestScore=score;bestSpawn=s;}
   }
   f.x=bestSpawn.x;f.y=bestSpawn.y;f.vx=0;f.vy=0;
-  f.hp=f.hpMax||100;f.shield=40;f.auraShieldT=0;f.auraHealT=0;f.auraHitT=0;f.shieldRegenT=0;f.spawnProtectT=initial?0:1.2;f.spawnAnimT=initial?0:0.4;f.portalAnimT=0;f.alive=true;f.respawnT=0;f.deadT=0;f.crouchAmt=0;f.crouchWantT=0;f.takeoffT=0;
+  f.hp=f.hpMax||100;f.shield=40;f.auraShieldT=0;f.auraHealT=0;f.auraHitT=0;f.shieldRegenT=0;f.spawnProtectT=initial?0:1.2;f.spawnAnimT=initial?0:0.4;f.alive=true;f.respawnT=0;f.deadT=0;f.crouchAmt=0;f.crouchWantT=0;f.takeoffT=0;
   f.weapon="pistol";
   f.inv={pistol:{mag:WEAPONS.pistol.mag,reserve:Infinity,dur:100}};
-  f.cooldown=0;f.reloadT=0;f.hurtFlash=0;f.slowT=0;f.portalCd=1.2;f.aiTarget=null;
+  f.cooldown=0;f.reloadT=0;f.hurtFlash=0;f.slowT=0;f.aiTarget=null;
   f.facing=f.x<WORLD.w/2?1:-1;f.aim=f.facing>0?0:Math.PI;
   if(!initial)burst(f.x,f.y,18,"#7df3ff",260,0.45,3);
   if(f.isPlayer&&!initial&&state.mode==="playing")SFX.respawn();
@@ -2741,28 +2743,62 @@ function drawMapPreview(cv,map){
   }
   // paredes divisórias na prévia (a nave mostra o casco em formato de nave)
   c.fillStyle="rgba(220,238,255,0.75)";
-  for(const w of mapWalls(map))c.fillRect(w.x*sx,w.y*sy,Math.max(1.6,w.w*sx),w.h*sy);
+  for(const w of mapWalls(map)){
+    if(map.ship&&w.kind==="hull")continue; // casco é a moldura, não bloco claro
+    c.fillRect(w.x*sx,w.y*sy,Math.max(1.6,w.w*sx),w.h*sy);
+  }
   if(map.ship){
     c.beginPath();
     map.ship.hull.forEach(([px,py],i)=>i===0?c.moveTo(px*sx,py*sy):c.lineTo(px*sx,py*sy));
     c.closePath();
     c.fillStyle="rgba(70,90,150,0.35)";c.fill();
     c.strokeStyle="rgba(191,252,255,0.9)";c.lineWidth=2;c.stroke();
-    c.fillStyle="rgba(125,243,255,0.13)";
+    c.save();c.beginPath();
+    map.ship.hull.forEach(([px,py],i)=>i===0?c.moveTo(px*sx,py*sy):c.lineTo(px*sx,py*sy));
+    c.closePath();c.clip();
+    c.fillStyle="rgba(125,243,255,0.16)";
     for(const r of map.ship.rooms)c.fillRect(r.x*sx,r.y*sy,r.w*sx,r.h*sy);
-    // motores + chama na popa
-    c.fillStyle="rgba(255,150,60,0.9)";
+    c.restore();
+    c.strokeStyle="#46548c";c.lineWidth=Math.max(3,W/260);c.beginPath();
+    map.ship.hull.forEach(([px,py],i)=>i===0?c.moveTo(px*sx,py*sy):c.lineTo(px*sx,py*sy));
+    c.closePath();c.stroke();
+    c.strokeStyle="rgba(191,252,255,0.95)";c.lineWidth=Math.max(1.6,W/700);c.stroke();
+    // motores + chama presos à popa
     for(const ey of [640,860,1080]){
-      c.beginPath();c.moveTo(392*sx,(ey-26)*sy);c.lineTo(240*sx,ey*sy);
-      c.lineTo(392*sx,(ey+26)*sy);c.closePath();c.fill();
+      const fg=c.createLinearGradient(430*sx,0,245*sx,0);
+      fg.addColorStop(0,"rgba(255,255,255,0.95)");fg.addColorStop(0.35,"rgba(125,243,255,0.85)");
+      fg.addColorStop(1,"rgba(255,90,20,0)");c.fillStyle=fg;
+      c.beginPath();c.moveTo(432*sx,(ey-30)*sy);c.lineTo(245*sx,ey*sy);
+      c.lineTo(432*sx,(ey+30)*sy);c.closePath();c.fill();
+      c.fillStyle="#232f57";c.fillRect(392*sx,(ey-42)*sy,48*sx,84*sy);
+      c.strokeStyle="rgba(191,252,255,0.7)";c.lineWidth=1.4;
+      c.strokeRect(392*sx,(ey-42)*sy,48*sx,84*sy);
     }
     c.fillStyle="#ffd76a";
     for(const d of map.ship.doors)c.fillRect(d.x*sx-1.5,(d.y-DOOR_H)*sy,3,DOOR_H*sy);
-    c.fillStyle="rgba(255,255,255,0.9)";c.font="900 9px system-ui,sans-serif";c.textAlign="center";
-    c.fillText("AURORA-1",3035*sx,585*sy);
+    c.save();c.translate(3050*sx,640*sy);c.rotate(0.42);
+    c.fillStyle="rgba(255,255,255,0.95)";
+    c.font=`900 ${Math.max(9,W/46)}px system-ui,sans-serif`;c.textAlign="center";
+    c.fillText("AURORA-1",0,0);c.restore();
+    // cúpula da ponte, aleta da quilha, faixa e janelões: lê como nave
+    c.fillStyle="rgba(125,220,255,0.34)";
+    c.beginPath();c.ellipse(1050*sx,222*sy,215*sx,118*sy,0,Math.PI,0);c.closePath();c.fill();
+    c.strokeStyle="rgba(191,252,255,0.9)";c.lineWidth=Math.max(1.4,W/800);
+    c.beginPath();c.ellipse(1050*sx,222*sy,215*sx,118*sy,0,Math.PI,0);c.stroke();
+    c.fillStyle="#232f57";c.beginPath();
+    c.moveTo(1420*sx,1632*sy);c.lineTo(1980*sx,1632*sy);c.lineTo(1780*sx,1700*sy);
+    c.lineTo(1560*sx,1700*sy);c.closePath();c.fill();c.stroke();
+    c.strokeStyle="rgba(255,138,42,0.95)";c.lineWidth=Math.max(2,W/420);
+    c.beginPath();c.moveTo(690*sx,300*sy);c.lineTo(980*sx,215*sy);
+    c.lineTo(1500*sx,185*sy);c.lineTo(2250*sx,205*sy);c.lineTo(2750*sx,285*sy);
+    c.lineTo(3260*sx,560*sy);c.stroke();
+    c.beginPath();c.moveTo(560*sx,1430*sy);c.lineTo(900*sx,1580*sy);
+    c.lineTo(1700*sx,1640*sy);c.lineTo(2500*sx,1580*sy);c.lineTo(2860*sx,1430*sy);c.stroke();
+    c.fillStyle="rgba(191,252,255,0.95)";
+    for(let i=0;i<5;i++)c.fillRect((2970+i*48)*sx,(470+i*18)*sy,30*sx,14*sy);
+    for(let i=0;i<16;i++)c.fillRect((760+i*104)*sx,300*sy,26*sx,13*sy);
   }
   c.fillStyle="#7df3ff";
-  for(const po of map.portals){c.beginPath();c.ellipse(po.x*sx,(po.y+32)*sy,5,2.2,0,0,6.29);c.fill();}
   c.fillStyle="#ffd76a";
   for(const wp of map.weaponPoints.slice(0,10)){c.beginPath();c.arc(wp.x*sx,wp.y*sy,1.8,0,6.29);c.fill();}
 }
@@ -3359,12 +3395,14 @@ const WEAPON_MUZZLE_X={pistol:22,smg:33,rifle:41,shotgun:37,sniper:51,heavy:45,
 // desenho do projétil começar no cano e nunca atravessar o personagem.
 const WEAPON_SPAWN_AHEAD={pistol:3,smg:3,rifle:3,shotgun:3,sniper:6,heavy:3,
   grenade:8,rocket:11,energy:10,rail:6,plasma:7,cryo:10};
+function runAmp(speed){return clamp(Math.abs(speed)/300,0.55,1);}
 function advanceRunPhase(f,dt){
   // Sinal pela velocidade: correr para a esquerda gira o ciclo ao contrário.
   // Sem o sinal, as pernas faziam o movimento de andar para trás nesse sentido.
   // A fase anda pelo deslocamento: o pé plantado acompanha o chão sem deslizar.
-  if(f.onGround&&Math.abs(f.vx)>30)f.runPhase+=f.vx*dt*RUN_PHASE_PER_PX;
-  else if(!f.onGround)f.runPhase+=f.vx*dt*RUN_PHASE_PER_PX*0.35;
+  const amp=runAmp(f.vx);
+  if(f.onGround&&Math.abs(f.vx)>30)f.runPhase+=f.vx*dt*RUN_PHASE_PER_PX/amp;
+  else if(!f.onGround)f.runPhase+=f.vx*dt*RUN_PHASE_PER_PX*0.35/amp;
   f.runPhase%=Math.PI*2;
   return f.runPhase;
 }
@@ -3639,31 +3677,6 @@ function updatePickups(dt){
     }
   }
 }
-function teleportFighter(f,fromPortal){
-  const dests=PORTALS.filter(p=>p!==fromPortal);
-  const dest=dests[Math.floor(Math.random()*dests.length)];
-  burst(f.x,f.y,26,"#7df3ff",320,0.5,4);
-  burst(f.x,f.y,16,"#c792ff",240,0.6,4);
-  const dir=dest.x<WORLD.w/2?1:-1;
-  f.x=dest.x+dir*72;f.y=dest.y;
-  f.vx=dir*260;f.vy=-160;f.facing=dir;f.aim=dir>0?0:Math.PI;
-  f.portalCd=3;f.portalAnimT=0.45;f.aiTarget=null;
-  burst(f.x,f.y,26,"#7df3ff",320,0.5,4);
-  burst(f.x,f.y,16,"#c792ff",240,0.6,4);
-  state.stats.portals++;
-  sfxAt("portal",f.x,f.y,f.isPlayer?1:0.8);
-  if(f.isPlayer)addText(f.x,f.y-64,"🌀 PORTAL!","#bffcff",19);
-  return dest;
-}
-function updatePortals(){
-  for(const f of state.fighters){
-    if(!f.alive||f.portalCd>0)continue;
-    for(const p of PORTALS){
-      if(Math.abs(f.x-p.x)<42&&Math.abs(f.y-p.y)<58){teleportFighter(f,p);break;}
-    }
-  }
-}
-
 // ---------------------------------------------------------------- IA dos bots
 function groundAhead(f,dir){
   const px=f.x+dir*(f.w/2+26), py=f.y+f.h/2+14;
@@ -3671,7 +3684,7 @@ function groundAhead(f,dir){
 }
 function botThink(f,dt){
   const ai=f.ai;ai.thinkT-=dt;ai.strafeT-=dt;
-  const pers=f.personality||{aggression:1,heal:0.5,accuracy:0.82,portal:0.5,strafe:1,weaponPref:[]};
+  const pers=f.personality||{aggression:1,heal:0.5,accuracy:0.82,strafe:1,weaponPref:[]};
   ai.skill=clamp(pers.accuracy,0.5,0.99);
   if(ai.strafeT<=0){ai.strafe=Math.random()<0.5?-1:1;ai.strafeT=rand(0.7,1.8)/pers.strafe;}
 
@@ -3703,7 +3716,7 @@ function botThink(f,dt){
 
   let goalX=target?target.x:WORLD.w/2, goalY=target?target.y:WORLD.h/2;
   if(ai.thinkT<=0){
-    ai.thinkT=0.28;ai.goal=null;ai.goalPortal=null;
+    ai.thinkT=0.28;ai.goal=null;
     if(f.hp<30+pers.heal*45){
       const h=state.pickups.filter(p=>p.active&&p.kind==="health")
         .sort((a,b)=>dist2(f.x,f.y,a.x,a.y)-dist2(f.x,f.y,b.x,b.y))[0];
@@ -3721,11 +3734,6 @@ function botThink(f,dt){
         .sort((a,b)=>dist2(f.x,f.y,a.x,a.y)-dist2(f.x,f.y,b.x,b.y))[0];
       if(wp&&dist2(f.x,f.y,wp.x,wp.y)<760*760)ai.goal=wp;
     }
-    // Alvo muito longe: usa portal próximo para atravessar o mapa
-    if(!ai.goal&&target&&bestD>Math.pow(1750-pers.portal*750,2)&&f.portalCd<=0){
-      const portal=[...PORTALS].sort((a,b)=>dist2(f.x,f.y,a.x,a.y)-dist2(f.x,f.y,b.x,b.y))[0];
-      if(portal&&dist2(f.x,f.y,portal.x,portal.y)<820*820)ai.goalPortal=portal;
-    }
     const pref=[...pers.weaponPref,"sniper","rail","rocket","grenade","plasma","heavy","energy","rifle","cryo","smg","shotgun","pistol"];
     for(const id of pref){
       const inv=f.inv[id];
@@ -3740,7 +3748,7 @@ function botThink(f,dt){
     if(cur&&cur.mag===0)startReload(f);
   }
   if(ai.goal&&ai.goal.active){goalX=ai.goal.x;goalY=ai.goal.y;}
-  else if(ai.goalPortal){goalX=ai.goalPortal.x;goalY=ai.goalPortal.y;}
+  
   // objetivos dos modos novos (bots jogam cada modo de verdade)
   if(state.matchMode==="core"&&state.core){
     const core=state.core,base=state.bases[f.team];
@@ -3748,16 +3756,16 @@ function botThink(f,dt){
     else if(core.carrier&&core.carrier.team===f.team){goalX=core.carrier.x-90;goalY=core.carrier.y;}
     else if(core.carrier){goalX=core.carrier.x;goalY=core.carrier.y;}
     else{goalX=core.x;goalY=core.y;}
-    ai.goal=null;ai.goalPortal=null;
+    ai.goal=null;
   }else if(state.matchMode==="defend"&&state.defendZone){
     const z=state.defendZone;
     const off=(f.idx%3-1)*80;
     if(Math.hypot(f.x-z.x,f.y-z.y)>z.r*0.55||!target||Math.hypot(target.x-f.x,target.y-f.y)>520){
-      goalX=z.x+off;goalY=z.y;ai.goal=null;ai.goalPortal=null;
+      goalX=z.x+off;goalY=z.y;ai.goal=null;
     }
   }else if(state.matchMode==="waves"&&f.team===0&&player.alive){
     if(!target||Math.hypot(target.x-f.x,target.y-f.y)>700){
-      goalX=player.x+(f.idx===1?-150:150);goalY=player.y;ai.goal=null;ai.goalPortal=null;
+      goalX=player.x+(f.idx===1?-150:150);goalY=player.y;ai.goal=null;
     }
   }
 
@@ -3772,7 +3780,7 @@ function botThink(f,dt){
     f.crouchWantT=Math.max(f.crouchWantT||0,rand(0.5,1.1));
   let move=0;
   const modeGoal=state.matchMode==="core"||state.matchMode==="defend"||state.matchMode==="waves";
-  if(ai.goal||ai.goalPortal||modeGoal){ move=Math.abs(dx)>24?Math.sign(dx):0; }
+  if(ai.goal||modeGoal){ move=Math.abs(dx)>24?Math.sign(dx):0; }
   else if(target){
     if(distT>340)move=Math.sign(dx);
     else if(distT<155)move=-Math.sign(dx);
@@ -3881,9 +3889,13 @@ function allPlatforms(){
   if(state.shortcut&&state.shortcut.t>0)list.push(state.shortcut);
   return list;
 }
+// Velocidades de corrida (v0.8.2): jogador 398 -> 330 px/s e base dos
+// bots 338 -> 280 px/s (antes da habilidade), cerca de 17% mais calmo,
+// com aceleração/frenagem proporcionais para continuar responsivo.
+const MOVE_SPEEDS={player:330,botBase:280,groundAccel:3200,groundBrake:3000,airAccel:2100,spaceAccel:1650};
 function moveFighter(f,dt,moveDir){
   const slowMul=f.slowT>0?0.45:1;
-  const maxSpeed=(f.isPlayer?398:338*f.ai.skill)*(f.speedMul||1)*slowMul;
+  const maxSpeed=(f.isPlayer?MOVE_SPEEDS.player:MOVE_SPEEDS.botBase*f.ai.skill)*(f.speedMul||1)*slowMul;
   const wasGround=f.onGround, prevVy=f.vy;
   f.prevX=f.x;f.prevY=f.y;
   const g=gravityAt(f.x,f.y);
@@ -3904,9 +3916,9 @@ function moveFighter(f,dt,moveDir){
   }
   const slippery=currentMap.id==="gelo"&&f.onGround;
   const targetVx=clamp(moveDir,-1,1)*maxSpeed;
-  let accel=f.onGround?(moveDir!==0?3900:3600):2500;
+  let accel=f.onGround?(moveDir!==0?MOVE_SPEEDS.groundAccel:MOVE_SPEEDS.groundBrake):MOVE_SPEEDS.airAccel;
   if(slippery)accel*=0.42;                       // gelo escorrega
-  if(g<0.6&&!f.onGround)accel=1900;              // controle responsivo no espaço
+  if(g<0.6&&!f.onGround)accel=MOVE_SPEEDS.spaceAccel;              // controle responsivo no espaço
   f.vx+=clamp(targetVx-f.vx,-accel*dt,accel*dt);
   if(moveDir!==0&&(f.isPlayer||!f.ai.target))f.facing=Math.sign(moveDir);
   const wind=windAt(f.x,f.y);
@@ -3974,8 +3986,6 @@ function updateFighterTimers(f,dt){
   // tronco acompanha a mira (suavizado)
   const pitch=Math.atan2(Math.sin(f.aim),Math.cos(f.aim)*f.facing);
   f.aimPitch=lerp(f.aimPitch||0,clamp(pitch,-1.15,1.15),1-Math.pow(0.0001,dt));
-  if(f.portalCd>0)f.portalCd-=dt;
-  if(f.portalAnimT>0)f.portalAnimT=Math.max(0,f.portalAnimT-dt);
   if(f.spawnAnimT>0)f.spawnAnimT=Math.max(0,f.spawnAnimT-dt);
   if(f.shootAnimT>0)f.shootAnimT-=dt;
   if(f.pickupAnimT>0)f.pickupAnimT-=dt;
@@ -4159,7 +4169,7 @@ const MAP_EVENTS={
   neon:{id:"blackout",icon:"🌃",name:"APAGÃO NEON",color:"#ff6ee7",rgb:"255,110,231",
     desc:"A cidade apagou — guie-se pelos brilhos e tiros!",dur:18},
   gruta:{id:"resonance",icon:"◆",name:"RESSONÂNCIA PRISMA",color:"#2dd4bf",rgb:"45,212,191",
-    desc:"Cristais vibrando: gravidade leve e portais livres!",dur:18},
+    desc:"Cristais vibrando: gravidade leve e saltos mais altos!",dur:18},
   gelo:{id:"blizzard",icon:"❄",name:"NEVASCA",color:"#a5f3fc",rgb:"165,243,252",
     desc:"Vento forte empurrando todo mundo na lua de gelo!",dur:18},
   deserto:{id:"sandstorm",icon:"🏜",name:"TEMPESTADE DE AREIA",color:"#fbbf24",rgb:"251,191,36",
@@ -4177,7 +4187,7 @@ function triggerEvent(force){
     phase:force?"active":"warning",active:!!force,
     warnT:force?0:3,t:def.dur,dur:def.dur,total:def.dur,age:0};
   state.banner={text:def.icon+" "+def.name,sub:def.desc,t:3.2,event:true};
-  // sem feed duplicado: o aviso compacto no topo ja informa (v0.8.1)
+  // sem feed duplicado: o aviso compacto no canto ja informa (v0.8.2)
   SFX.alarm();
   return state.event;
 }
@@ -4203,7 +4213,6 @@ function updateEvent(dt){
     if(ev.warnT<=0){
       ev.phase="active";ev.active=true;ev.t=ev.dur;
       SFX.alarm();
-      if(ev.id==="resonance")for(const f of state.fighters)f.portalCd=0;
     }
     return;
   }
@@ -4426,7 +4435,6 @@ function update(dt){
     if(e.fighter){e.x=e.fighter.x;e.y=e.fighter.y-8;}
     if(e.t>=e.dur)state.fx.splice(i,1);
   }
-  updatePortals();
   for(let i=state.particles.length-1;i>=0;i--){
     const p=state.particles[i];p.life-=dt;
     if(p.life<=0){state.particles.splice(i,1);continue;}
@@ -5191,7 +5199,9 @@ function drawShip(){
   ctx.lineWidth=11;
   ctx.beginPath();ctx.moveTo(452,1110);ctx.lineTo(230,1062);ctx.stroke();
   ctx.beginPath();ctx.moveTo(2948,1110);ctx.lineTo(3170,1062);ctx.stroke();
-  // interior: parede de fundo com painéis
+  // interior recortado pelo contorno do casco: as salas não formam um
+  // retângulo; os cantos afunilados mostram espaço/casco (v0.8.2)
+  ctx.save();hullPath();ctx.clip();
   const inner=ctx.createLinearGradient(0,y,0,y+h);
   inner.addColorStop(0,"#1d2650");inner.addColorStop(1,"#111838");
   ctx.fillStyle=inner;ctx.fillRect(x,y,w,h);
@@ -5380,6 +5390,30 @@ function drawShip(){
     ctx.beginPath();ctx.moveTo(e.x-8,262);ctx.lineTo(e.x-8,1460);
     ctx.moveTo(e.x+e.w+8,262);ctx.lineTo(e.x+e.w+8,1460);ctx.stroke();
   }
+  ctx.restore();
+  // moldura grossa do casco por cima das bordas das salas: em qualquer
+  // câmera lê-se que o mapa inteiro é a nave, com proa/motores/quilha
+  ctx.lineJoin="round";
+  ctx.strokeStyle="#232f57";ctx.lineWidth=34;hullPath();ctx.stroke();
+  ctx.strokeStyle="#46548c";ctx.lineWidth=22;hullPath();ctx.stroke();
+  ctx.strokeStyle="rgba(191,252,255,0.9)";ctx.lineWidth=4;hullPath();ctx.stroke();
+  ctx.strokeStyle="rgba(255,138,42,0.9)";ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(690,300);ctx.lineTo(1500,185);ctx.lineTo(2750,285);ctx.lineTo(3260,560);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(560,1430);ctx.lineTo(1700,1640);ctx.lineTo(2860,1430);ctx.stroke();
+  // janelões da proa + nome no casco, por cima do interior
+  ctx.fillStyle="rgba(191,252,255,0.95)";
+  for(let i=0;i<5;i++){
+    ctx.globalAlpha=0.55+0.45*Math.abs(Math.sin(t*2+i*1.8));
+    rr(ctx,2970+i*48,470+i*18,30,14,7);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.save();ctx.translate(3050,640);ctx.rotate(0.42);
+  ctx.shadowColor="rgba(4,6,20,0.9)";ctx.shadowBlur=7;
+  ctx.fillStyle="#ffffff";ctx.font="900 38px system-ui,sans-serif";ctx.textAlign="center";
+  ctx.fillText("AURORA-1",0,0);
+  ctx.fillStyle="#ffb35c";ctx.font="800 15px system-ui,sans-serif";
+  ctx.fillText("ESTAÇÃO · ARENA",0,26);
+  ctx.restore();
 }
 // Paredes divisórias desenhadas no tema de cada mapa (planas, 2D).
 function drawWalls(){
@@ -5911,58 +5945,6 @@ function drawForeground(){
   }
   ctx.restore();
 }
-function drawPortals(){
-  // Portal 2D no chão: base luminosa sobre a plataforma, anéis achatados,
-  // energia subindo e setas indicando teletransporte. Sem volume 3D.
-  for(const p of PORTALS){
-    const t=state.time, gy=p.y+32; // superfície da plataforma
-    ctx.save();ctx.translate(p.x,gy);
-    const pulse=0.5+0.5*Math.sin(t*3.2+p.x*0.01);
-    // brilho no chão
-    const glow=ctx.createRadialGradient(0,0,2,0,0,86);
-    glow.addColorStop(0,`rgba(125,243,255,${0.34+0.14*pulse})`);
-    glow.addColorStop(0.6,"rgba(150,90,255,0.16)");glow.addColorStop(1,"rgba(0,0,0,0)");
-    ctx.fillStyle=glow;
-    ctx.beginPath();ctx.ellipse(0,0,86,26,0,0,6.29);ctx.fill();
-    // base metálica 2D
-    ctx.fillStyle="#1c2440";
-    ctx.beginPath();ctx.ellipse(0,2,54,15,0,0,6.29);ctx.fill();
-    ctx.fillStyle="#2c3a63";
-    ctx.beginPath();ctx.ellipse(0,-1,54,15,0,0,6.29);ctx.fill();
-    ctx.fillStyle="#141b31";
-    ctx.beginPath();ctx.ellipse(0,-1,42,11,0,0,6.29);ctx.fill();
-    // anéis de energia girando (achatados, no plano do chão)
-    for(let i=0;i<3;i++){
-      ctx.strokeStyle=i%2?"rgba(199,146,255,0.95)":"rgba(125,243,255,0.95)";
-      ctx.lineWidth=3.2-i*0.7;ctx.lineCap="round";
-      const rx=46-i*10, ry=12.5-i*2.8, off=t*(2.1+i*0.7)*(i%2?-1:1)+i*2.1;
-      ctx.beginPath();ctx.ellipse(0,-1,rx,ry,0,off,off+4.3);ctx.stroke();
-    }
-    // núcleo luminoso
-    const core=ctx.createRadialGradient(0,-1,1,0,-1,30);
-    core.addColorStop(0,"rgba(255,255,255,0.95)");
-    core.addColorStop(0.45,`rgba(125,243,255,${0.55+0.25*pulse})`);
-    core.addColorStop(1,"rgba(125,243,255,0)");
-    ctx.fillStyle=core;
-    ctx.beginPath();ctx.ellipse(0,-1,32,9.5,0,0,6.29);ctx.fill();
-    // partículas subindo + setas de teletransporte
-    ctx.fillStyle="rgba(200,250,255,0.9)";
-    for(let i=0;i<6;i++){
-      const ph=(t*0.55+i/6)%1;
-      const px=Math.sin(i*2.4+t*1.7)*30*(1-ph*0.5);
-      ctx.globalAlpha=1-ph;
-      ctx.beginPath();ctx.arc(px,-4-ph*54,2.3-ph*1.1,0,6.29);ctx.fill();
-    }
-    ctx.globalAlpha=0.55+0.45*pulse;
-    ctx.fillStyle="#bffcff";
-    for(const sx of [-24,0,24]){
-      const ay=-34-((t*26+sx*3)%14);
-      ctx.beginPath();ctx.moveTo(sx-6,ay);ctx.lineTo(sx+6,ay);ctx.lineTo(sx,ay-8);ctx.closePath();ctx.fill();
-    }
-    ctx.globalAlpha=1;
-    ctx.restore();
-  }
-}
 function drawPickup(p){
   if(!p.active)return;
   const bobY=Math.sin(state.time*2.6+p.bob)*6;
@@ -6226,7 +6208,7 @@ function reloadBarRect(f){
   // Acima da cabeça (e do nome dos bots), mas sempre inteira na tela:
   // presa às bordas visíveis e abaixo do HUD superior.
   const cx=clamp(f.x,viewL+(w/2+8)/zoom,viewR-(w/2+8)/zoom);
-  const y=clamp(f.y-(f.isPlayer?86:94),viewT+68/zoom,viewB-(h+10)/zoom);
+  const y=clamp(f.y-(f.isPlayer?132:94),viewT+68/zoom,viewB-(h+10)/zoom);
   return {x:cx-w/2,y,w,h,progress:reloadProgress(f)};
 }
 function drawReloadBar(f){
@@ -6244,6 +6226,40 @@ function drawReloadBar(f){
   ctx.restore();
   return r;
 }
+// Marcador do jogador (v0.8.2): só ele tem seta pulsante acima da
+// cabeça, nome "VOCÊ" destacado e anel laranja/branco nos pés, para se
+// encontrar no meio do combate. Não é aura nem contorno do corpo.
+function playerMarkerGeometry(f){
+  const bob=Math.sin(state.time*5.2)*3;
+  return {ringX:f.x,ringY:f.y+f.h/2+6,ringRx:30,ringRy:9,
+    chevronX:f.x,chevronY:f.y-92+bob,labelX:f.x,labelY:f.y-112+bob};
+}
+function drawPlayerMarker(f,underBody){
+  if(!f.isPlayer||!f.alive)return null;
+  const m=playerMarkerGeometry(f),pulse=0.72+0.28*Math.abs(Math.sin(state.time*5.2));
+  ctx.save();
+  if(underBody){
+    ctx.globalAlpha=0.28+0.2*pulse;ctx.fillStyle="#ff8a2a";
+    ctx.beginPath();ctx.ellipse(m.ringX,m.ringY,m.ringRx+5,m.ringRy+2,0,0,6.29);ctx.fill();
+    ctx.globalAlpha=1;ctx.strokeStyle="#ff8a2a";ctx.lineWidth=3.4;
+    ctx.beginPath();ctx.ellipse(m.ringX,m.ringY,m.ringRx,m.ringRy,0,0,6.29);ctx.stroke();
+    ctx.strokeStyle="rgba(255,255,255,0.95)";ctx.lineWidth=1.7;
+    ctx.beginPath();ctx.ellipse(m.ringX,m.ringY,m.ringRx-4,m.ringRy-2,0,0,6.29);ctx.stroke();
+  }else{
+    ctx.font="900 12px system-ui,sans-serif";ctx.textAlign="center";
+    const tw=ctx.measureText("VOCÊ").width+18;
+    ctx.fillStyle="rgba(80,32,0,0.88)";rr(ctx,m.labelX-tw/2,m.labelY-13,tw,18,9);ctx.fill();
+    ctx.strokeStyle="#ffb35c";ctx.lineWidth=1.8;rr(ctx,m.labelX-tw/2,m.labelY-13,tw,18,9);ctx.stroke();
+    ctx.fillStyle="#fff";ctx.fillText("VOCÊ",m.labelX,m.labelY);
+    ctx.shadowColor="#ff8a2a";ctx.shadowBlur=8*pulse;
+    ctx.fillStyle="#ffb35c";ctx.strokeStyle="#fff";ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.moveTo(m.chevronX-10,m.chevronY-9);
+    ctx.lineTo(m.chevronX+10,m.chevronY-9);ctx.lineTo(m.chevronX,m.chevronY+3);
+    ctx.closePath();ctx.fill();ctx.stroke();
+  }
+  ctx.restore();
+  return m;
+}
 function drawFighter(f){
   if(!f.alive){
     // corpo tombando com física visual por ~1,1s (além das partículas);
@@ -6258,6 +6274,7 @@ function drawFighter(f){
   ctx.fillStyle="rgba(0,0,0,0.35)";
   const shadowScale=f.onGround?1:0.72;
   ctx.beginPath();ctx.ellipse(f.x+7,f.y+f.h/2+7,21*shadowScale,5.5*shadowScale,0,0,6.29);ctx.fill();
+  drawPlayerMarker(f,true);
   drawAura(f);
   if(f.spawnProtectT>0){
     ctx.save();
@@ -6268,6 +6285,7 @@ function drawFighter(f){
     ctx.restore();
   }
   drawFighterBody(f);
+  drawPlayerMarker(f,false);
   if(f.team!=null){
     ctx.fillStyle=f.team===0?"#38c8ff":"#ff5c5c";
     ctx.beginPath();ctx.moveTo(f.x-7,f.y-88);ctx.lineTo(f.x+7,f.y-88);ctx.lineTo(f.x,f.y-78);
@@ -6473,8 +6491,6 @@ function drawHUD(){
     ctx.strokeStyle="rgba(150,110,255,0.35)";ctx.lineWidth=1.2;rr(ctx,mx,my,mw,mh,9);ctx.stroke();
     ctx.fillStyle="rgba(150,130,230,0.55)";
     for(const p of PLATFORMS)ctx.fillRect(mx+p.x/WORLD.w*mw,my+p.y/WORLD.h*mh,p.w/WORLD.w*mw,2);
-    ctx.fillStyle="rgba(125,243,255,0.9)";
-    for(const p of PORTALS){ctx.beginPath();ctx.arc(mx+p.x/WORLD.w*mw,my+p.y/WORLD.h*mh,2.4,0,6.29);ctx.fill();}
     for(const f of state.fighters){
       if(!f.alive)continue;
       ctx.fillStyle=f.isPlayer?"#ffffff":f.body;
@@ -6484,13 +6500,13 @@ function drawHUD(){
   }
 
   // ---- feed de abates
-  ctx.textAlign="left";ctx.font="700 12.5px system-ui,sans-serif";
-  const feedY=top+barH+8+(state.event?56:0);
+  ctx.textAlign="left";ctx.font="700 11.5px system-ui,sans-serif";
+  const feedY=top+barH+8+(state.event?36:0)+((state.banner&&!state.banner.event)?38:0);
   state.feed.forEach((f,i)=>{
     ctx.globalAlpha=clamp(f.life,0,1);
-    const fw=ctx.measureText(f.str).width+18;
-    ctx.fillStyle="rgba(10,5,30,0.55)";rr(ctx,pad,feedY+i*25,fw,21,8);ctx.fill();
-    ctx.fillStyle=f.color;ctx.fillText(f.str,pad+9,feedY+i*25+15);
+    const fw=Math.min(196,ctx.measureText(f.str).width+16);
+    ctx.fillStyle="rgba(10,5,30,0.55)";rr(ctx,pad,feedY+i*22,fw,19,8);ctx.fill();
+    ctx.fillStyle=f.color;ctx.fillText(f.str,pad+8,feedY+i*22+14);
   });
   ctx.globalAlpha=1;
 
@@ -6535,22 +6551,23 @@ function drawHUD(){
   // pilulas pequenas no topo, sem cobrir a acao (v0.8.1)
   if(state.event&&state.mode==="playing")drawEventBanner();
   if(state.banner&&state.mode==="playing"&&!state.banner.event){
+    // aviso semelhante ao de evento: compacto no canto esquerdo, abaixo
+    // do HUD de vida, sem cobrir o centro da ação (v0.8.2)
     const b=state.banner,a=clamp(b.t,0,1);
-    ctx.globalAlpha=a;ctx.textAlign="center";
-    const bw=Math.min(VW-40,b.small?300:348),bx=VW/2-bw/2;
-    const bh=b.sub?42:30;
-    const by=top+barH+8+(state.event?56:0);
-    ctx.fillStyle=b.small?"rgba(10,20,40,0.78)":"rgba(40,16,4,0.85)";
-    rr(ctx,bx,by,bw,bh,11);ctx.fill();
-    ctx.strokeStyle=b.small?"rgba(125,243,255,0.8)":"rgba(255,179,92,0.9)";ctx.lineWidth=1.6;
-    rr(ctx,bx,by,bw,bh,11);ctx.stroke();
-    ctx.fillStyle="#fff";fitFont(b.text,bw-24,900,b.small?14:15.5);
-    ctx.fillText(b.text,VW/2,by+(b.sub?19:20));
+    const bw=Math.min(184,VW-20),bh=b.sub?34:24;
+    const bx=pad,by=top+barH+8+(state.event?36:0);
+    ctx.save();ctx.globalAlpha=a;ctx.textAlign="left";
+    ctx.fillStyle=b.small?"rgba(10,20,40,0.84)":"rgba(40,16,4,0.88)";
+    rr(ctx,bx,by,bw,bh,9);ctx.fill();
+    ctx.strokeStyle=b.small?"rgba(125,243,255,0.85)":"rgba(255,179,92,0.92)";ctx.lineWidth=1.5;
+    rr(ctx,bx,by,bw,bh,9);ctx.stroke();
+    ctx.fillStyle="#fff";fitFont(b.text,bw-18,900,12.5);
+    ctx.fillText(b.text,bx+8,by+(b.sub?15:16));
     if(b.sub){
-      ctx.fillStyle="#ffe9c9";fitFont(b.sub,bw-24,700,11.5);
-      ctx.fillText(b.sub,VW/2,by+35);
+      ctx.fillStyle="#ffe9c9";fitFont(b.sub,bw-16,700,10);
+      ctx.fillText(b.sub,bx+8,by+28);
     }
-    ctx.globalAlpha=1;
+    ctx.restore();
   }
   if(settings.showFps){
     ctx.textAlign="right";ctx.font="800 13px system-ui,sans-serif";
@@ -6727,41 +6744,33 @@ function drawEventBanner(){
   const prog=eventProgress(ev);
   const warn=ev.phase==="warning";
   const slide=clamp(ev.age*3.2,0,1),ease=1-Math.pow(1-slide,3);
-  const bw=Math.min(372,VW-24),bh=46;
-  const bx=VW/2-bw/2,by=56-(1-ease)*18;
+  // Bem menor e no canto (v0.8.2): abaixo do HUD de vida, à esquerda.
+  // Só ícone, nome curto, segundos e barrinha fina — sem descrição.
+  const bw=Math.min(184,VW-20),bh=30;
+  const bx=10-(1-ease)*14,by=64;
   ctx.save();
   ctx.globalAlpha=0.3+0.7*ease;
-  ctx.fillStyle="rgba(10,6,28,0.82)";rr(ctx,bx,by,bw,bh,13);ctx.fill();
-  ctx.strokeStyle=ev.color;ctx.lineWidth=1.8;rr(ctx,bx,by,bw,bh,13);ctx.stroke();
-  // icone pequeno
-  ctx.fillStyle=`rgba(${ev.rgb},0.22)`;
-  ctx.beginPath();ctx.arc(bx+22,by+bh/2-2,14,0,6.29);ctx.fill();
-  ctx.font="15px system-ui,sans-serif";ctx.textAlign="center";ctx.fillStyle="#fff";
-  ctx.fillText(ev.icon,bx+22,by+bh/2+3);
-  // nome + descricao curta
-  ctx.textAlign="left";
-  ctx.fillStyle=ev.color;
-  fitFont((warn?"⚠ ":"")+ev.name,bw-118,900,15);
-  ctx.fillText((warn?"⚠ ":"")+ev.name,bx+44,by+20);
-  ctx.fillStyle="rgba(235,242,255,0.92)";
-  fitFont(ev.desc,bw-118,700,11);
-  ctx.fillText(ev.desc,bx+44,by+36);
-  // contagem compacta a direita
-  ctx.textAlign="center";
-  ctx.fillStyle="#fff";ctx.font="900 21px system-ui,sans-serif";
-  ctx.fillText(String(prog.countdown),bx+bw-30,by+24);
-  ctx.font="800 8.5px system-ui,sans-serif";ctx.fillStyle="rgba(210,225,255,0.9)";
-  ctx.fillText(warn?"COMEÇA EM":"SEGUNDOS",bx+bw-30,by+37);
-  // barra fina de duracao na base da pilula
-  const barX=bx+10,barY=by+bh-6,barW=bw-20;
-  ctx.fillStyle="rgba(0,0,0,0.55)";rr(ctx,barX,barY,barW,3.6,1.8);ctx.fill();
+  ctx.fillStyle="rgba(10,6,28,0.86)";rr(ctx,bx,by,bw,bh,9);ctx.fill();
+  ctx.strokeStyle=ev.color;ctx.lineWidth=1.6;rr(ctx,bx,by,bw,bh,9);ctx.stroke();
+  ctx.fillStyle=`rgba(${ev.rgb},0.24)`;
+  ctx.beginPath();ctx.arc(bx+15,by+14,9.5,0,6.29);ctx.fill();
+  ctx.font="11px system-ui,sans-serif";ctx.textAlign="center";ctx.fillStyle="#fff";
+  ctx.fillText(ev.icon,bx+15,by+18);
+  ctx.textAlign="left";ctx.fillStyle=ev.color;
+  fitFont((warn?"⚠ ":"")+ev.name,bw-68,900,11.5);
+  ctx.fillText((warn?"⚠ ":"")+ev.name,bx+29,by+19);
+  ctx.textAlign="right";ctx.fillStyle="#fff";
+  ctx.font="900 13px system-ui,sans-serif";
+  ctx.fillText(prog.countdown+"s",bx+bw-7,by+19);
+  const barX=bx+8,barY=by+bh-5,barW=bw-16;
+  ctx.fillStyle="rgba(0,0,0,0.55)";rr(ctx,barX,barY,barW,3,1.5);ctx.fill();
   const frac=warn?prog.frac:prog.remaining;
   if(frac>0.01){
     ctx.fillStyle=ev.color;
-    rr(ctx,barX+0.6,barY+0.6,(barW-1.2)*clamp(frac,0,1),2.4,1.2);ctx.fill();
+    rr(ctx,barX+0.5,barY+0.5,(barW-1)*clamp(frac,0,1),2,1);ctx.fill();
   }
   ctx.restore();
-  return {x:bx,y:by,w:bw,h:bh,phase:ev.phase,countdown:prog.countdown};
+  return {x:bx,y:by,w:bw,h:bh,phase:ev.phase,countdown:prog.countdown,corner:"top-left"};
 }
 function drawDynamicLighting(){
   if(state.mode!=="playing"&&state.mode!=="paused"&&state.mode!=="ended")return;
@@ -6828,7 +6837,6 @@ function render(){
   drawWalls();
   drawDoorsElevators();
   drawInteractives();
-  drawPortals();
   if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")for(const p of state.pickups)drawPickup(p);
   if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")for(const f of state.fighters)drawFighter(f);
   drawBullets();
@@ -6935,7 +6943,7 @@ requestAnimationFrame(frame);
 // Gancho de teste (headless): expõe estado e ações sem afetar o jogo
 window.__SALTO__={
   state,settings,WEAPONS,WEAPON_ORDER,WORLD,MATCH,MAPS,
-  get PLATFORMS(){return PLATFORMS;},get PORTALS(){return PORTALS;},
+  get PLATFORMS(){return PLATFORMS;},
   get SHIP(){return SHIP;},get doors(){return state.doors;},
   get walls(){return state.walls;},
   get elevators(){return state.elevators;},get interactives(){return state.interactives;},
@@ -6952,9 +6960,9 @@ window.__SALTO__={
   CHAR_DESIGN,CHAR_SOLE_Y,CHAR_HEAD_TOP,makePreviewFighter,makeFighter,
   drawCharacterPortrait,drawCharacterHero,
   characterOf,skinOf,drawFighter,drawFighterBody,
-  drawAura,auraOutlinePoints,fighterMaskCanvas,drawMaskContour,drawShip,drawCustomizePreview,crosshairPos,vibrate,startWave,drawDynamicLighting,drawGunShape,GUN_BODY,
+  drawAura,auraOutlinePoints,fighterMaskCanvas,drawMaskContour,drawShip,drawMapPreview,playerMarkerGeometry,drawPlayerMarker,MOVE_SPEEDS,drawCustomizePreview,crosshairPos,vibrate,startWave,drawDynamicLighting,drawGunShape,GUN_BODY,
   startGame,pauseGame,resumeGame,damage,swapWeapon,selectWeapon,giveWeapon,ownedWeapons,
-  jump,endMatch,tryShoot,nearestEnemy,teleportFighter,respawnPickup,startReload,reloadProgress,MAX_WEAPONS,weaponUsable,weaponUtility,weakestWeapon,trimInventory,switchToUsableWeapon,reloadBarRect,drawReloadBar,backgroundAnimState,drawStructures,
+  jump,endMatch,tryShoot,nearestEnemy,respawnPickup,startReload,reloadProgress,MAX_WEAPONS,weaponUsable,weaponUtility,weakestWeapon,trimInventory,switchToUsableWeapon,reloadBarRect,drawReloadBar,backgroundAnimState,drawStructures,
   fighterGunPose,fighterRunPose,advanceRunPhase,WEAPON_MUZZLE_X,WEAPON_SPAWN_AHEAD,
   FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,
   cameraZoom,setCamera,save,playerRank,totalAmmo,updateCards,touch,keys,aim,mouse,
@@ -6966,6 +6974,6 @@ window.__SALTO__={
   get audio(){return {ctx:AC?AC.state:null,musicSteps:audioStats.musicSteps,shots:audioStats.shots,
     musicGain:musicGain?musicGain.gain.value:0};},
   get player(){return player;},
-  version:"0.8.1-beta.1",
+  version:"0.8.2-beta.1",
 };
 if(new URLSearchParams(location.search).get("autostart")==="1"){finishSplash();startGame();}

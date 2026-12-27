@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.8.2-beta.1
+
+- Aviso de evento bem menor e no canto: a Tempestade Solar e os outros
+  eventos agora avisam numa pílula pequena no canto esquerdo da tela, só
+  com ícone, nome curto, segundos restantes e uma barrinha fina. Nada de
+  faixa larga no meio da tela atrapalhando enxergar o combate. Avisos
+  parecidos (gravidade baixa, ondas) também ficaram compactos no canto.
+  O efeito do evento no mapa continua o mesmo.
+- Sem teleportes: os portais foram removidos de todos os mapas e modos.
+  Ninguém muda de lugar de repente no meio do combate; a circulação agora
+  é andando e pulando, por plataformas, portas e elevadores.
+- Você sempre identificável: seu personagem ganhou marcador próprio e
+  permanente — nome “VOCÊ”, setinha laranja acima da cabeça e anel nos
+  pés — para não se perder no meio de muita gente. Os bots continuam só
+  com nome e barrinha de vida, sem esse marcador.
+- Corrida mais calma e controlável: a velocidade dos personagens diminuiu
+  de forma equilibrada para você e para os bots, com aceleração, frenagem
+  e ritmo das pernas ajustados para continuar responsivo sem deslizar.
+- Estação Aurora sendo a própria nave: o mapa inteiro agora tem formato
+  de nave espacial, com casco afunilado envolvendo as salas, proa pontuda
+  com janelões e nome, motores com chama atrás, cúpula da ponte, quilha
+  curva e espaço ao redor. As salas acompanham o contorno da nave, com
+  portas que abrem para cima, elevadores, câmaras de descompressão e
+  gravidade baixa lá fora.
+- Personagens, animações, aura nas curvas do corpo e armas com design
+  próprio das versões anteriores foram preservados, assim como seu visual
+  e suas configurações salvas.
+
 ## v0.8.1-beta.1
 
 - Aura de verdade como segunda pele: o contorno azul do escudo e o verde
