@@ -1,7 +1,7 @@
-# SALTO ZERO — v0.3.0
+# SALTO ZERO — v0.4.0
 
 Arena shooter 2D lateral original: estação orbital roxo/ciano/laranja, pulo duplo
-com propulsor, tiro por toque na direção do dedo e partida de **5 minutos**
+com propulsor, joystick direito de mira/tiro e partida de **5 minutos**
 contra 5 bots — vence quem fizer mais abates (empate é empate). Todo o conteúdo
 (arte, nomes, mapa, personagens, sons e música) é original, desenhado e
 sintetizado em código — nenhum asset externo.
@@ -30,8 +30,9 @@ sintetizado em código — nenhum asset externo.
 - **Testes automáticos:**
   - `node --check game.js` — sintaxe.
   - `node tests/logic-test.mjs` — simula o loop real em Node (stubs de
-    DOM/Canvas): 3 esquemas de controle (joystick para cima só pula no esquema
-    certo), tiro por toque/arrastar/soltar, semiautomática, editor de layout
+    DOM/Canvas): abertura pulável, joystick direito 360°/zona morta/semiautomática,
+    opção de tiro por toque, 4 mapas, durabilidade, escudo, tronco na mira,
+    distribuição de dano dos bots, editor de layout
     arrastar/salvar/restaurar, recarga manual/automática, animações de pickup,
     configurações dentro da partida sem perder estado, ausência de paredes,
     inventário/cards, as 12 armas, spawn variando, portal, câmera, pausa,
@@ -50,10 +51,11 @@ sintetizado em código — nenhum asset externo.
      pula e, no ar, aciona o propulsor. Sem botão PULAR.
   2. **Joystick + PULAR.**
   3. **Setas ◀ ▶ + PULAR** (padrão).
-- **Atirar:** toque e segure na área do jogo — o personagem mira e atira na
-  direção daquele ponto; arraste para mudar a mira, solte para parar. Toque em
-  botões/cards/HUD não dispara. Semiautomáticas: um tiro por toque;
-  automáticas: enquanto segurar. Crosshair discreta no ponto tocado.
+- **Atirar:** empurre o **joystick direito de mira** para qualquer direção —
+  mira 360° e atira sem cobrir a tela (zona morta + limiar de tiro).
+  Semiautomáticas exigem soltar e empurrar de novo; automáticas enquanto
+  mantiver. Nas configurações, o tiro tocando na tela da v0.3 continua como
+  opção. O joystick de mira entra no editor de layout.
 - **Recarregar:** automático ao acabar o pente ou pelo botão **↻ RECARREGAR**,
   com animação, som e progresso no HUD/círculo sobre o personagem.
 - **Personalizar controles:** nas configurações, arraste cada controle sobre a
@@ -66,7 +68,32 @@ sintetizado em código — nenhum asset externo.
 - Multitouch real com vários dedos, áreas de toque generosas, feedback visual
   ao apertar, buffer de pulo e tolerância de borda (coyote time).
 
-## O que a v0.3 entrega
+## O que a v0.4 entrega
+
+- **Abertura profissional** com o nome animado (tocar pula) e **4 mapas**
+  escolhíveis antes da partida, com prévia real de cada arena + Aleatório:
+  **Estação Aurora** (orbital), **Hangar do Reator** (núcleo de energia),
+  **Terraços de Neon** (cidade futurista) e **Gruta Prisma** (caverna de
+  cristais). Último mapa lembrado; revanche no mesmo mapa ou troca no fim.
+- **Joystick direito de mira/tiro** como forma principal; tiro por toque vira
+  opção nas configurações.
+- **Bots equilibrados:** lutam entre si, no máximo ~2 focando o jogador,
+  reação/rajadas/imprecisão humanos. Na simulação de 90 s, só ~14% do dano
+  dos bots foi no jogador.
+- **Durabilidade das armas:** desgasta ao atirar, avisa aos 25%, quebra e
+  troca sozinha; pistola nunca quebra; repetida restaura munição e
+  durabilidade. Barra nos cards e no informativo da arma.
+- **Escudo eficiente:** cada ponto absorve 1,5 de dano (cheio aguenta 15
+  tiros de rifle), item enche +75, regenera até a metade após 6 s sem dano.
+- **Portais 2D no chão:** base luminosa sobre a plataforma, sem mistura 3D.
+- **Personagem/animação melhores e tronco seguindo a mira** (inclina
+  frente/cima/baixo, pernas independentes), recuo, pouso, coleta, dano.
+- **Áudio/trilha produzidos:** reverberação de arena, sons encorpados por
+  categoria e trilha original com bateria, baixo filtrado, pads/cordas e
+  melodia com eco — tema calmo no menu, intenso na partida, sem chiptune.
+- Informativo da arma mais compacto e afastado da borda, com durabilidade.
+
+## O que a v0.3 entregou
 
 - **Sem paredes/obstáculos sólidos:** circulação aberta e fluida; mapa grande
   (3400×1700) com plataformas em vários níveis e 5 portais.
@@ -96,9 +123,9 @@ sintetizado em código — nenhum asset externo.
 
 ## Limitações conhecidas
 
-- 1 arena e 1 modo de jogo; sem multiplayer (bots apenas).
+- 4 mapas e 1 modo de jogo; sem multiplayer (bots apenas).
 - A IA navega por heurística (não é pathfinding completo).
-- Resposta dos controles, tiro por toque, som/música e realismo só se provam
+- Resposta dos controles, joystick de mira, som/música, animações e dificuldade só se provam
   no celular do Gabriel (POCO); testes headless não substituem esse teste.
 - Sem publicação na i3-Store e sem release público por enquanto (decisão dele).
 

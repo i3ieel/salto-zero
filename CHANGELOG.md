@@ -1,3 +1,16 @@
+# Changelog
+
+## v0.4.0-beta.1
+
+- Abertura animada do nome do jogo (tocar pula) e 4 mapas escolhíveis
+  (Estação Aurora, Hangar do Reator, Terraços de Neon, Gruta Prisma)
+  + Aleatório, com revanche/troca de mapa no fim da partida.
+- Joystick direito de mira/tiro como forma principal (tiro por toque vira
+  opção), bots equilibrados sem focar só no jogador, durabilidade das
+  armas, escudo mais eficiente, portais 2D no chão, tronco seguindo a
+  mira, animações/modelo melhores, sons e trilha produzidos e
+  informativo da arma mais compacto.
+
 # SALTO ZERO — changelog
 
 <!-- A primeira seção ## vira as notas da release (publish-release.yml).

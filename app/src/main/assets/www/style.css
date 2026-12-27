@@ -69,7 +69,7 @@ h1 span{margin-left:.09em;color:#ff8a2a;text-shadow:0 0 22px rgba(255,122,26,.8)
 
 /* ---------- cards de armas (ícone + balas) ---------- */
 #weaponCards{position:absolute;left:50%;transform:translateX(-50%);bottom:9px;z-index:12;
-  display:flex;gap:4px;max-width:min(500px,calc(100vw - 330px*var(--btnScale)));overflow-x:auto;
+  display:flex;gap:4px;max-width:min(500px,calc(100vw - 435px*var(--btnScale)));overflow-x:auto;
   padding:2px;scrollbar-width:none}
 #weaponCards::-webkit-scrollbar{display:none}
 .wcard{position:relative;flex:0 0 auto;width:47px;height:41px;border-radius:8px;cursor:pointer;padding:0;
@@ -119,3 +119,51 @@ h1 span{margin-left:.09em;color:#ff8a2a;text-shadow:0 0 22px rgba(255,122,26,.8)
 @media(max-width:900px){.layout-title{display:none}.layout-slider input{width:70px}}
 
 #rotateHint{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:30;background:rgba(18,11,44,.9);border:1px solid rgba(125,243,255,.6);color:#bffcff;padding:8px 16px;border-radius:999px;font-weight:700;white-space:nowrap;font-size:13.5px}
+
+/* ---------- abertura ---------- */
+#splash{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 42%,rgba(88,40,180,.28),rgba(5,2,16,.72) 72%);cursor:pointer;overflow:hidden}
+#splash.gone{opacity:0;pointer-events:none;transition:opacity .45s}
+.splash-orbit{position:absolute;width:min(88vw,620px);height:min(88vw,620px);border:2px solid rgba(125,243,255,.28);
+  border-radius:50%;animation:splashSpin 7s linear infinite}
+.splash-orbit::before,.splash-orbit::after{content:"";position:absolute;border-radius:50%}
+.splash-orbit::before{inset:9%;border:1.5px dashed rgba(255,138,42,.4)}
+.splash-orbit::after{width:14px;height:14px;left:50%;top:-7px;background:#7df3ff;box-shadow:0 0 18px #7df3ff}
+@keyframes splashSpin{to{transform:rotate(360deg)}}
+.splash-badge{letter-spacing:.34em;font-size:10px;color:#7df3ff;animation:splashIn .7s .15s both}
+.splash-logo{font-size:min(15vh,84px);font-weight:900;font-style:italic;line-height:1;color:#fff;
+  text-shadow:0 0 30px rgba(140,80,255,.95),0 5px 0 rgba(0,0,0,.4);animation:splashLogo .85s cubic-bezier(.2,1.4,.3,1) both}
+.splash-logo span{margin-left:.09em;color:#ff8a2a;text-shadow:0 0 30px rgba(255,122,26,.95),0 5px 0 rgba(0,0,0,.4)}
+@keyframes splashLogo{from{opacity:0;transform:scale(1.6);letter-spacing:.3em;filter:blur(8px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
+@keyframes splashIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.splash-line{width:min(52vw,380px);height:3px;margin:12px 0 9px;border-radius:3px;
+  background:linear-gradient(90deg,transparent,#7df3ff,#ff8a2a,transparent);animation:splashIn .7s .45s both}
+.splash-sub{letter-spacing:.26em;font-size:11px;color:#cfc6ff;font-weight:700;animation:splashIn .7s .6s both}
+.splash-hint{position:absolute;bottom:16px;font-size:11.5px;color:rgba(210,200,255,.65);letter-spacing:.14em;animation:splashIn .7s 1s both}
+/* ---------- escolha de mapa ---------- */
+.map-card{max-width:760px;padding:10px 14px;text-align:center}
+.map-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:4px 0 2px}
+@media(max-width:760px){.map-grid{grid-template-columns:repeat(3,1fr)}}
+.map-opt{border:1.5px solid rgba(150,110,255,.5);border-radius:11px;background:rgba(24,14,58,.8);
+  color:#fff;padding:5px 5px 7px;cursor:pointer;text-align:center;transition:transform .08s,border-color .15s}
+.map-opt:hover{border-color:#ffb35c}
+.map-opt:active{transform:scale(.97)}
+.map-opt.sel{border-color:#ff8a2a;box-shadow:0 0 0 1.5px #ff8a2a,0 0 14px rgba(255,138,42,.5)}
+.map-opt canvas{width:100%;height:auto;border-radius:7px;display:block}
+.map-opt b{display:block;font-size:12.5px;margin-top:5px;line-height:1.15}
+.map-opt small{display:block;color:#bdb1f2;font-size:10px;line-height:1.25;margin-top:2px;min-height:25px}
+.map-card .btn{max-width:220px;padding:8px}
+/* joystick de mira + durabilidade nos cards */
+.aim-joy{border-color:rgba(255,179,92,.9)}
+#aimKnob{width:44%;height:44%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 35% 30%,#fff3d6,#ffb35c 55%,#ff6f14);
+  border:2px solid rgba(255,255,255,.85);box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.aim-label{position:absolute;bottom:7%;font-size:8px;letter-spacing:.18em;color:#ffd9ae;pointer-events:none}
+.wcard .dur{position:absolute;left:4px;right:4px;bottom:15px;height:3.5px;border-radius:2px;background:rgba(0,0,0,.65);overflow:hidden}
+.wcard .dur i{display:block;height:100%;background:#51ff8a;border-radius:2px}
+.wcard .dur.low i{background:#ff5c5c}
+.panel-screen{animation:screenIn .22s ease both}
+@keyframes screenIn{from{opacity:0}to{opacity:1}}
+
+.tbtn.joystick.pressed{background:radial-gradient(circle,rgba(255,150,60,.28) 0 58%,rgba(255,122,26,.45) 60% 100%);
+  border-color:#ffb35c;opacity:1}

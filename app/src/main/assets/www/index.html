@@ -3,12 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.3.0</title>
+<title>SALTO ZERO v0.4.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="wrap">
   <canvas id="game"></canvas>
+
+  <!-- Abertura profissional (tocar pula) -->
+  <section id="splash" aria-label="Abertura do Salto Zero">
+    <div class="splash-orbit"></div>
+    <div class="splash-badge">ESTAÇÃO ORBITAL · ARENA</div>
+    <div class="splash-logo">SALTO<span>ZERO</span></div>
+    <div class="splash-line"></div>
+    <div class="splash-sub">PULO DUPLO · 4 MAPAS · 5 MINUTOS</div>
+    <div class="splash-hint">toque para pular</div>
+  </section>
 
   <!-- Pausa discreta: antes do indicador de vida/escudo (topo esquerdo) -->
   <button id="btnPause" class="hidden" aria-label="Pausar">❚❚</button>
@@ -23,21 +33,31 @@
     <div id="joystick" class="tbtn joystick" data-control="joystick" aria-label="Joystick de movimento"><div id="joyKnob"></div></div>
     <div id="btnJump" class="tbtn" data-control="jump" aria-label="Pular">⬆<span>PULAR</span></div>
     <div id="btnReload" class="tbtn reload" data-control="reload" aria-label="Recarregar">↻<span>RECARREGAR</span></div>
+    <div id="aimJoystick" class="tbtn joystick aim-joy" data-control="aimJoy" aria-label="Joystick de mira e tiro"><div id="aimKnob"></div><span class="aim-label">MIRA</span></div>
   </div>
 
   <!-- Menu principal -->
-  <section id="menu" class="panel-screen">
+  <section id="menu" class="panel-screen hidden">
     <div class="menu-card">
       <div class="logo-badge">ESTAÇÃO ORBITAL · ARENA</div>
       <h1>SALTO<span>ZERO</span></h1>
-      <p class="tagline">Pulo duplo · Toque para atirar · <b>5 minutos</b>, mais abates vence</p>
+      <p class="tagline">Pulo duplo · Joystick de mira · <b>5 minutos</b>, mais abates vence</p>
       <button id="btnPlay" class="btn primary">▶&nbsp; JOGAR</button>
       <div class="btn-row">
         <button id="btnHow" class="btn">COMO JOGAR</button>
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.3.0</p>
+      <p class="version">v0.4.0</p>
+    </div>
+  </section>
+
+  <!-- Escolha de mapa -->
+  <section id="mapSelect" class="panel-screen hidden">
+    <div class="card map-card">
+      <h2>Escolha o mapa</h2>
+      <div id="mapGrid" class="map-grid"></div>
+      <button class="btn" id="btnMapBack">VOLTAR</button>
     </div>
   </section>
 
@@ -51,7 +71,9 @@
           <ul>
             <li><b>Controles à escolha:</b> só joystick, joystick + PULAR ou setas ◀ ▶ + PULAR.</li>
             <li><b>Pulo duplo:</b> pule de novo no ar para usar o propulsor. No esquema só joystick, empurre para cima.</li>
-            <li><b>Atirar:</b> toque e segure na tela na direção do alvo; arraste para mudar a mira e solte para parar.</li>
+            <li><b>Atirar:</b> empurre o <b>joystick direito de mira</b> para qualquer direção — mira e atira sem cobrir a tela. Nas configurações dá para trocar pelo tiro tocando na tela.</li>
+            <li><b>Durabilidade:</b> cada arma pega desgasta ao atirar e quebra (a pistola nunca quebra). Pegue armas novas pelo mapa; pegar uma repetida restaura munição e durabilidade.</li>
+            <li><b>Escudo:</b> absorve dano antes da vida, regenera um pouco sozinho e o item de escudo enche bem mais.</li>
             <li><b>Cards</b> embaixo trocam de arma · <b>↻</b> recarrega antes de acabar.</li>
           </ul>
         </div>
@@ -65,7 +87,7 @@
           </ul>
         </div>
       </div>
-      <p class="note">Partida de <b>5 minutos</b> contra 5 bots: vence quem tiver mais abates (empate é empate!). Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use as plataformas e os <b>portais</b> 🌀 para surpreender.</p>
+      <p class="note">Partida de <b>5 minutos</b> contra 5 bots em <b>4 mapas</b> à escolha: vence quem tiver mais abates (empate é empate!). Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use as plataformas e os <b>portais no chão</b> para surpreender.</p>
       <button class="btn primary backBtn">VOLTAR</button>
     </div>
   </section>
@@ -93,6 +115,12 @@
             <button type="button" data-scheme="joystick">Só joystick</button>
             <button type="button" data-scheme="joystickJump">Joystick + pular</button>
             <button type="button" data-scheme="arrows">Setas + pular</button>
+          </span>
+        </div>
+        <div class="row control-scheme-row">Jeito de atirar
+          <span class="seg seg-wrap" id="setAimMode">
+            <button type="button" data-aim="joystick">Joystick direito</button>
+            <button type="button" data-aim="touch">Toque na tela</button>
           </span>
         </div>
         <label class="row">Tamanho controles <input id="setBtnSize" type="range" min="70" max="140" step="5"></label>
@@ -141,8 +169,11 @@
       <h2 id="endTitle">Fim de partida</h2>
       <p id="endSub" class="note"></p>
       <div id="endScore" class="score-table"></div>
-      <button id="btnAgain" class="btn primary">JOGAR DE NOVO</button>
-      <button id="btnEndMenu" class="btn">MENU PRINCIPAL</button>
+      <button id="btnAgain" class="btn primary">REVANCHE (MESMO MAPA)</button>
+      <div class="btn-row">
+        <button id="btnEndMaps" class="btn">TROCAR MAPA</button>
+        <button id="btnEndMenu" class="btn">MENU</button>
+      </div>
     </div>
   </section>
 
