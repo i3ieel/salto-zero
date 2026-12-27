@@ -3,35 +3,44 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.1.0</title>
+<title>SALTO ZERO v0.2.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="wrap">
   <canvas id="game"></canvas>
 
-  <!-- Touch controls -->
+  <!-- Pausa discreta: antes do indicador de vida/escudo (topo esquerdo) -->
+  <button id="btnPause" class="hidden" aria-label="Pausar">❚❚</button>
+
+  <!-- Cards de armas: só ícone + quantidade de balas -->
+  <div id="weaponCards" class="hidden" aria-label="Armas"></div>
+
+  <!-- Controles de toque -->
   <div id="touchUI" class="hidden">
+    <div id="btnLeft" class="tbtn dir" aria-label="Correr para a esquerda">◀</div>
+    <div id="btnRight" class="tbtn dir" aria-label="Correr para a direita">▶</div>
     <div id="btnJump" class="tbtn" aria-label="Pular">⬆<span>PULAR</span></div>
-    <div id="btnSwap" class="tbtn small" aria-label="Trocar arma">⇄<span>ARMA</span></div>
-    <div id="btnPause" class="tbtn tiny" aria-label="Pausar">❚❚</div>
+    <div id="btnFire" class="tbtn fire" aria-label="Atirar com mira travada">◎<span>ATIRAR</span></div>
   </div>
 
-  <!-- Main menu -->
+  <!-- Menu principal -->
   <section id="menu" class="panel-screen">
     <div class="menu-card">
       <div class="logo-badge">ESTAÇÃO ORBITAL · ARENA</div>
       <h1>SALTO<span>ZERO</span></h1>
-      <p class="tagline">Pulo duplo. Mira livre. Primeiro a 10 abates vence.</p>
+      <p class="tagline">Pulo duplo · Mira travada · <b>5 minutos</b>, mais abates vence</p>
       <button id="btnPlay" class="btn primary">▶&nbsp; JOGAR</button>
-      <button id="btnHow" class="btn">COMO JOGAR</button>
-      <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
+      <div class="btn-row">
+        <button id="btnHow" class="btn">COMO JOGAR</button>
+        <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
+      </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.1.0</p>
+      <p class="version">v0.2.0</p>
     </div>
   </section>
 
-  <!-- How to play -->
+  <!-- Como jogar -->
   <section id="how" class="panel-screen hidden">
     <div class="card">
       <h2>Como jogar</h2>
@@ -39,55 +48,65 @@
         <div>
           <h3>📱 Celular (deitado)</h3>
           <ul>
-            <li><b>Joystick esquerdo:</b> mover. Empurre para cima para pular.</li>
-            <li><b>Arraste à direita:</b> mira na direção do arrasto e atira.</li>
-            <li><b>Botão PULAR:</b> pule 2× para o propulsor (pulo duplo).</li>
-            <li><b>Botão ARMA:</b> troca entre as armas que você pegou.</li>
+            <li><b>◀ ▶</b> segurar para correr (nunca pula).</li>
+            <li><b>PULAR:</b> toque de novo no ar = propulsor (pulo duplo).</li>
+            <li><b>ATIRAR</b> segurado: mira <b>travada</b> no inimigo visível mais próximo. Solte para parar.</li>
+            <li><b>Cards</b> embaixo: toque para trocar de arma.</li>
           </ul>
         </div>
         <div>
           <h3>💻 Computador</h3>
           <ul>
-            <li><b>A/D ou ←/→:</b> correr · <b>W / Espaço:</b> pular (2× = propulsor)</li>
-            <li><b>Mouse:</b> mirar · <b>Clique:</b> atirar · <b>R:</b> recarregar</li>
-            <li><b>Q/E ou roda do mouse:</b> trocar de arma</li>
+            <li><b>A/D ou ←/→:</b> correr · <b>W/Espaço:</b> pular (2× = propulsor)</li>
+            <li><b>Segurar clique ou J/F:</b> atirar com mira travada</li>
+            <li><b>Q/E, roda do mouse ou clique no card:</b> trocar de arma · <b>R:</b> recarregar</li>
             <li><b>P ou Esc:</b> pausar</li>
           </ul>
         </div>
       </div>
-      <p class="note">Pegue armas, kits de cura <span class="plus">✚</span> e escudos no mapa. Vença com <b>10 abates</b> ou com o maior placar em <b>4 minutos</b>, contra 5 bots.</p>
+      <p class="note">Partida de <b>5 minutos</b> contra 5 bots: vence quem tiver mais abates (empate é empate!). Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use as coberturas e os <b>portais</b> 🌀 para surpreender.</p>
       <button class="btn primary backBtn">VOLTAR</button>
     </div>
   </section>
 
-  <!-- Settings -->
+  <!-- Configurações -->
   <section id="settings" class="panel-screen hidden">
-    <div class="card">
+    <div class="card settings-card">
       <h2>Configurações</h2>
       <label class="row">Volume <input id="setVolume" type="range" min="0" max="100" step="1"></label>
-      <label class="row check">Mudo <input id="setMute" type="checkbox"></label>
-      <label class="row check">Música ambiente <input id="setMusic" type="checkbox"></label>
-      <label class="row">Sensibilidade da mira <input id="setSens" type="range" min="40" max="180" step="5"></label>
+      <div class="row split">
+        <label class="check">Mudo <input id="setMute" type="checkbox"></label>
+        <label class="check">Música <input id="setMusic" type="checkbox"></label>
+      </div>
+      <div class="row">Distância da câmera
+        <span class="seg" id="setCamera">
+          <button type="button" data-cam="perto">Perto</button>
+          <button type="button" data-cam="normal">Normal</button>
+          <button type="button" data-cam="longe">Longe</button>
+        </span>
+      </div>
       <label class="row">Tamanho dos controles <input id="setBtnSize" type="range" min="70" max="140" step="5"></label>
       <label class="row">Opacidade dos controles <input id="setBtnOpacity" type="range" min="25" max="100" step="5"></label>
       <button class="btn primary backBtn">VOLTAR</button>
     </div>
   </section>
 
-  <!-- Pause -->
+  <!-- Pausa (compacta, jogo visível ao fundo) -->
   <section id="pause" class="panel-screen hidden dim">
-    <div class="card narrow">
-      <h2>Pausado</h2>
+    <div class="card narrow pause-card">
+      <h2>❚❚ Pausado</h2>
       <div id="pauseScore" class="score-table"></div>
       <button id="btnResume" class="btn primary">CONTINUAR</button>
-      <button id="btnRestart" class="btn">REINICIAR PARTIDA</button>
-      <button id="btnQuit" class="btn">MENU PRINCIPAL</button>
+      <div class="btn-row">
+        <button id="btnRestart" class="btn">REINICIAR</button>
+        <button id="btnQuit" class="btn">MENU</button>
+      </div>
     </div>
   </section>
 
-  <!-- End -->
+  <!-- Fim de partida -->
   <section id="end" class="panel-screen hidden dim">
-    <div class="card narrow">
+    <div class="card narrow end-card">
       <h2 id="endTitle">Fim de partida</h2>
       <p id="endSub" class="note"></p>
       <div id="endScore" class="score-table"></div>
