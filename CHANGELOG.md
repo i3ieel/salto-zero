@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.0-beta.1
+
+- Armas de um tiro agora repetem sozinhas na própria cadência enquanto
+  você segura o joystick de mira; a mira na tela virou só um “+”.
+- Você carrega no máximo 5 armas (contando a pistola): ao acabar a
+  munição ou quebrar, troca sozinho; pegar arma nova com o inventário
+  cheio substitui a em uso (ou a mais fraca, com a pistola na mão).
+- Recarga com barrinha acima da cabeça, sem ficar cortada.
+- Cada mapa ganhou construções próprias (nave e antenas, reator e
+  guindaste, pontes e letreiros, cristais e mineração) e fundos bem
+  mais animados, com o planeta girando de verdade.
+
 ## v0.4.1-beta.1
 
 - Correção: os tiros agora nascem na ponta da arma em qualquer direção,

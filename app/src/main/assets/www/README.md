@@ -1,4 +1,4 @@
-# SALTO ZERO — v0.4.1
+# SALTO ZERO — v0.5.0
 
 Arena shooter 2D lateral original: estação orbital roxo/ciano/laranja, pulo duplo
 com propulsor, joystick direito de mira/tiro e partida de **5 minutos**
@@ -30,19 +30,22 @@ sintetizado em código — nenhum asset externo.
 - **Testes automáticos:**
   - `node --check game.js` — sintaxe.
   - `node tests/logic-test.mjs` — simula o loop real em Node (stubs de
-    DOM/Canvas): abertura pulável, joystick direito 360°/zona morta/semiautomática,
-    opção de tiro por toque, 4 mapas, durabilidade, escudo, tronco na mira,
+    DOM/Canvas): abertura pulável, joystick direito 360°/zona morta,
+    semiautomática contínua na cadência, mira só “+”, limite de 5 armas e
+    substituições/troca automática, barrinha de recarga, construções e
+    fundo animado dos 4 mapas, durabilidade, escudo, tronco na mira,
     distribuição de dano dos bots, editor de layout
     arrastar/salvar/restaurar, recarga manual/automática, animações de pickup,
     configurações dentro da partida sem perder estado, ausência de paredes,
     inventário/cards, as 12 armas, spawn variando, portal, câmera, pausa,
     bots por 90 s, fim aos 5 min e empate.
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.3.0, configurações/editor/como jogar em 844×390, jogar/mover/
-    pular/atirar, áudio+música inicializando, troca por card, pausa →
-    configurações → voltar sem perder a partida, fim/empate, mobile landscape
-    com multitouch (correr + atirar por toque + pular), esquemas de controle,
-    zero erros de console e screenshots em `screenshots/`.
+    CDP: menu v0.5.0, configurações/editor/como jogar em 844×390, jogar/mover/
+    pular/atirar, semiautomática segurada, mira “+”, 5 cards, barrinha de
+    recarga, construções/fundo dos mapas, áudio+música, troca por card,
+    pausa → configurações → voltar sem perder a partida, fim/empate, mobile
+    landscape com multitouch, esquemas de controle, zero erros de console e
+    screenshots em `screenshots/`.
 
 ## Controles
 
@@ -53,20 +56,50 @@ sintetizado em código — nenhum asset externo.
   3. **Setas ◀ ▶ + PULAR** (padrão).
 - **Atirar:** empurre o **joystick direito de mira** para qualquer direção —
   mira 360° e atira sem cobrir a tela (zona morta + limiar de tiro).
-  Semiautomáticas exigem soltar e empurrar de novo; automáticas enquanto
-  mantiver. Nas configurações, o tiro tocando na tela da v0.3 continua como
-  opção. O joystick de mira entra no editor de layout.
+  Todas as armas repetem sozinhas na própria cadência enquanto mantiver o
+  joystick pressionado, inclusive as de um tiro/semiautomáticas; soltar para.
+  A mira na tela é só um “+” pequeno. Nas configurações, o tiro tocando na
+  tela continua como opção e segue a mesma cadência. O joystick de mira
+  entra no editor de layout.
 - **Recarregar:** automático ao acabar o pente ou pelo botão **↻ RECARREGAR**,
-  com animação, som e progresso no HUD/círculo sobre o personagem.
+  com animação, som, progresso no HUD e barrinha acima da cabeça (inteira,
+  sem corte nas bordas).
 - **Personalizar controles:** nas configurações, arraste cada controle sobre a
   prévia do jogo, ajuste tamanho do selecionado e opacidade; salva no aparelho
   e tem botão PADRÃO para restaurar.
-- **Cards** embaixo (ícone + balas) trocam de arma ao toque.
+- **Até 5 armas** no inventário, contando a pistola. Cards embaixo
+  (ícone + balas, no máximo 5) trocam de arma ao toque. Se a arma atual
+  acabar a munição ou quebrar, troca sozinho para outra utilizável. Pegar
+  arma nova com o inventário cheio substitui a arma em uso (nunca a
+  pistola); com a pistola na mão, substitui a mais fraca. Repetida restaura
+  munição/durabilidade sem ocupar espaço. Bots seguem as mesmas regras.
 - **PC:** `A/D`/setas correm · `W`/`Espaço` pula (2× = propulsor) · mouse
   aponta e clique segurado atira naquela direção (ou `J`/`F`) · `Q/E`, roda,
   números ou card trocam de arma · `R` recarrega · `P`/`Esc` pausa.
 - Multitouch real com vários dedos, áreas de toque generosas, feedback visual
   ao apertar, buffer de pulo e tolerância de borda (coyote time).
+
+## O que a v0.5 entrega
+
+- **Armas de um tiro contínuas:** semiautomáticas mantêm dano/comportamento,
+  mas repetem sozinhas na cadência de cada arma enquanto o joystick de mira
+  (ou o toque, no modo opcional) estiver segurado. Soltar para de atirar.
+- **Mira só com “+”:** sem círculo e sem linha pontilhada; símbolo pequeno,
+  com contorno escuro, legível em fundo claro ou escuro.
+- **Máximo de 5 armas** contando a pistola, com substituição ao pegar nova
+  com inventário cheio e troca automática ao acabar a munição ou quebrar.
+- **Barrinha de recarga** acima da cabeça do jogador e dos bots, presa à
+  área visível para nunca ficar cortada.
+- **Construções únicas por mapa**, atrás das plataformas e sem colisão:
+  Estação Aurora (nave atracada, antenas de satélite, pontes e doca),
+  Hangar do Reator (máquina do reator, guindaste móvel, tanques e
+  tubulações), Terraços de Neon (pontes, caixas d’água e letreiros) e
+  Gruta Prisma (cristais, plataforma de mineração, esteiras e arco).
+  As prévias da escolha de mapa mostram essas construções.
+- **Fundos mais vivos:** planeta girando com continentes/faixas e nuvens em
+  velocidades próprias, satélite orbitando, meteoros, naves, antenas
+  girando/piscando, guindaste e reator animados, letreiros com flicker,
+  cristais brilhando e partículas próprias de cada tema.
 
 ## O que a v0.4.1 corrige
 
