@@ -1,0 +1,6 @@
+// SALTO ZERO — wrapper Android mínimo (WebView), sem npm/Expo/Capacitor.
+// Versões fixadas de propósito: subir AGP/Gradle/SDK só em rodada própria,
+// nunca junto com uma versão do jogo.
+plugins {
+    id "com.android.application" version "8.7.3" apply false
+}

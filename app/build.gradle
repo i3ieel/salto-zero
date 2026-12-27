@@ -1,0 +1,74 @@
+plugins {
+    id "com.android.application"
+}
+
+// ===== Versão do jogo: ÚNICO lugar para mudar =====
+// versionName casa com a tag da release (v0.1.0-beta.1).
+// versionCode sobe +1 a cada APK publicado, nunca reutilizar.
+def gameVersionCode = 1
+def gameVersionName = "0.1.0-beta.1"
+
+android {
+    namespace "com.gabriel.saltozero"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.gabriel.saltozero"
+        minSdk 26
+        targetSdk 35
+        versionCode gameVersionCode
+        versionName gameVersionName
+    }
+
+    // Assinatura de release com a chave própria do SALTO ZERO, vinda dos
+    // secrets do repositório (mesmos 4 nomes dos outros apps do Gabriel):
+    // ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
+    // ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
+    // Sem as variáveis (ex.: assembleDebug local), não assina release.
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ksPath) {
+                storeFile file(ksPath)
+                storeType "PKCS12"
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            applicationIdSuffix ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // O jogo é HTML/JS/CSS/imagens/áudio em assets/www: não comprimir
+    // formatos já comprimidos (carregamento direto do APK).
+    androidResources {
+        noCompress "png", "jpg", "jpeg", "webp", "mp3", "ogg", "wav", "woff", "woff2"
+    }
+
+    packaging {
+        resources {
+            excludes += ["/META-INF/{AL2.0,LGPL2.1}"]
+        }
+    }
+}
+
+// Zero dependências: só o Android/WebView do aparelho.
+dependencies {
+}

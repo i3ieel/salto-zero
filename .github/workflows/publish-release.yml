@@ -1,0 +1,60 @@
+name: Publicar release (manual)
+# Publica a release com o APK de uma compilação já feita, sem recompilar.
+# A i3-Store lê versão/data/tamanho/notas/APK da release do GitHub.
+# Beta = prerelease (só entra no catálogo se o app estiver beta=true lá).
+# Rodar SOMENTE com aprovação do Gabriel para publicar.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID da compilação (build-local) com o artefato"
+        required: true
+      tag:
+        description: "Tag da versão (ex.: v0.1.0-beta.1)"
+        required: true
+      prerelease:
+        description: "Marcar como prerelease (beta)"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download APK artifact from build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ inputs.run_id }}" --repo "$GITHUB_REPOSITORY" --name Salto-Zero-apk --dir .
+          ls -lh Salto-Zero.apk
+      - name: Release notes from CHANGELOG
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("CHANGELOG.md").read_text()
+          m = re.search(r"^## .*$\n", text, re.M)
+          section = text[m.start():] if m else text
+          nxt = re.search(r"^## ", section[3:], re.M)
+          if nxt: section = section[:nxt.start()+3]
+          pathlib.Path("release-notes.md").write_text(section.strip() + "\n")
+          print(section)
+          PY
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          FLAGS=""
+          if [ "$PRERELEASE" = "true" ]; then FLAGS="--prerelease"; fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" Salto-Zero.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" $FLAGS --notes-file release-notes.md
+          else
+            gh release create "$TAG" Salto-Zero.apk --repo "$GITHUB_REPOSITORY" $FLAGS --title "SALTO ZERO $TAG" --notes-file release-notes.md
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,url,assets

@@ -1,0 +1,73 @@
+# SALTO ZERO — wrapper Android (WebView mínimo)
+
+Transforma o jogo HTML5 Canvas/JS puro (offline, sem CDN) em APK Android
+instalável: landscape travado, imersivo (sem barras), tela acesa, save em
+`localStorage`, sem permissão de internet e sem nenhuma dependência
+(sem npm, Expo, Capacitor ou Firebase).
+
+- Pacote: `com.gabriel.saltozero`
+- Repositório sugerido: `i3ieel/salto-zero` (público, como os outros apps)
+- APK da release: `Salto-Zero.apk` (nome que a i3-Store espera no catálogo)
+- Compilação: GitHub Actions manual (`.github/workflows/build-local.yml`),
+  Gradle + assinatura própria nos secrets — mesmo padrão de i3-Store/Lista.
+- Análise completa da rota: `../android-rota.md`
+
+## Estrutura
+
+```
+settings.gradle / build.gradle / gradle.properties   Gradle (AGP 8.7.3)
+gradle/wrapper/gradle-wrapper.properties             Gradle 8.9 (jar via CI)
+app/build.gradle                                     versão + assinatura
+app/src/main/AndroidManifest.xml                     landscape, LAUNCHER, sem INTERNET
+app/src/main/java/com/gabriel/saltozero/MainActivity.java
+app/src/main/res/                                    nome, tema, ícone adaptativo
+app/src/main/assets/www/                             O JOGO (index.html + arquivos)
+.github/workflows/build-local.yml                    compila + confere + artefato
+.github/workflows/publish-release.yml                release a partir do artefato
+.github/workflows/notify-store.yml                   avisa a i3-Store na release
+tools/copy-game.sh                                   copia o jogo p/ assets/www
+tools/check-wrapper.py                               conferência estática
+CHANGELOG.md                                         1ª seção = notas da release
+```
+
+## Como o jogo é servido
+
+`assets/www` é servido em `https://appassets.androidplatform.net/` por
+interceptação na WebView (não é rede: sem permissão INTERNET). Isso faz
+módulos ES (`<script type="module">`), `fetch()` de arquivos locais e
+`localStorage` funcionarem; `file://` bloquearia módulos por CORS.
+Navegação para fora é bloqueada/aberta no navegador, nunca dentro do jogo.
+
+Contrato opcional com o jogo (nada obrigatório):
+
+- `window.__saltoZeroBack = () => true` — botão Voltar tratado (pausa/menu);
+  sem isso, Voltar volta no histórico ou sai do jogo.
+- `window.SaltoZeroAndroid.vibrate(ms)` / `.haptic()` / `.exitApp()` /
+  `.isAndroid()` — só existe dentro do APK; na web, testar antes de chamar.
+- Pausar em `visibilitychange` (hidden), como na web.
+- Viewport com `viewport-fit=cover` e controles respeitando a área segura
+  (notch) — o wrapper usa a tela inteira, incluindo sob o recorte.
+
+## Rodada de versão (depois da primeira)
+
+1. Copiar o jogo: `bash tools/copy-game.sh` e conferir
+   `python3 tools/check-wrapper.py`.
+2. Subir `versionCode` (+1) e `versionName` em `app/build.gradle`;
+   nova seção no topo do `CHANGELOG.md`.
+3. Push no repositório e disparar `build-local.yml` (manual).
+4. Conferir no log: SHA-1 da assinatura, pacote/versão, tamanho do APK.
+5. Baixar o artefato `Salto-Zero-apk` e mandar para o Gabriel testar
+   por cima da versão instalada (mesma chave = atualização, save mantido).
+6. Com aprovação dele: `publish-release.yml` com `run_id` + tag
+   (`vX.Y.Z` ou `vX.Y.Z-beta.N`, prerelease se beta). O `notify-store.yml`
+   avisa a i3-Store, que atualiza o catálogo e notifica.
+
+## Assinatura
+
+Chave própria do jogo (PKCS12), só nos secrets do repositório, mesmos
+4 nomes dos outros apps: `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+Nunca commitar keystore/senha, nunca reutilizar a chave de outro app.
+Registrar o SHA-1/SHA-256 público aqui depois da primeira compilação.
+Atenção: secrets são a única cópia (mesma pendência dos outros apps) —
+decisão de cópia de segurança é do Gabriel.

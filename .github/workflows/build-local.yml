@@ -1,0 +1,98 @@
+name: Build Android APK (GitHub, manual)
+# SALTO ZERO: compilação no GitHub Actions, só manual (push NÃO dispara).
+# Sem Expo/EAS/Capacitor/npm: Gradle compila o wrapper WebView mínimo e
+# assina com a keystore própria do jogo guardada nos secrets:
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+# Publicar a release é passo separado (publish-release.yml), depois do
+# APK conferido e com aprovação do Gabriel.
+on:
+  workflow_dispatch:
+    inputs:
+      allow_placeholder:
+        description: "Permitir compilar com o placeholder (só teste do wrapper)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Verify game assets (offline, sem placeholder)
+        env:
+          ALLOW_PLACEHOLDER: ${{ inputs.allow_placeholder }}
+        run: |
+          test -f app/src/main/assets/www/index.html
+          if grep -q "SALTO-ZERO-WRAPPER-PLACEHOLDER" app/src/main/assets/www/index.html; then
+            if [ "$ALLOW_PLACEHOLDER" != "true" ]; then
+              echo "::error::assets/www ainda é o placeholder — copie o jogo antes de compilar."
+              exit 1
+            fi
+            echo "placeholder permitido só para teste do wrapper"
+          fi
+          # Jogo offline: nenhum recurso externo (CDN) no HTML/JS/CSS.
+          if grep -RInE '(src|href)=["'"'"']https?://' app/src/main/assets/www --include='*.html'; then
+            echo "::error::recurso externo no HTML — jogo deve ser 100% offline."
+            exit 1
+          fi
+          grep -q "sensorLandscape" app/src/main/AndroidManifest.xml
+          if grep -q "android.permission.INTERNET" app/src/main/AndroidManifest.xml; then
+            echo "::error::permissão INTERNET no manifesto — jogo offline não precisa."
+            exit 1
+          fi
+          echo "assets ok:"; find app/src/main/assets/www -type f | wc -l
+      - name: Install Android SDK 35 (se o runner não tiver)
+        run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+      - name: Restore signing keystore from secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
+      - name: Build release APK (Gradle, own signing key)
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/keystore.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk Salto-Zero.apk
+          ls -lh Salto-Zero.apk
+      - name: Verify APK (assinatura, pacote, versão, assets)
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs Salto-Zero.apk | grep -iE "SHA-1 digest|SHA-256 digest"
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump badging Salto-Zero.apk | grep -E "package:|launchable-activity|sdkVersion|targetSdkVersion"
+          "$AAPT" dump badging Salto-Zero.apk | grep -q "name='com.gabriel.saltozero'"
+          unzip -l Salto-Zero.apk | grep -q "assets/www/index.html"
+          if unzip -l Salto-Zero.apk | grep -qE "lib/(x86|x86_64)/"; then
+            echo "::error::biblioteca x86 no APK (wrapper não tem código nativo)."
+            exit 1
+          fi
+          echo "APK conferido"
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/keystore.p12"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Salto-Zero-apk
+          path: Salto-Zero.apk
+          retention-days: 14

@@ -1,0 +1,25 @@
+name: Avisar a i3-Store (release publicada)
+# Mesmo padrão da Lista de Compras: o token do Biel não tem Administração
+# para criar webhook de repositório, então o aviso vai por aqui. O servidor
+# da loja busca a versão real na API do GitHub (nunca aceita a do payload),
+# atualiza o catálogo e avisa os aparelhos registrados.
+# Pré-requisito: entrada salto-zero no CATALOG_APPS do Worker da loja.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Avisar o servidor da loja
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          curl -sS -X POST https://j3store.bieelsilva2020.workers.dev/api/github-webhook \
+            -H 'x-github-event: release' \
+            -H 'content-type: application/json' \
+            -d "{\"action\":\"published\",\"repository\":{\"full_name\":\"i3ieel/salto-zero\"},\"release\":{\"draft\":false,\"prerelease\":$PRERELEASE}}"
+          echo

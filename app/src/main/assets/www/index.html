@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>SALTO ZERO v0.1.0</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <!-- Touch controls -->
+  <div id="touchUI" class="hidden">
+    <div id="btnJump" class="tbtn" aria-label="Pular">⬆<span>PULAR</span></div>
+    <div id="btnSwap" class="tbtn small" aria-label="Trocar arma">⇄<span>ARMA</span></div>
+    <div id="btnPause" class="tbtn tiny" aria-label="Pausar">❚❚</div>
+  </div>
+
+  <!-- Main menu -->
+  <section id="menu" class="panel-screen">
+    <div class="menu-card">
+      <div class="logo-badge">ESTAÇÃO ORBITAL · ARENA</div>
+      <h1>SALTO<span>ZERO</span></h1>
+      <p class="tagline">Pulo duplo. Mira livre. Primeiro a 10 abates vence.</p>
+      <button id="btnPlay" class="btn primary">▶&nbsp; JOGAR</button>
+      <button id="btnHow" class="btn">COMO JOGAR</button>
+      <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
+      <p id="bestLine" class="best"></p>
+      <p class="version">v0.1.0</p>
+    </div>
+  </section>
+
+  <!-- How to play -->
+  <section id="how" class="panel-screen hidden">
+    <div class="card">
+      <h2>Como jogar</h2>
+      <div class="cols">
+        <div>
+          <h3>📱 Celular (deitado)</h3>
+          <ul>
+            <li><b>Joystick esquerdo:</b> mover. Empurre para cima para pular.</li>
+            <li><b>Arraste à direita:</b> mira na direção do arrasto e atira.</li>
+            <li><b>Botão PULAR:</b> pule 2× para o propulsor (pulo duplo).</li>
+            <li><b>Botão ARMA:</b> troca entre as armas que você pegou.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>💻 Computador</h3>
+          <ul>
+            <li><b>A/D ou ←/→:</b> correr · <b>W / Espaço:</b> pular (2× = propulsor)</li>
+            <li><b>Mouse:</b> mirar · <b>Clique:</b> atirar · <b>R:</b> recarregar</li>
+            <li><b>Q/E ou roda do mouse:</b> trocar de arma</li>
+            <li><b>P ou Esc:</b> pausar</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note">Pegue armas, kits de cura <span class="plus">✚</span> e escudos no mapa. Vença com <b>10 abates</b> ou com o maior placar em <b>4 minutos</b>, contra 5 bots.</p>
+      <button class="btn primary backBtn">VOLTAR</button>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="settings" class="panel-screen hidden">
+    <div class="card">
+      <h2>Configurações</h2>
+      <label class="row">Volume <input id="setVolume" type="range" min="0" max="100" step="1"></label>
+      <label class="row check">Mudo <input id="setMute" type="checkbox"></label>
+      <label class="row check">Música ambiente <input id="setMusic" type="checkbox"></label>
+      <label class="row">Sensibilidade da mira <input id="setSens" type="range" min="40" max="180" step="5"></label>
+      <label class="row">Tamanho dos controles <input id="setBtnSize" type="range" min="70" max="140" step="5"></label>
+      <label class="row">Opacidade dos controles <input id="setBtnOpacity" type="range" min="25" max="100" step="5"></label>
+      <button class="btn primary backBtn">VOLTAR</button>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="pause" class="panel-screen hidden dim">
+    <div class="card narrow">
+      <h2>Pausado</h2>
+      <div id="pauseScore" class="score-table"></div>
+      <button id="btnResume" class="btn primary">CONTINUAR</button>
+      <button id="btnRestart" class="btn">REINICIAR PARTIDA</button>
+      <button id="btnQuit" class="btn">MENU PRINCIPAL</button>
+    </div>
+  </section>
+
+  <!-- End -->
+  <section id="end" class="panel-screen hidden dim">
+    <div class="card narrow">
+      <h2 id="endTitle">Fim de partida</h2>
+      <p id="endSub" class="note"></p>
+      <div id="endScore" class="score-table"></div>
+      <button id="btnAgain" class="btn primary">JOGAR DE NOVO</button>
+      <button id="btnEndMenu" class="btn">MENU PRINCIPAL</button>
+    </div>
+  </section>
+
+  <div id="rotateHint" class="hidden">↻ Vire o celular deitado para jogar melhor</div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
