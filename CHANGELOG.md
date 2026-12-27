@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.7.0-beta.1
+
+- Os personagens da folha entraram no jogo: humano, humana, alienígena,
+  robô, zumbi, mutante, ciborgue e ninja, exatamente com os modelos
+  aprovados, animados para parar, andar, correr, pular, usar o propulsor,
+  agachar ao coletar/pousar, atirar, recarregar, tomar dano, morrer,
+  renascer e passar por portal.
+- Personalização nova: escolha o personagem e a skin dele (humano
+  vermelho/verde/azul/dourado, ciborgue branco e armaduras coloridas do
+  robô), com prévia grande do modelo e retrato. Seu visual salvo da
+  versão anterior é convertido automaticamente, sem perder nada.
+- Os bots agora são o elenco inteiro: Vex, Rubi, Toro, Nilo e Zora
+  ganharam Necro (zumbi), Karg (mutante), Vera (ciborgue) e Sombra
+  (ninja), cada um com personalidade e estilo próprios. Equipe x Equipe
+  e Capturar o Núcleo viraram 5 contra 5.
+- Mira de verdade em 360°: a arma gira na mão do personagem e o tiro
+  nasce da ponta do cano em qualquer direção, sem arma duplicada.
+- Aura como segunda pele do corpo: verde só ao regenerar com o kit
+  médico, azul só ao pegar escudo e quando o escudo absorve o dano no
+  impacto — fora isso, nenhum contorno permanente.
+- Estação Aurora em formato de nave inteira, com salas separadas por
+  paredes de verdade (tiros não atravessam), portas planas que abrem
+  para cima com sensor vermelho/amarelo/verde, elevadores, câmaras de
+  descompressão e gravidade baixa fora da nave.
+- Eventos de cada mapa bem mais visuais, com aviso grande, contagem
+  regressiva e efeito inconfundível; e a recarga agora fica inteirinha
+  dentro do card da arma, sem vazar para fora.
+
 ## v0.6.0-beta.1
 
 - A Estação Aurora virou uma nave inteira: ponte de comando, hangar,

@@ -75,6 +75,23 @@ notify = read(".github/workflows/notify-store.yml")
 if "i3ieel/salto-zero" not in notify:
     errors.append("notify-store.yml sem i3ieel/salto-zero")
 
+for rel in [
+    "app/src/main/assets/www/assets/characters/characters-atlas.png",
+    "app/src/main/assets/www/assets/characters/characters-mask.png",
+    "app/src/main/assets/www/assets/characters/manifest.json",
+]:
+    if not (root / rel).is_file():
+        errors.append(f"atlas de personagens faltando: {rel}")
+for rel in [
+    "app/src/main/assets/www/assets/characters/contact-sheet.png",
+    "app/src/main/assets/www/assets/characters/build-atlas.py",
+    "app/src/main/assets/www/assets/characters/README.md",
+]:
+    if (root / rel).exists():
+        errors.append(f"arquivo de inspeção dentro do APK: {rel}")
+if "gameVersionCode = 8" not in gradle or '"0.7.0-beta.1"' not in gradle:
+    errors.append("versão do wrapper não é 8 / 0.7.0-beta.1")
+
 index = read("app/src/main/assets/www/index.html")
 if "SALTO-ZERO-WRAPPER-PLACEHOLDER" in index:
     warnings.append("assets/www ainda é o PLACEHOLDER (jogo não copiado)")

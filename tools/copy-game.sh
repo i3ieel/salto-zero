@@ -21,10 +21,15 @@ if command -v rsync >/dev/null 2>&1; then
     --exclude '.git/' --exclude 'node_modules/' --exclude 'screenshots/' \
     --exclude '*.apk' --exclude '.DS_Store' --exclude 'tests/' \
     --exclude 'icone.png' --exclude 'media-generation-*' \
+    --exclude 'assets/characters/contact-sheet.png' \
+    --exclude 'assets/characters/build-atlas.py' \
+    --exclude 'assets/characters/README.md' \
     "$SRC"/ "$DST"/
 else
   cp -R "$SRC"/. "$DST"/
-  rm -rf "$DST/.git" "$DST/node_modules" "$DST/screenshots" "$DST/tests" "$DST/icone.png" "$DST"/media-generation-*
+  rm -rf "$DST/.git" "$DST/node_modules" "$DST/screenshots" "$DST/tests" "$DST/icone.png" "$DST"/media-generation-* \
+    "$DST/assets/characters/contact-sheet.png" "$DST/assets/characters/build-atlas.py" \
+    "$DST/assets/characters/README.md"
 fi
 
 test -f "$DST/index.html"
@@ -36,5 +41,17 @@ if grep -RInE '(src|href)=["'"'"']https?://' "$DST" --include='*.html'; then
   echo "ERRO: recurso externo (CDN) no HTML — o jogo deve ser offline." >&2
   exit 1
 fi
+for f in assets/characters/characters-atlas.png assets/characters/characters-mask.png assets/characters/manifest.json; do
+  if [ ! -f "$DST/$f" ]; then
+    echo "ERRO: atlas de personagens faltando no pacote: $f" >&2
+    exit 1
+  fi
+done
+for f in assets/characters/contact-sheet.png assets/characters/build-atlas.py; do
+  if [ -e "$DST/$f" ]; then
+    echo "ERRO: arquivo de inspeção não pode entrar no APK: $f" >&2
+    exit 1
+  fi
+done
 echo "OK: $(find "$DST" -type f | wc -l) arquivos do jogo em $DST"
 du -sh "$DST"

@@ -1,15 +1,24 @@
-# SALTO ZERO — v0.6.0
+# SALTO ZERO — v0.7.0
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
 Equipe x Equipe, Capturar o Núcleo, Defender a Área e Sobrevivência em
-ondas) contra bots com personalidade. A Estação Aurora virou uma nave
-inteira (salas, portas automáticas, elevadores, câmaras de descompressão e
-gravidade baixa fora do casco), a aura de escudo/cura contorna o corpo, e
-dá para personalizar o personagem (corpo masculino/feminino, cores,
-acessórios, padrões, rastro do propulsor e skins de armas). Todo o conteúdo
-(arte, nomes, mapas, personagens, sons e música) é original, desenhado e
-sintetizado em código — nenhum asset externo.
+ondas) contra bots com personalidade. A Estação Aurora é a nave inteira —
+o próprio mapa tem formato de nave (proa com nome, cúpula da ponte, motores
+com chama, quilha e asas solares), com salas separadas por paredes de
+verdade, portas planas 2D que abrem para cima com sensor
+vermelho/amarelo/verde, elevadores, câmaras de descompressão e gravidade
+baixa fora do casco. A aura só aparece ao coletar kit médico (verde,
+regenerando), ao coletar escudo (azul) e quando o escudo absorve dano no
+impacto — nunca permanente — seguindo o corpo como uma segunda pele. Os
+eventos de cada mapa ganharam banner grande com contagem regressiva, barra
+de duração, alarmes nas bordas e efeito inconfundível. Os **8 personagens da folha do Gabriel** (humano, humana, alienígena, robô,
+zumbi, mutante, ciborgue e ninja) entraram exatamente com os modelos
+aprovados, animados e com mira 360° de verdade; os bots são o elenco
+inteiro com personalidades próprias e dá para personalizar personagem,
+skin, cores, acessórios, padrões, rastro do propulsor e skins de armas.
+Arte de personagens/armas/itens vem do atlas da folha
+(`assets/characters/`, ~1,13 MB); o resto é desenhado/sintetizado em código.
 
 ## Arquitetura (e por quê)
 
@@ -20,10 +29,17 @@ sintetizado em código — nenhum asset externo.
   como jogar, configurações, editor de layout, pausa, fim), controles de
   toque e cards de armas.
 - `style.css` — visual das telas, controles translúcidos personalizáveis e cards.
+- `assets/characters/` — atlas da folha do Gabriel (170 quadros:
+  personagens, skins, retratos, capacetes, armas e itens), máscara de
+  silhueta para a aura e `manifest.json` (rects/âncoras/animações/mira).
+  Carregamento assíncrono com reserva vetorial se algo falhar; só esses
+  3 arquivos entram no APK.
 - `game.js` — o jogo inteiro: física (incl. gravidade baixa fora da nave e
   flutuação submersa), câmera com zoom configurável, IA dos bots com
-  personalidade, 12 armas com skins, aura contornando o corpo, portas/
-  elevadores/câmaras de descompressão, eventos por mapa, objetos
+  personalidade, 12 armas com skins, aura segunda pele (com API/cache de
+  silhueta pronta para sprites), paredes divisórias com colisão/cobertura e
+  índice espacial, portas de lâminas que abrem para cima, elevadores/câmaras
+  de descompressão, eventos visuais por mapa, objetos
   interativos (barris explosivos, painéis de atalho, plataformas de
   lançamento), iluminação dinâmica, pickups 3D que mudam de lugar, portais,
   partículas, desenho dos personagens/cenário em canvas, sons e música via
@@ -51,14 +67,58 @@ sintetizado em código — nenhum asset externo.
     (masc/fem/cores/acessórios/rastro/skins), iluminação por qualidade,
     morte em partículas, marcador/números de dano, personalidades, eventos
     dos 8 mapas, interativos, os 5 modos completos, 8 mapas navegáveis por
-    bots, vibração/FPS. **170/170** na v0.6.0.
+    bots, vibração/FPS. **213/213** na v0.7.0 (com sprites/elenco/mira/aura/migração).
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.6.0, personalizar/modos/mapas/configurações em 844×390,
+    CDP: menu v0.7.0, personalizar/modos/mapas/configurações em 844×390,
     jogar/mover/pular/atirar, semiautomática segurada, mira “+”, 5 cards,
     barrinha de recarga, nave/aura/gravidade, evento/modo núcleo, áudio+
     música, troca por card, pausa → configurações → voltar, fim/empate,
     mobile landscape com multitouch, esquemas de controle, zero erros de
-    console e screenshots em `screenshots/`. **56/56** na v0.6.0.
+    console e screenshots em `screenshots/`. **71/71** na v0.7.0, zero erros de console (atlas carregando no navegador, elenco em gameplay, mira 360°, personalização e aura de máscara com screenshots).
+
+## O que a v0.7 entrega
+
+- **Elenco da folha integrado:** os 8 personagens exatamente como nos
+  modelos aprovados, com animações de parado/andar/correr/pular/
+  propulsor/agachar (coletar/pouso)/atirar/recarregar/dano/morte/
+  respawn/portal. Humano tem 8 quadros por ação; alienígena 3 e
+  robô/zumbi/mutante/ninja 2, com ping-pong+bob; humana e ciborgue usam
+  hero-transform (a folha não traz quadros deles) sem arma duplicada.
+  Bots: Vex, Rubi, Toro, Nilo, Zora + Necro, Karg, Vera e Sombra, cada
+  um com personalidade; Equipe/Capturar o Núcleo viraram 5 contra 5.
+- **Mira 360° com arma da folha:** a arma gira na empunhadura da mão do
+  quadro atual, braços acompanham, tronco inclina com a mira e o
+  projétil/clarão nascem da ponta real do cano nas 12 armas (skins de
+  cor/padrão preservadas). Armas/itens da folha também nos cards, HUD e
+  pickups (kit médico, lata de energia).
+- **Personalização do elenco:** personagem + 10 skins (recoloração só da
+  armadura nos quadros de animação; modelo grande da skin na prévia),
+  prévia grande com hero/retrato/capacete da folha e migração segura do
+  save v0.6 (`bodyType`/`primary` → `character`/`skin`, mesma chave).
+- **Aura só em coleta/impacto:** verde regenerando ao coletar kit médico,
+  azul ao coletar escudo e azul reagindo no ponto quando o escudo absorve
+  dano. Sem contorno permanente. A aura usa a máscara de silhueta do
+  quadro atual (segunda pele), com cache de tingimento; sem atlas, volta
+  a silhueta vetorial de reserva.
+- **Paredes de verdade:** divisórias entre os cômodos da nave e casco
+  lateral sólido; divisórias temáticas nos outros 7 mapas com vão de
+  passagem. Colisão para lutadores (sem prender), projéteis param na
+  parede, explosões respeitam cobertura e bots só atiram com visão livre.
+- **Portas planas 2D que abrem para cima:** painel único de lâminas
+  horizontais recolhendo na parede superior, trilhos finos no mesmo plano,
+  sensor vermelho (fechada) / amarelo (movendo) / verde (aberta), abertura
+  rápida para jogador e bots e nunca fecha em quem está no vão.
+- **Recarga dentro do card:** "RECARREGANDO 62%", barra de recarga e
+  durabilidade totalmente dentro do card da arma no canto superior.
+- **Aurora em formato de nave:** o mapa é a nave (proa AURORA-1, cúpula,
+  motores com chama, quilha/aleta, asas solares), salas no casco, exterior
+  com gravidade baixa e fundo espacial vivo. Nenhuma navezinha decorativa
+  dentro do hangar.
+- **Eventos bem mais visuais nos 8 mapas:** banner grande com
+  nome/descrição/mapa, contagem regressiva, barra de duração, alarmes nas
+  bordas e efeito próprio (tempestade solar, sobrecarga com recarga rápida,
+  apagão neon, ressonância, nevasca, tempestade de areia, correnteza e
+  pulso EMP com gravidade instável), legível e escalado por qualidade.
 
 ## Controles
 
