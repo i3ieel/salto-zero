@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.2.0</title>
+<title>SALTO ZERO v0.3.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,12 +16,13 @@
   <!-- Cards de armas: só ícone + quantidade de balas -->
   <div id="weaponCards" class="hidden" aria-label="Armas"></div>
 
-  <!-- Controles de toque -->
+  <!-- Controles de toque (posição/tamanho personalizáveis) -->
   <div id="touchUI" class="hidden">
-    <div id="btnLeft" class="tbtn dir" aria-label="Correr para a esquerda">◀</div>
-    <div id="btnRight" class="tbtn dir" aria-label="Correr para a direita">▶</div>
-    <div id="btnJump" class="tbtn" aria-label="Pular">⬆<span>PULAR</span></div>
-    <div id="btnFire" class="tbtn fire" aria-label="Atirar com mira travada">◎<span>ATIRAR</span></div>
+    <div id="btnLeft" class="tbtn dir" data-control="left" aria-label="Correr para a esquerda">◀</div>
+    <div id="btnRight" class="tbtn dir" data-control="right" aria-label="Correr para a direita">▶</div>
+    <div id="joystick" class="tbtn joystick" data-control="joystick" aria-label="Joystick de movimento"><div id="joyKnob"></div></div>
+    <div id="btnJump" class="tbtn" data-control="jump" aria-label="Pular">⬆<span>PULAR</span></div>
+    <div id="btnReload" class="tbtn reload" data-control="reload" aria-label="Recarregar">↻<span>RECARREGAR</span></div>
   </div>
 
   <!-- Menu principal -->
@@ -29,14 +30,14 @@
     <div class="menu-card">
       <div class="logo-badge">ESTAÇÃO ORBITAL · ARENA</div>
       <h1>SALTO<span>ZERO</span></h1>
-      <p class="tagline">Pulo duplo · Mira travada · <b>5 minutos</b>, mais abates vence</p>
+      <p class="tagline">Pulo duplo · Toque para atirar · <b>5 minutos</b>, mais abates vence</p>
       <button id="btnPlay" class="btn primary">▶&nbsp; JOGAR</button>
       <div class="btn-row">
         <button id="btnHow" class="btn">COMO JOGAR</button>
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.2.0</p>
+      <p class="version">v0.3.0</p>
     </div>
   </section>
 
@@ -48,47 +49,76 @@
         <div>
           <h3>📱 Celular (deitado)</h3>
           <ul>
-            <li><b>◀ ▶</b> segurar para correr (nunca pula).</li>
-            <li><b>PULAR:</b> toque de novo no ar = propulsor (pulo duplo).</li>
-            <li><b>ATIRAR</b> segurado: mira <b>travada</b> no inimigo visível mais próximo. Solte para parar.</li>
-            <li><b>Cards</b> embaixo: toque para trocar de arma.</li>
+            <li><b>Controles à escolha:</b> só joystick, joystick + PULAR ou setas ◀ ▶ + PULAR.</li>
+            <li><b>Pulo duplo:</b> pule de novo no ar para usar o propulsor. No esquema só joystick, empurre para cima.</li>
+            <li><b>Atirar:</b> toque e segure na tela na direção do alvo; arraste para mudar a mira e solte para parar.</li>
+            <li><b>Cards</b> embaixo trocam de arma · <b>↻</b> recarrega antes de acabar.</li>
           </ul>
         </div>
         <div>
           <h3>💻 Computador</h3>
           <ul>
             <li><b>A/D ou ←/→:</b> correr · <b>W/Espaço:</b> pular (2× = propulsor)</li>
-            <li><b>Segurar clique ou J/F:</b> atirar com mira travada</li>
+            <li><b>Mouse:</b> aponte e segure o clique para atirar naquela direção</li>
             <li><b>Q/E, roda do mouse ou clique no card:</b> trocar de arma · <b>R:</b> recarregar</li>
-            <li><b>P ou Esc:</b> pausar</li>
+            <li><b>P ou Esc:</b> pausar (dá para abrir as configurações na pausa)</li>
           </ul>
         </div>
       </div>
-      <p class="note">Partida de <b>5 minutos</b> contra 5 bots: vence quem tiver mais abates (empate é empate!). Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use as coberturas e os <b>portais</b> 🌀 para surpreender.</p>
+      <p class="note">Partida de <b>5 minutos</b> contra 5 bots: vence quem tiver mais abates (empate é empate!). Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use as plataformas e os <b>portais</b> 🌀 para surpreender.</p>
       <button class="btn primary backBtn">VOLTAR</button>
     </div>
   </section>
 
-  <!-- Configurações -->
+  <!-- Configurações (menu e dentro da partida) -->
   <section id="settings" class="panel-screen hidden">
     <div class="card settings-card">
       <h2>Configurações</h2>
-      <label class="row">Volume <input id="setVolume" type="range" min="0" max="100" step="1"></label>
-      <div class="row split">
-        <label class="check">Mudo <input id="setMute" type="checkbox"></label>
-        <label class="check">Música <input id="setMusic" type="checkbox"></label>
+      <div class="settings-grid">
+        <label class="row">Volume dos sons <input id="setVolume" type="range" min="0" max="100" step="1"></label>
+        <label class="row">Volume da música <input id="setMusicVolume" type="range" min="0" max="100" step="1"></label>
+        <div class="row split">
+          <label class="check">Mudo <input id="setMute" type="checkbox"></label>
+          <label class="check">Música <input id="setMusic" type="checkbox"></label>
+        </div>
+        <div class="row">Câmera
+          <span class="seg" id="setCamera">
+            <button type="button" data-cam="perto">Perto</button>
+            <button type="button" data-cam="normal">Normal</button>
+            <button type="button" data-cam="longe">Longe</button>
+          </span>
+        </div>
+        <div class="row control-scheme-row">Tipo de controle
+          <span class="seg seg-wrap" id="setControlScheme">
+            <button type="button" data-scheme="joystick">Só joystick</button>
+            <button type="button" data-scheme="joystickJump">Joystick + pular</button>
+            <button type="button" data-scheme="arrows">Setas + pular</button>
+          </span>
+        </div>
+        <label class="row">Tamanho controles <input id="setBtnSize" type="range" min="70" max="140" step="5"></label>
+        <label class="row">Opacidade controles <input id="setBtnOpacity" type="range" min="25" max="100" step="5"></label>
       </div>
-      <div class="row">Distância da câmera
-        <span class="seg" id="setCamera">
-          <button type="button" data-cam="perto">Perto</button>
-          <button type="button" data-cam="normal">Normal</button>
-          <button type="button" data-cam="longe">Longe</button>
-        </span>
+      <div class="btn-row settings-actions">
+        <button id="btnLayout" class="btn">PERSONALIZAR CONTROLES</button>
+        <button class="btn primary" id="btnSettingsBack">VOLTAR</button>
       </div>
-      <label class="row">Tamanho dos controles <input id="setBtnSize" type="range" min="70" max="140" step="5"></label>
-      <label class="row">Opacidade dos controles <input id="setBtnOpacity" type="range" min="25" max="100" step="5"></label>
-      <button class="btn primary backBtn">VOLTAR</button>
     </div>
+  </section>
+
+  <!-- Editor de layout dos controles -->
+  <section id="layoutEditor" class="hidden" aria-label="Personalizar layout dos controles">
+    <div class="layout-bar">
+      <div class="layout-title">Arraste os controles para onde quiser</div>
+      <label class="layout-slider">Tamanho do selecionado
+        <input id="layoutBtnScale" type="range" min="70" max="150" step="5" value="100">
+      </label>
+      <label class="layout-slider">Opacidade
+        <input id="layoutOpacity" type="range" min="25" max="100" step="5">
+      </label>
+      <button id="btnLayoutReset" class="btn layout-btn">PADRÃO</button>
+      <button id="btnLayoutDone" class="btn primary layout-btn">PRONTO</button>
+    </div>
+    <div class="layout-hint">Toque em um controle para selecionar. A posição é salva neste aparelho.</div>
   </section>
 
   <!-- Pausa (compacta, jogo visível ao fundo) -->
@@ -97,6 +127,7 @@
       <h2>❚❚ Pausado</h2>
       <div id="pauseScore" class="score-table"></div>
       <button id="btnResume" class="btn primary">CONTINUAR</button>
+      <button id="btnPauseSettings" class="btn">⚙ CONFIGURAÇÕES</button>
       <div class="btn-row">
         <button id="btnRestart" class="btn">REINICIAR</button>
         <button id="btnQuit" class="btn">MENU</button>

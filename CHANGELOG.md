@@ -3,6 +3,20 @@
 <!-- A primeira seção ## vira as notas da release (publish-release.yml).
      Escrever em linguagem do jogador: o que entrou/melhorou. -->
 
+## v0.3.0-beta.1
+
+- Controles refeitos: resposta muito melhor, 3 tipos (só joystick,
+  joystick + pular, setas + pular) e layout personalizável arrastando os
+  botões na tela.
+- Tiro novo: toque e segure na tela na direção do alvo (sem mira travada e
+  sem botão ATIRAR).
+- Sem paredes/obstáculos: circulação aberta, cenário mais detalhado e
+  pickups 3D bem maiores.
+- Personagem e armas mais realistas, animações de tiro/recarga/coleta,
+  sons de disparo refeitos e música de fundo com volume próprio.
+- Recarga visível (automática e pelo botão ↻) e configurações acessíveis
+  dentro da partida, sem perder o placar.
+
 ## v0.2.0-beta.1
 
 - Controles novos: botões de direção no lugar do joystick, botão ATIRAR com
