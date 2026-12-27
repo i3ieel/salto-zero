@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.8.3-beta.1
+
+- A Estação Aurora agora é o Cruzador Aurora: o mapa inteiro virou uma
+  nave militar de verdade, com casco grosso em camadas envolvendo as
+  salas, proa evidente com o nome AURORA-1, torre de comando com antena
+  no topo, canhões externos, janelões, luzes de navegação e dois
+  motores grandes atrás com chamas animadas. Dá para reconhecer a nave
+  de longe, na escolha de mapa e durante a partida.
+- Por dentro continuam as 12 salas com paredes e portas planas que
+  abrem para cima, os 2 elevadores ligando os andares, as câmaras de
+  descompressão para sair ao espaço e a gravidade baixa lá fora, com a
+  Tempestade Solar. Spawns, armas, itens e objetivos dos modos foram
+  ajustados ao novo casco, sem teleportes e sem áreas isoladas.
+- Personagens, animações, aura nas curvas do corpo, armas com design
+  próprio, marcador do jogador, velocidade mais calma e seu visual
+  salvo foram preservados.
+
 ## v0.8.2-beta.1
 
 - Aviso de evento bem menor e no canto: a Tempestade Solar e os outros

@@ -1,12 +1,13 @@
-# SALTO ZERO — v0.8.2-beta.1
+# SALTO ZERO — v0.8.3-beta.1
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
 Equipe x Equipe, Capturar o Núcleo, Defender a Área e Sobrevivência em
 ondas) contra bots com personalidade. A Estação Aurora é a nave inteira —
-o próprio mapa tem formato de nave (casco afunilado com proa pontuda e nome,
-cúpula da ponte, motores com chama na popa e quilha curva), com conveses
-estreitos no topo/fundo e largos no meio, salas separadas por paredes de
+o próprio mapa é o Cruzador Aurora (nave militar robusta: casco grosso em
+camadas, proa evidente com AURORA-1 na placa, torre de comando com antena,
+canhões externos decorativos e motores duplos grandes com chamas animadas
+na popa), com 12 salas separadas por paredes de
 verdade, portas planas 2D que abrem para cima com sensor
 vermelho/amarelo/verde, elevadores, câmaras de descompressão e gravidade
 baixa fora do casco. A aura só aparece ao coletar kit médico (verde,
@@ -70,16 +71,40 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
     (masc/fem/cores/acessórios/rastro/skins), iluminação por qualidade,
     morte em partículas, marcador/números de dano, personalidades, eventos
     dos 8 mapas, interativos, os 5 modos completos, 8 mapas navegáveis por
-    bots, vibração/FPS. **222/222** na v0.8.2-beta.1 (rig/elenco/animações/mira/migração + aura nas curvas, armas próprias, sem teleportes, marcador do jogador, velocidades 330/280, aviso no canto e Aurora afunilada).
+    bots, vibração/FPS. **233/233** na v0.8.3-beta.1 (rig/elenco/animações/mira/migração + aura nas curvas, armas próprias, sem teleportes, marcador do jogador, velocidades 330/280, aviso no canto e Cruzador Aurora: geometria/salas/portas/elevadores, spawns/itens em plataformas, objetivos dos 5 modos e bots circulando).
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.8.2-beta.1, personalizar/modos/mapas/configurações em 844×390,
+    CDP: menu v0.8.3-beta.1, personalizar/modos/mapas/configurações em 844×390,
     jogar/mover/pular/atirar, semiautomática segurada, mira “+”, 5 cards,
     barrinha de recarga, nave/aura/gravidade, evento/modo núcleo, áudio+
     música, troca por card, pausa → configurações → voltar, fim/empate,
     mobile landscape com multitouch, esquemas de controle, zero erros de
-    console e screenshots em `screenshots/`. **79/79** na v0.8.2-beta.1, zero erros de console (rig sem atlas, elenco, mira 360°, personalização, aura nas curvas, armas próprias, aviso no canto, combate com marcador, Aurora panorâmica/gameplay e screenshots v082-*).
+    console e screenshots em `screenshots/`. **80/80** na v0.8.3-beta.1, zero erros de console (rig sem atlas, elenco, mira 360°, personalização, aura nas curvas, armas próprias, aviso no canto, combate com marcador, Cruzador panorâmica/gameplay/proa/popa/seleção e screenshots v083-*).
 
-## O que a v0.8.2-beta.1 entrega
+## O que a v0.8.3-beta.1 entrega
+
+- **Estação Aurora vira o Cruzador Aurora** (opção 2 escolhida por
+  Gabriel): nave militar robusta com casco externo grosso em camadas
+  envolvendo as salas, proa evidente à direita, torre de comando com
+  antena no topo, canhões externos decorativos sem colisão, motores
+  duplos grandes na popa com chamas/brilho animados, janelões,
+  placas/faixas do casco, luzes de navegação e AURORA-1 na placa da
+  proa — legível sem atravessar o interior nem poluir o combate. A
+  leitura de nave vale na panorâmica, na prévia de seleção/minimapa e
+  no gameplay.
+- **Jogabilidade ajustada ao novo casco:** 12 salas, conveses em
+  y=600/900/1200/1500 contínuos sob as 8 portas planas que abrem para
+  cima, vão só nos poços dos 2 elevadores (alinhados aos conveses,
+  embarca/desembarca andando), câmaras de descompressão nas laterais,
+  gravidade baixa e Tempestade Solar fora, cantos afunilados sólidos
+  sem prender, spawns/armas/suprimentos todos sobre plataformas,
+  bases/núcleo e zona de defesa dentro da nave, interativos nos
+  conveses internos e rotas dos bots sem teleportes nem áreas isoladas.
+- Todo o resto aprovado foi preservado: personagens/animações, aura nas
+  curvas, armas próprias, aviso de evento no canto, marcador VOCÊ,
+  velocidades 330/280, demais mapas/modos/mecânicas/controles e
+  save/personalização.
+
+## O que a v0.8.2-beta.1 entregou
 
 - **Aviso de evento bem menor e no canto:** pílula de 184×30 no canto
   esquerdo abaixo do HUD de vida, só ícone, nome curto, segundos restantes

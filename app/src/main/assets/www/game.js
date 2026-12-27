@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.8.2-beta.1 — arena shooter 2D original.
+/* SALTO ZERO v0.8.3-beta.1 — arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -510,75 +510,76 @@ const _G=()=>({x:0,y:1580,w:3400,h:120,ground:true});
 // a locomoção). Na nave, as paredes fecham os cômodos e o vão é a porta.
 const _W=(x,y,h,kind)=>({x:x-11,y,w:22,h,kind:kind||"bulkhead"});
 const MAPS=[
-{ id:"aurora", name:"Estação Aurora", desc:"A nave inteira: salas, portas automáticas e espaço lá fora",
+{ id:"aurora", name:"Estação Aurora", desc:"Cruzador Aurora: a nave militar inteira, salas e espaço lá fora",
   theme:{sky:["#0a0620","#1c0f4a","#120838","#05030f"],neb:["rgba(124,58,237,0.30)","rgba(14,165,233,0.18)"],
     planet:["#c4a6ff","#7c3aed","#2e1065"],plat:["#58469f","#3a2a78","#1c1145"],accent:"#7df3ff",prop:"planet"},
-  // A nave inteira (v0.6) em formato de nave (v0.7): o próprio mapa é a
-  // nave — casco em corte com proa à direita, motores na popa, cúpula da
-  // ponte, quilha/aleta embaixo e asas solares. Salas x460..2940 com
-  // paredes divisórias e portas planas que abrem para cima; câmaras de
-  // descompressão nas laterais e gravidade baixa fora do casco.
-  ship:{x:460,y:260,w:2480,h:1260,
-    // O próprio mapa é a nave (v0.8.2): casco afunilado em corte, proa
-    // pontuda à direita, motores na popa à esquerda, cúpula da ponte no
-    // topo e quilha embaixo. Os conveses acompanham o contorno: estreitos
-    // no topo e no fundo, largos no meio. Nada de nave decorativa dentro
-    // de um retângulo — as salas vivem dentro deste casco.
-    hull:[[430,760],[500,455],[690,300],[980,215],[1500,185],[2250,205],
-      [2750,285],[3260,560],[3020,760],[2946,900],[2946,1320],[2860,1430],
-      [2500,1580],[1700,1640],[900,1580],[560,1430],[460,1320],[430,980]],
-    // trechos sólidos do casco onde o convés afunila (sem prender: as
-    // saídas das câmaras ficam no convés largo do meio, y=1160)
+  // Cruzador Aurora (v0.8.3, opção 2 escolhida por Gabriel): nave militar
+  // robusta — casco externo grosso em camadas envolvendo as 12 salas, proa
+  // evidente à direita, torre de comando com antena no topo, canhões
+  // externos decorativos (sem colisão), motores duplos grandes na popa com
+  // chamas animadas, janelões, placas/faixas do casco, luzes de navegação
+  // e AURORA-1 na placa da proa. Conveses em y=600/900/1200/1500, salas
+  // y=300..1500, 8 portas planas que abrem para cima, 2 elevadores,
+  // descompressão nas laterais (y=1200) e gravidade baixa fora do casco.
+  ship:{x:520,y:250,w:2400,h:1280,
+    hull:[[330,500],[520,300],[1250,235],[2380,260],[2920,420],[3360,720],
+      [3060,1010],[2920,1280],[2350,1530],[1050,1560],[520,1400],[360,1120]],
+    // bolsos dos cantos afunilados fechados com casco sólido, alinhados às
+    // bordas das salas/conveses (ninguém cai nem fica preso num canto morto)
     hullSolids:[
-      {x:460,y:260,w:160,h:300},{x:2780,y:260,w:160,h:300},
-      {x:460,y:560,w:40,h:300},{x:2900,y:560,w:40,h:300},
-      {x:460,y:1160,w:160,h:300},{x:2780,y:1160,w:160,h:300}],
+      {x:520,y:250,w:180,h:350},{x:2820,y:250,w:100,h:350},
+      {x:520,y:1200,w:130,h:300},{x:2820,y:1200,w:100,h:300}],
     rooms:[
-      {x:620,y:260,w:760,h:300,name:"PONTE DE COMANDO",kind:"bridge",tint:"rgba(56,120,220,0.13)"},
-      {x:1380,y:260,w:880,h:300,name:"OBSERVATÓRIO",kind:"windows",tint:"rgba(14,165,233,0.10)"},
-      {x:2260,y:260,w:520,h:300,name:"COMUNICAÇÕES",kind:"comms",tint:"rgba(167,139,250,0.12)"},
-      {x:500,y:560,w:720,h:300,name:"ENFERMARIA",kind:"medbay",tint:"rgba(81,255,138,0.09)"},
-      {x:1220,y:560,w:880,h:300,name:"CORREDOR CENTRAL",kind:"corridor",tint:"rgba(125,243,255,0.07)"},
-      {x:2100,y:560,w:800,h:300,name:"ENGENHARIA · REATOR",kind:"engineering",tint:"rgba(255,138,42,0.11)"},
-      {x:460,y:860,w:620,h:300,name:"CARGA",kind:"cargo",tint:"rgba(255,215,106,0.08)"},
-      {x:1080,y:860,w:1000,h:300,name:"HANGAR",kind:"hangar",tint:"rgba(255,179,92,0.09)"},
-      {x:2080,y:860,w:860,h:300,name:"OFICINA",kind:"workshop",tint:"rgba(45,212,191,0.09)"},
-      {x:620,y:1160,w:700,h:300,name:"ARMAZÉM",kind:"cargo",tint:"rgba(255,215,106,0.07)"},
-      {x:1320,y:1160,w:880,h:300,name:"DOCA DE CARGA",kind:"dock",tint:"rgba(125,243,255,0.07)"},
-      {x:2200,y:1160,w:580,h:300,name:"SALA DE MÁQUINAS",kind:"engineering",tint:"rgba(255,110,80,0.10)"},
+      {x:700,y:300,w:750,h:300,name:"PONTE DE COMANDO",kind:"bridge",tint:"rgba(56,120,220,0.13)"},
+      {x:1450,y:300,w:800,h:300,name:"OBSERVATÓRIO",kind:"windows",tint:"rgba(14,165,233,0.10)"},
+      {x:2250,y:300,w:570,h:300,name:"COMUNICAÇÕES",kind:"comms",tint:"rgba(167,139,250,0.12)"},
+      {x:560,y:600,w:690,h:300,name:"ENFERMARIA",kind:"medbay",tint:"rgba(81,255,138,0.09)"},
+      {x:1250,y:600,w:850,h:300,name:"CORREDOR CENTRAL",kind:"corridor",tint:"rgba(125,243,255,0.07)"},
+      {x:2100,y:600,w:800,h:300,name:"ENGENHARIA · REATOR",kind:"engineering",tint:"rgba(255,138,42,0.11)"},
+      {x:540,y:900,w:660,h:300,name:"CARGA",kind:"cargo",tint:"rgba(255,215,106,0.08)"},
+      {x:1200,y:900,w:950,h:300,name:"HANGAR",kind:"hangar",tint:"rgba(255,179,92,0.09)"},
+      {x:2150,y:900,w:750,h:300,name:"OFICINA",kind:"workshop",tint:"rgba(45,212,191,0.09)"},
+      {x:650,y:1200,w:750,h:300,name:"ARMAZÉM",kind:"cargo",tint:"rgba(255,215,106,0.07)"},
+      {x:1400,y:1200,w:850,h:300,name:"DOCA DE CARGA",kind:"dock",tint:"rgba(125,243,255,0.07)"},
+      {x:2250,y:1200,w:570,h:300,name:"SALA DE MÁQUINAS",kind:"engineering",tint:"rgba(255,110,80,0.10)"},
     ],
     doors:[
-      {x:1380,y:560},{x:2260,y:560},
-      {x:1220,y:860},{x:2100,y:860},
-      {x:1080,y:1160},{x:2080,y:1160},
-      {x:1320,y:1460},{x:2200,y:1460},
+      {x:1450,y:600},{x:2250,y:600},
+      {x:1250,y:900},{x:2100,y:900},
+      {x:1200,y:1200},{x:2150,y:1200},
+      {x:1400,y:1500},{x:2250,y:1500},
     ],
-    airlocks:[{side:-1,y:1160},{side:1,y:1160}],
-    elevators:[{x:900,yTop:590,yBottom:1430},{x:2480,yTop:590,yBottom:1430}],
+    airlocks:[{side:-1,y:1200},{side:1,y:1200}],
+    // elevadores alinhados aos conveses (600..1500): embarca/desembarca
+    // andando, sem degrau nem queda ao sair da cabine
+    elevators:[{x:920,yTop:600,yBottom:1500},{x:2480,yTop:600,yBottom:1500}],
   },
-  structures:[
-    {kind:"antenna",x:760,y:252,s:0.8},{kind:"antenna",x:2640,y:252,s:0.8,flip:-1}],
+  structures:[],
   platforms:[
-    _P(760,252,1880),                       // teto do casco (fora da nave)
-    _P(80,1160,380),_P(2940,1160,380),      // saídas das câmaras, presas ao casco
-    _P(1450,1620,500),                      // quilha de resgate sob a nave
-    _P(620,1460,2160),                      // convés inferior afunilado
-    _P(460,1160,380),_P(920,1160,1500),_P(2500,1160,440),
-    _P(500,860,340),_P(920,860,1500),_P(2500,860,400),
-    _P(620,560,220),_P(920,560,1500),_P(2500,560,280),
-    _P(760,400,380),_P(1500,400,420),_P(2280,400,380)],
-  spawns:[{x:800,y:1370},{x:2600,y:1370},{x:1700,y:1370},{x:800,y:770},{x:2600,y:770},
-    {x:1700,y:1070},{x:900,y:470},{x:2500,y:470},{x:1700,y:160},{x:700,y:1070},
-    {x:2700,y:1070},{x:1700,y:770}],
-  weaponPoints:[{x:800,y:1426},{x:1700,y:1426},{x:2600,y:1426},
-    {x:700,y:1126},{x:1600,y:1126},{x:2700,y:1126},
-    {x:800,y:826},{x:1700,y:826},{x:2600,y:826},
-    {x:800,y:526},{x:1700,y:526},{x:2600,y:526},
-    {x:950,y:366},{x:1700,y:366},{x:2470,y:366},{x:1700,y:218},
-    {x:250,y:1126},{x:3150,y:1126}],
-  supplyPoints:[{x:1050,y:1426},{x:2350,y:1426},{x:900,y:826},{x:2500,y:826},
-    {x:900,y:526},{x:2500,y:526},{x:1400,y:1126},{x:2000,y:1126},
-    {x:1200,y:218},{x:2200,y:218},{x:1700,y:366},{x:650,y:1126},{x:2750,y:1126}]},
+    // conveses contínuos sob as portas (atravessa andando), com vão só nos
+    // poços dos elevadores (x=920..1070 e 2480..2630)
+    _P(700,600,220),_P(1070,600,1410),_P(2630,600,190),
+    _P(560,900,360),_P(1070,900,1410),_P(2630,900,270),
+    _P(540,1200,380),_P(1070,1200,1410),_P(2630,1200,270),
+    _P(650,1500,270),_P(1070,1500,1410),_P(2630,1500,190),
+    // plataformas internas de combate/escalada, ligadas aos conveses
+    _P(1050,455,360),_P(2050,455,360),_P(1050,755,360),_P(2050,755,360),
+    _P(1050,1055,360),_P(2050,1055,360),_P(1450,1355,500),
+    _P(900,238,1600),                       // teto do casco (fora da nave)
+    _P(70,1200,450),_P(2920,1200,410),      // saídas das câmaras, presas ao casco
+    _P(1450,1620,500)],                     // quilha de resgate sob a nave
+  spawns:[{x:1150,y:568},{x:2350,y:568},{x:850,y:868},{x:2700,y:868},
+    {x:850,y:1168},{x:2700,y:1168},{x:1150,y:1468},{x:1700,y:1468},{x:2350,y:1468},
+    {x:1700,y:206},{x:300,y:1168},{x:3120,y:1168}],
+  weaponPoints:[{x:1150,y:566},{x:1700,y:566},{x:2350,y:566},
+    {x:850,y:866},{x:1700,y:866},{x:2700,y:866},
+    {x:850,y:1166},{x:1700,y:1166},{x:2700,y:1166},
+    {x:1150,y:1466},{x:1700,y:1466},{x:2350,y:1466},
+    {x:1230,y:421},{x:2230,y:421},{x:1700,y:204},
+    {x:300,y:1166},{x:3100,y:1166},{x:1700,y:1321}],
+  supplyPoints:[{x:1250,y:866},{x:2250,y:866},{x:1250,y:1166},{x:2250,y:1166},
+    {x:1300,y:1466},{x:2100,y:1466},{x:1230,y:721},{x:2230,y:1021},
+    {x:1200,y:204},{x:1700,y:566},{x:850,y:1466}]},
 { id:"hangar", name:"Hangar do Reator", desc:"Núcleo de energia no centro, anéis de plataformas",
   theme:{sky:["#0a1428","#12304a","#1a1030","#070a18"],neb:["rgba(255,122,26,0.20)","rgba(20,184,166,0.20)"],
     planet:["#ffd9ae","#f97316","#431407"],plat:["#3f5a72","#274156","#101e2c"],accent:"#ffb35c",prop:"reactor"},
@@ -761,13 +762,15 @@ function shipWalls(ship){
   for(const d of ship.doors)
     walls.push({x:d.x-11,y:d.y-300,w:22,h:300-DOOR_H,kind:"ship"});
   // casco lateral esquerdo/direito, com o vão das câmaras de descompressão
-  // (porta em y=1160) aberto; o resto é casco sólido de verdade.
+  // aberto (altura da porta, no convés da câmara); o resto é casco sólido.
+  const airY=ship.airlocks&&ship.airlocks[0]?ship.airlocks[0].y:ship.y+ship.h;
+  const keelY=ship.y+ship.h;
   for(const sx of [ship.x,ship.x+ship.w]){
-    walls.push({x:sx-11,y:ship.y,w:22,h:1042-ship.y,kind:"hull"});
-    walls.push({x:sx-11,y:1160,w:22,h:1520-1160,kind:"hull"});
+    walls.push({x:sx-11,y:ship.y,w:22,h:(airY-DOOR_H)-ship.y,kind:"hull"});
+    walls.push({x:sx-11,y:airY,w:22,h:keelY-airY,kind:"hull"});
   }
-  // fundo do casco (quilha interna)
-  walls.push({x:ship.x,y:1520,w:ship.w,h:24,kind:"hull"});
+  // fundo do casco (quilha interna), logo abaixo do convés inferior
+  walls.push({x:ship.x,y:keelY,w:ship.w,h:24,kind:"hull"});
   // afunilamento dos conveses: casco sólido onde a nave estreita
   for(const hs of ship.hullSolids||[])
     walls.push({x:hs.x,y:hs.y,w:hs.w,h:hs.h,kind:"hull"});
@@ -2272,7 +2275,9 @@ function teamForIndex(i){
 }
 function makeInteractives(){
   // Objetos interativos (v0.6) em plataformas alcançáveis de cada mapa.
-  const plats=PLATFORMS.filter(p=>!p.ground&&p.w>=380);
+  // na Aurora, interativos só nos conveses internos (nada no teto/quilha/fora)
+  const plats=PLATFORMS.filter(p=>!p.ground&&p.w>=380&&
+    (!SHIP||(p.x>=SHIP.x&&p.x+p.w<=SHIP.x+SHIP.w&&p.y>=600&&p.y<=1500)));
   const pick=(frac,off)=>{const pl=plats[Math.min(plats.length-1,Math.floor(plats.length*frac))]||PLATFORMS[0];
     return {x:pl.x+pl.w*(off==null?0.5:off),y:pl.y};};
   const b1=pick(0.12,0.82),b2=pick(0.62,0.18),b3=pick(0.88,0.7);
@@ -2327,9 +2332,9 @@ function resetMatch(){
   state.wave={n:0,remaining:0,betweenT:0};
   if(state.matchMode==="core"){
     // na Aurora, bases e núcleo ficam dentro da nave (conveses reais)
-    state.bases=SHIP?[{x:820,y:1428,team:0},{x:2580,y:1428,team:1}]
+    state.bases=SHIP?[{x:820,y:1468,team:0},{x:2580,y:1468,team:1}]
       :[{x:340,y:1500,team:0},{x:WORLD.w-340,y:1500,team:1}];
-    const coreY=SHIP?828:760;
+    const coreY=SHIP?868:760;
     state.core={x:WORLD.w/2,y:coreY,carrier:null,homeX:WORLD.w/2,homeY:coreY,respawnT:0};
   }
   if(state.matchMode==="defend"){
@@ -2349,7 +2354,7 @@ function resetMatch(){
 function placeDefendZone(center){
   // zona sempre sobre uma plataforma alcançável (dá para ficar nela)
   const plats=PLATFORMS.filter(p=>!p.ground&&p.w>=420&&
-    (!SHIP||(p.x>=460&&p.x+p.w<=2940&&p.y>=560&&p.y<=1460)));
+    (!SHIP||(p.x>=SHIP.x&&p.x+p.w<=SHIP.x+SHIP.w&&p.y>=600&&p.y<=1500)));
   const pl=center?plats[Math.floor(plats.length/2)]
     :plats[Math.floor(Math.random()*plats.length)];
   if(pl&&state.defendZone){
@@ -2688,6 +2693,7 @@ function drawMapPreview(cv,map){
   c.fillStyle="rgba(255,255,255,0.75)";
   for(let i=0;i<26;i++)c.fillRect((i*53)%W,(i*29)%(H*0.7),1.6,1.6);
   const sx=W/WORLD.w,sy=H/WORLD.h;
+  if(map.ship){c.save();c.scale(sx,sy);drawAuroraBack(c,2.4);c.restore();}
   for(const pl of map.platforms){
     c.fillStyle=map.theme.plat[0];
     c.fillRect(pl.x*sx,pl.y*sy,Math.max(3,pl.w*sx),pl.ground?H-pl.y*sy:3.2);
@@ -2751,52 +2757,18 @@ function drawMapPreview(cv,map){
     c.beginPath();
     map.ship.hull.forEach(([px,py],i)=>i===0?c.moveTo(px*sx,py*sy):c.lineTo(px*sx,py*sy));
     c.closePath();
-    c.fillStyle="rgba(70,90,150,0.35)";c.fill();
-    c.strokeStyle="rgba(191,252,255,0.9)";c.lineWidth=2;c.stroke();
+    c.fillStyle="rgba(70,90,150,0.42)";c.fill();
     c.save();c.beginPath();
     map.ship.hull.forEach(([px,py],i)=>i===0?c.moveTo(px*sx,py*sy):c.lineTo(px*sx,py*sy));
     c.closePath();c.clip();
-    c.fillStyle="rgba(125,243,255,0.16)";
-    for(const r of map.ship.rooms)c.fillRect(r.x*sx,r.y*sy,r.w*sx,r.h*sy);
-    c.restore();
-    c.strokeStyle="#46548c";c.lineWidth=Math.max(3,W/260);c.beginPath();
-    map.ship.hull.forEach(([px,py],i)=>i===0?c.moveTo(px*sx,py*sy):c.lineTo(px*sx,py*sy));
-    c.closePath();c.stroke();
-    c.strokeStyle="rgba(191,252,255,0.95)";c.lineWidth=Math.max(1.6,W/700);c.stroke();
-    // motores + chama presos à popa
-    for(const ey of [640,860,1080]){
-      const fg=c.createLinearGradient(430*sx,0,245*sx,0);
-      fg.addColorStop(0,"rgba(255,255,255,0.95)");fg.addColorStop(0.35,"rgba(125,243,255,0.85)");
-      fg.addColorStop(1,"rgba(255,90,20,0)");c.fillStyle=fg;
-      c.beginPath();c.moveTo(432*sx,(ey-30)*sy);c.lineTo(245*sx,ey*sy);
-      c.lineTo(432*sx,(ey+30)*sy);c.closePath();c.fill();
-      c.fillStyle="#232f57";c.fillRect(392*sx,(ey-42)*sy,48*sx,84*sy);
-      c.strokeStyle="rgba(191,252,255,0.7)";c.lineWidth=1.4;
-      c.strokeRect(392*sx,(ey-42)*sy,48*sx,84*sy);
+    for(const r of map.ship.rooms){
+      c.fillStyle="rgba(56,90,160,0.38)";c.fillRect(r.x*sx,r.y*sy,r.w*sx,r.h*sy);
+      c.fillStyle=r.tint;c.fillRect(r.x*sx,r.y*sy,r.w*sx,r.h*sy);
     }
+    c.restore();
     c.fillStyle="#ffd76a";
     for(const d of map.ship.doors)c.fillRect(d.x*sx-1.5,(d.y-DOOR_H)*sy,3,DOOR_H*sy);
-    c.save();c.translate(3050*sx,640*sy);c.rotate(0.42);
-    c.fillStyle="rgba(255,255,255,0.95)";
-    c.font=`900 ${Math.max(9,W/46)}px system-ui,sans-serif`;c.textAlign="center";
-    c.fillText("AURORA-1",0,0);c.restore();
-    // cúpula da ponte, aleta da quilha, faixa e janelões: lê como nave
-    c.fillStyle="rgba(125,220,255,0.34)";
-    c.beginPath();c.ellipse(1050*sx,222*sy,215*sx,118*sy,0,Math.PI,0);c.closePath();c.fill();
-    c.strokeStyle="rgba(191,252,255,0.9)";c.lineWidth=Math.max(1.4,W/800);
-    c.beginPath();c.ellipse(1050*sx,222*sy,215*sx,118*sy,0,Math.PI,0);c.stroke();
-    c.fillStyle="#232f57";c.beginPath();
-    c.moveTo(1420*sx,1632*sy);c.lineTo(1980*sx,1632*sy);c.lineTo(1780*sx,1700*sy);
-    c.lineTo(1560*sx,1700*sy);c.closePath();c.fill();c.stroke();
-    c.strokeStyle="rgba(255,138,42,0.95)";c.lineWidth=Math.max(2,W/420);
-    c.beginPath();c.moveTo(690*sx,300*sy);c.lineTo(980*sx,215*sy);
-    c.lineTo(1500*sx,185*sy);c.lineTo(2250*sx,205*sy);c.lineTo(2750*sx,285*sy);
-    c.lineTo(3260*sx,560*sy);c.stroke();
-    c.beginPath();c.moveTo(560*sx,1430*sy);c.lineTo(900*sx,1580*sy);
-    c.lineTo(1700*sx,1640*sy);c.lineTo(2500*sx,1580*sy);c.lineTo(2860*sx,1430*sy);c.stroke();
-    c.fillStyle="rgba(191,252,255,0.95)";
-    for(let i=0;i<5;i++)c.fillRect((2970+i*48)*sx,(470+i*18)*sy,30*sx,14*sy);
-    for(let i=0;i<16;i++)c.fillRect((760+i*104)*sx,300*sy,26*sx,13*sy);
+    c.save();c.scale(sx,sy);drawAuroraFront(c,2.4);c.restore();
   }
   c.fillStyle="#7df3ff";
   c.fillStyle="#ffd76a";
@@ -4347,7 +4319,7 @@ function updateInteractives(dt){
       if(it.kind==="panel"&&it.cd<=0&&Math.abs(f.x-it.x)<58&&Math.abs(f.y-(it.y-40))<76){
         it.cd=25;
         // painel abre atalho: plataforma-ponte temporária no centro do mapa
-        state.shortcut={x:WORLD.w/2-330,y:980,w:660,h:22,t:25,shortcut:true};
+        state.shortcut={x:WORLD.w/2-330,y:SHIP?1020:980,w:660,h:22,t:25,shortcut:true};
         sfxAt("panel",it.x,it.y,f.isPlayer?1:0.8);
         addFeed("⚙ "+f.name+" abriu um atalho no centro!","#7df3ff");
         if(f.isPlayer)addText(f.x,f.y-76,"ATALHO ABERTO!","#7df3ff",18);
@@ -5077,6 +5049,108 @@ function drawStructures(){
     ctx.restore();
   }
 }
+
+// ---- Cruzador Aurora (v0.8.3): exterior da opção 2 escolhida ----
+// Camada de trás: aletas + motores duplos grandes com chamas animadas.
+// Camada da frente: casco grosso em camadas, torre de comando com antena,
+// canhões externos decorativos (sem colisão), janelões, luzes de
+// navegação e AURORA-1 na placa da proa (fora das salas, sem poluir o
+// combate). Usado no jogo e na prévia de seleção/minimapa.
+function auroraPoly(c,pts,fill,stroke,lw){
+  c.beginPath();
+  pts.forEach(([px,py],i)=>i===0?c.moveTo(px,py):c.lineTo(px,py));
+  c.closePath();
+  if(fill){c.fillStyle=fill;c.fill();}
+  if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||4;c.lineJoin="round";c.stroke();}
+}
+function auroraEngine(c,x,y,w,h,flame,t){
+  const flick=0.86+0.14*Math.sin(t*13+y)+0.05*Math.sin(t*29+y*2);
+  const fg=c.createLinearGradient(x,y,x-flame*flick,y);
+  fg.addColorStop(0,"rgba(255,255,255,0.98)");
+  fg.addColorStop(0.28,"rgba(125,243,255,0.92)");
+  fg.addColorStop(0.62,"rgba(255,150,60,0.62)");
+  fg.addColorStop(1,"rgba(255,90,20,0)");
+  c.fillStyle=fg;c.beginPath();
+  c.moveTo(x+18,y-h*0.34);c.lineTo(x-flame*flick,y);c.lineTo(x+18,y+h*0.34);
+  c.quadraticCurveTo(x-8,y,x+18,y-h*0.28);c.closePath();c.fill();
+  const g=c.createLinearGradient(x,y-h/2,x+w,y+h/2);
+  g.addColorStop(0,"#141b38");g.addColorStop(0.55,"#46548c");g.addColorStop(1,"#232f57");
+  c.fillStyle=g;rr(c,x,y-h/2,w,h,22);c.fill();
+  c.strokeStyle="rgba(191,252,255,0.85)";c.lineWidth=4;rr(c,x,y-h/2,w,h,22);c.stroke();
+  c.fillStyle="#ff8a2a";c.fillRect(x+w-24,y-h/2+10,12,h-20);
+  c.fillStyle="#070d24";c.beginPath();c.ellipse(x+16,y,20,h*0.34,0,0,6.29);c.fill();
+  c.fillStyle="rgba(191,252,255,0.98)";c.beginPath();c.ellipse(x+16,y,9,h*0.2,0,0,6.29);c.fill();
+}
+function auroraWindows(c,x,y,n,dx,dy,t){
+  for(let i=0;i<n;i++){
+    c.globalAlpha=0.55+0.45*Math.abs(Math.sin(t*2.1+i*1.7));
+    c.fillStyle=i%5===0?"#ffd76a":"#bffcff";
+    rr(c,x+i*dx,y+i*dy,30,14,7);c.fill();
+  }
+  c.globalAlpha=1;
+}
+function drawAuroraBack(c,t){
+  auroraPoly(c,[[760,330],[300,150],[1050,245],[1180,330]],"#232f57","rgba(191,252,255,0.75)",5);
+  auroraPoly(c,[[820,1380],[330,1600],[1180,1530],[1300,1420]],"#1d2850","rgba(191,252,255,0.7)",5);
+  auroraEngine(c,245,620,230,220,350,t);
+  auroraEngine(c,245,1010,230,220,350,t);
+}
+function drawAuroraFront(c,t){
+  const hull=SHIP?SHIP.hull:MAPS[0].ship.hull;
+  // placa da proa: área do casco à direita das salas, onde vai o nome
+  auroraPoly(c,[[2920,420],[3360,720],[3060,1010],[2920,1080]],
+    "rgba(44,56,102,0.55)","rgba(191,252,255,0.35)",3);
+  // moldura externa grossa em camadas: o casco manda na silhueta
+  c.lineJoin="round";
+  auroraPoly(c,hull,null,"#141b38",58);
+  auroraPoly(c,hull,null,"#46548c",40);
+  auroraPoly(c,hull,null,"rgba(191,252,255,0.95)",6);
+  auroraPoly(c,hull,null,"rgba(255,138,42,0.9)",3);
+  // faixas/placas do casco acompanhando o contorno (camadas internas)
+  for(const off of [34,72]){
+    c.strokeStyle=off===34?"rgba(93,114,171,0.9)":"rgba(255,138,42,0.75)";
+    c.lineWidth=off===34?20:7;c.lineCap="round";c.beginPath();
+    c.moveTo(520,330+off);c.lineTo(1250,260+off);c.lineTo(2380,290+off);
+    c.lineTo(2920,455+off);c.lineTo(3310,720);c.stroke();
+    c.beginPath();c.moveTo(560,1370-off);c.lineTo(1100,1525-off);
+    c.lineTo(2350,1495-off);c.lineTo(2900,1250-off);c.stroke();
+  }
+  // torre de comando com antena no topo
+  auroraPoly(c,[[1320,255],[1400,80],[1720,55],[1840,255]],
+    "#36477a","rgba(191,252,255,0.95)",6);
+  auroraWindows(c,1445,130,4,72,0,t);
+  c.strokeStyle="#bffcff";c.lineWidth=5;c.lineCap="round";
+  c.beginPath();c.moveTo(1570,60);c.lineTo(1570,-45);c.stroke();
+  c.globalAlpha=0.45+0.55*Math.abs(Math.sin(t*3.4));
+  c.fillStyle="#ff5c5c";c.beginPath();c.arc(1570,-52,9,0,6.29);c.fill();
+  c.globalAlpha=1;
+  // canhões externos decorativos (só desenho, sem colisão confusa)
+  for(const [x,y,dir] of [[2280,300,-1],[2380,1450,1]]){
+    c.save();c.translate(x,y);c.scale(1,dir);
+    auroraPoly(c,[[-95,0],[-55,-58],[95,-58],[135,0]],"#2c3866","rgba(191,252,255,0.9)",5);
+    c.fillStyle="#141b38";rr(c,70,-48,250,27,12);c.fill();
+    rr(c,70,-14,215,24,11);c.fill();
+    c.fillStyle="#ff8a2a";c.fillRect(292,-48,28,27);c.fillRect(257,-14,28,24);
+    c.restore();
+  }
+  // janelões do convés superior
+  auroraWindows(c,850,390,12,105,0,t);
+  // luzes de navegação nos vértices do casco
+  hull.forEach(([lx,ly],i)=>{
+    c.globalAlpha=0.35+0.65*Math.abs(Math.sin(t*3+i*1.6));
+    c.fillStyle=i%4===0?"#ff5c5c":i%4===2?"#51ff8a":"#7df3ff";
+    c.beginPath();c.arc(lx,ly,7,0,6.29);c.fill();
+  });
+  c.globalAlpha=1;
+  // AURORA-1 na placa da proa, legível e fora das salas de combate
+  c.save();c.translate(3045,655);c.rotate(0.42);
+  c.shadowColor="rgba(4,6,20,0.95)";c.shadowBlur=8;
+  c.fillStyle="#ffffff";c.font="900 40px system-ui,sans-serif";c.textAlign="center";
+  c.fillText("AURORA-1",0,0);
+  c.fillStyle="#ffb35c";c.font="800 15px system-ui,sans-serif";
+  c.fillText("ESTAÇÃO · ARENA",0,27);
+  c.restore();
+}
 // ---- A nave inteira (Estação Aurora): salas, janelões, portas, elevadores ----
 function drawShip(){
   if(!SHIP)return;
@@ -5087,118 +5161,18 @@ function drawShip(){
     hullPts.forEach(([px,py],i)=>i===0?ctx.moveTo(px,py):ctx.lineTo(px,py));
     ctx.closePath();
   };
-  // chamas dos motores da popa (atrás do casco, animadas)
-  for(const ey of [640,860,1080]){
-    const flick=0.8+0.2*Math.sin(t*13+ey)+0.08*Math.sin(t*29+ey*2);
-    const fl=228*flick;
-    const fg=ctx.createLinearGradient(392,ey,392-fl,ey);
-    fg.addColorStop(0,"rgba(255,255,255,0.95)");
-    fg.addColorStop(0.3,"rgba(125,243,255,0.85)");
-    fg.addColorStop(0.65,"rgba(255,150,60,0.55)");
-    fg.addColorStop(1,"rgba(255,90,20,0)");
-    ctx.fillStyle=fg;
-    ctx.beginPath();
-    ctx.moveTo(396,ey-36);ctx.lineTo(392-fl,ey);ctx.lineTo(396,ey+36);
-    ctx.quadraticCurveTo(380,ey,396,ey-30);ctx.closePath();ctx.fill();
-  }
-  // casco grosso em corte: o próprio mapa é a nave (proa à direita,
-  // motores à esquerda, cúpula da ponte em cima, quilha embaixo)
+  // aletas + motores duplos grandes da popa, atrás do casco
+  drawAuroraBack(ctx,t);
+  // casco grosso em corte: o próprio mapa é o Cruzador Aurora
   const hull=ctx.createLinearGradient(x,180,x,1660);
   hull.addColorStop(0,"#46548c");hull.addColorStop(0.45,"#2c3866");hull.addColorStop(1,"#171f45");
   ctx.fillStyle=hull;hullPath();ctx.fill();
   ctx.save();hullPath();ctx.clip();
-  // chapas do casco + faixa laranja da identidade
+  // chapas do casco
   ctx.strokeStyle="rgba(160,190,240,0.20)";ctx.lineWidth=2.4;
   for(let px=520;px<3300;px+=190){ctx.beginPath();ctx.moveTo(px,180);ctx.lineTo(px-60,1660);ctx.stroke();}
   for(let py=330;py<1660;py+=190){ctx.beginPath();ctx.moveTo(360,py);ctx.lineTo(3320,py-40);ctx.stroke();}
-  ctx.fillStyle="rgba(255,138,42,0.85)";
-  ctx.beginPath();
-  ctx.moveTo(400,520);ctx.lineTo(2820,420);ctx.lineTo(3240,520);ctx.lineTo(3062,640);
-  ctx.lineTo(400,640);ctx.closePath();ctx.globalAlpha=0.28;ctx.fill();ctx.globalAlpha=1;
-  // janelinhas acesas ao longo do casco (proa e convés superior)
-  for(let i=0;i<22;i++){
-    const wx=640+i*104,wy=300+Math.sin(i*1.7)*10;
-    ctx.globalAlpha=0.45+0.55*Math.abs(Math.sin(t*1.8+i*2.3));
-    ctx.fillStyle=i%5===0?"#ffd76a":"#bffcff";
-    rr(ctx,wx,wy,26,13,6);ctx.fill();
-  }
-  ctx.globalAlpha=1;
   ctx.restore();
-  ctx.strokeStyle="rgba(191,252,255,0.75)";ctx.lineWidth=5;hullPath();ctx.stroke();
-  ctx.strokeStyle="rgba(255,138,42,0.8)";ctx.lineWidth=2.4;
-  ctx.beginPath();ctx.moveTo(620,272);ctx.lineTo(2350,216);ctx.lineTo(2820,302);ctx.lineTo(3284,502);ctx.stroke();
-  // proa reforçada (mais clara que o fundo) + nome legível no casco
-  const bow=ctx.createLinearGradient(2820,300,3284,760);
-  bow.addColorStop(0,"#5d72ab");bow.addColorStop(0.6,"#3d4f85");bow.addColorStop(1,"#232f57");
-  ctx.fillStyle=bow;
-  ctx.beginPath();
-  ctx.moveTo(2820,302);ctx.lineTo(3284,502);ctx.lineTo(3062,702);
-  ctx.lineTo(2946,824);ctx.lineTo(2946,340);ctx.closePath();ctx.fill();
-  ctx.strokeStyle="rgba(255,138,42,0.9)";ctx.lineWidth=5;
-  ctx.beginPath();ctx.moveTo(2880,420);ctx.lineTo(3228,528);ctx.stroke();
-  ctx.fillStyle="rgba(191,252,255,0.95)";
-  for(let i=0;i<5;i++){
-    ctx.globalAlpha=0.5+0.5*Math.abs(Math.sin(t*2+i*1.8));
-    rr(ctx,2986+i*52,452+i*17,30,14,7);ctx.fill();
-  }
-  ctx.globalAlpha=1;
-  ctx.save();ctx.translate(3062,618);ctx.rotate(0.42);
-  ctx.shadowColor="rgba(4,6,20,0.9)";ctx.shadowBlur=7;
-  ctx.fillStyle="#ffffff";ctx.font="900 40px system-ui,sans-serif";ctx.textAlign="center";
-  ctx.fillText("AURORA-1",0,0);
-  ctx.fillStyle="#ffb35c";ctx.font="800 16px system-ui,sans-serif";
-  ctx.fillText("ESTAÇÃO · ARENA",0,27);
-  ctx.restore();
-  for(let i=0;i<hullPts.length;i++){
-    const [lx,ly]=hullPts[i];
-    ctx.globalAlpha=0.35+0.65*Math.abs(Math.sin(t*2.8+i*1.6));
-    ctx.fillStyle=i%4===0?"#ff5c5c":i%4===2?"#51ff8a":"#7df3ff";
-    ctx.beginPath();ctx.arc(lx,ly,5,0,6.29);ctx.fill();
-  }
-  ctx.globalAlpha=1;
-  // bocais dos motores na popa
-  for(const ey of [640,860,1080]){
-    const eg=ctx.createLinearGradient(330,ey-42,430,ey+42);
-    eg.addColorStop(0,"#141b38");eg.addColorStop(0.6,"#3a4a7d");eg.addColorStop(1,"#232f57");
-    ctx.fillStyle=eg;rr(ctx,338,ey-42,86,84,16);ctx.fill();
-    ctx.strokeStyle="rgba(191,252,255,0.6)";ctx.lineWidth=3;rr(ctx,338,ey-42,86,84,16);ctx.stroke();
-    ctx.fillStyle="#0a0f26";ctx.beginPath();ctx.ellipse(352,ey,17,30,0,0,6.29);ctx.fill();
-    ctx.fillStyle="rgba(125,243,255,0.9)";ctx.beginPath();ctx.ellipse(352,ey,8,17,0,0,6.29);ctx.fill();
-  }
-  // cúpula de vidro da ponte sobre o convés superior
-  const domeX=1050,domeY=222;
-  const dg=ctx.createRadialGradient(domeX-60,domeY-90,10,domeX,domeY,230);
-  dg.addColorStop(0,"rgba(210,245,255,0.85)");
-  dg.addColorStop(0.55,"rgba(90,160,230,0.45)");
-  dg.addColorStop(1,"rgba(40,70,160,0.25)");
-  ctx.fillStyle=dg;
-  ctx.beginPath();ctx.ellipse(domeX,domeY,215,118,0,Math.PI,0);ctx.closePath();ctx.fill();
-  ctx.strokeStyle="rgba(191,252,255,0.85)";ctx.lineWidth=4;
-  ctx.beginPath();ctx.ellipse(domeX,domeY,215,118,0,Math.PI,0);ctx.stroke();
-  ctx.strokeStyle="rgba(191,252,255,0.45)";ctx.lineWidth=2.6;
-  for(const fx of [-140,-70,0,70,140]){
-    ctx.beginPath();
-    ctx.ellipse(domeX,domeY,Math.abs(fx)+18,118,0,Math.PI,0);
-    ctx.stroke();
-  }
-  ctx.fillStyle="rgba(255,255,255,0.75)";
-  for(let i=0;i<12;i++){
-    ctx.globalAlpha=0.35+0.65*Math.abs(Math.sin(t*2.2+i*1.9));
-    ctx.fillRect(domeX-160+((i*61)%320),domeY-96+((i*37)%76),2.6,2.6);
-  }
-  ctx.globalAlpha=1;
-  // aleta/quilha inferior + braços de atracação até as plataformas laterais
-  ctx.fillStyle="#232f57";
-  ctx.beginPath();ctx.moveTo(1420,1632);ctx.lineTo(1980,1632);ctx.lineTo(1780,1700);
-  ctx.lineTo(1560,1700);ctx.closePath();ctx.fill();
-  ctx.strokeStyle="rgba(191,252,255,0.55)";ctx.lineWidth=3;ctx.stroke();
-  ctx.fillStyle="#ff8a2a";ctx.fillRect(1560,1688,220,7);
-  ctx.strokeStyle="rgba(110,140,210,0.75)";ctx.lineWidth=17;ctx.lineCap="round";
-  ctx.beginPath();ctx.moveTo(452,1560);ctx.lineTo(210,1586);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(2948,1560);ctx.lineTo(3190,1586);ctx.stroke();
-  ctx.lineWidth=11;
-  ctx.beginPath();ctx.moveTo(452,1110);ctx.lineTo(230,1062);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(2948,1110);ctx.lineTo(3170,1062);ctx.stroke();
   // interior recortado pelo contorno do casco: as salas não formam um
   // retângulo; os cantos afunilados mostram espaço/casco (v0.8.2)
   ctx.save();hullPath();ctx.clip();
@@ -5385,35 +5359,13 @@ function drawShip(){
   // poços dos elevadores
   for(const e of state.elevators){
     ctx.fillStyle="rgba(8,12,36,0.55)";
-    ctx.fillRect(e.x-8,260,e.w+16,1200);
+    ctx.fillRect(e.x-8,300,e.w+16,1200);
     ctx.strokeStyle="rgba(125,243,255,0.35)";ctx.lineWidth=3;
-    ctx.beginPath();ctx.moveTo(e.x-8,262);ctx.lineTo(e.x-8,1460);
-    ctx.moveTo(e.x+e.w+8,262);ctx.lineTo(e.x+e.w+8,1460);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(e.x-8,302);ctx.lineTo(e.x-8,1500);
+    ctx.moveTo(e.x+e.w+8,302);ctx.lineTo(e.x+e.w+8,1500);ctx.stroke();
   }
   ctx.restore();
-  // moldura grossa do casco por cima das bordas das salas: em qualquer
-  // câmera lê-se que o mapa inteiro é a nave, com proa/motores/quilha
-  ctx.lineJoin="round";
-  ctx.strokeStyle="#232f57";ctx.lineWidth=34;hullPath();ctx.stroke();
-  ctx.strokeStyle="#46548c";ctx.lineWidth=22;hullPath();ctx.stroke();
-  ctx.strokeStyle="rgba(191,252,255,0.9)";ctx.lineWidth=4;hullPath();ctx.stroke();
-  ctx.strokeStyle="rgba(255,138,42,0.9)";ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(690,300);ctx.lineTo(1500,185);ctx.lineTo(2750,285);ctx.lineTo(3260,560);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(560,1430);ctx.lineTo(1700,1640);ctx.lineTo(2860,1430);ctx.stroke();
-  // janelões da proa + nome no casco, por cima do interior
-  ctx.fillStyle="rgba(191,252,255,0.95)";
-  for(let i=0;i<5;i++){
-    ctx.globalAlpha=0.55+0.45*Math.abs(Math.sin(t*2+i*1.8));
-    rr(ctx,2970+i*48,470+i*18,30,14,7);ctx.fill();
-  }
-  ctx.globalAlpha=1;
-  ctx.save();ctx.translate(3050,640);ctx.rotate(0.42);
-  ctx.shadowColor="rgba(4,6,20,0.9)";ctx.shadowBlur=7;
-  ctx.fillStyle="#ffffff";ctx.font="900 38px system-ui,sans-serif";ctx.textAlign="center";
-  ctx.fillText("AURORA-1",0,0);
-  ctx.fillStyle="#ffb35c";ctx.font="800 15px system-ui,sans-serif";
-  ctx.fillText("ESTAÇÃO · ARENA",0,26);
-  ctx.restore();
+  drawAuroraFront(ctx,t);
 }
 // Paredes divisórias desenhadas no tema de cada mapa (planas, 2D).
 function drawWalls(){
@@ -5564,8 +5516,8 @@ function drawDoorsElevators(){
   for(const e of state.elevators){
     // cabine/plataforma do elevador com luzes e cabos
     ctx.strokeStyle="rgba(200,225,255,0.55)";ctx.lineWidth=3.4;
-    ctx.beginPath();ctx.moveTo(e.x+18,262);ctx.lineTo(e.x+18,e.y);
-    ctx.moveTo(e.x+e.w-18,262);ctx.lineTo(e.x+e.w-18,e.y);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(e.x+18,302);ctx.lineTo(e.x+18,e.y);
+    ctx.moveTo(e.x+e.w-18,302);ctx.lineTo(e.x+e.w-18,e.y);ctx.stroke();
     const eg=ctx.createLinearGradient(0,e.y,0,e.y+e.h);
     eg.addColorStop(0,"#7d93c4");eg.addColorStop(1,"#33457a");
     ctx.fillStyle=eg;rr(ctx,e.x,e.y,e.w,e.h,8);ctx.fill();
@@ -6950,7 +6902,7 @@ window.__SALTO__={
   get currentMap(){return currentMap;},
   loadMap,mapById,openMapSelect,openModeSelect,openCustomize,finishSplash,breakWeapon,setAimMode,updateAimJoystick,resetAimJoystick,
   MODES,modeById,MAP_EVENTS,triggerEvent,eventProgress,drawEventBanner,drawEventOverlay,
-  gravityAt,insideShip,windAt,explodeBarrel,
+  gravityAt,insideShip,windAt,explodeBarrel,placeDefendZone,
   mapWalls,shipWalls,lineOfSight,doorSensorState,doorSolidRect,drawWalls,drawDoorsElevators,
   auraState,characterOutlinePoints,fighterSilhouettePoints,traceSilhouettePath,
   weaponCardLayout,
@@ -6974,6 +6926,6 @@ window.__SALTO__={
   get audio(){return {ctx:AC?AC.state:null,musicSteps:audioStats.musicSteps,shots:audioStats.shots,
     musicGain:musicGain?musicGain.gain.value:0};},
   get player(){return player;},
-  version:"0.8.2-beta.1",
+  version:"0.8.3-beta.1",
 };
 if(new URLSearchParams(location.search).get("autostart")==="1"){finishSplash();startGame();}
