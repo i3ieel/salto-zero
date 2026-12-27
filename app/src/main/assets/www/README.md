@@ -1,4 +1,4 @@
-# SALTO ZERO — v0.8.0-beta.1
+# SALTO ZERO — v0.8.1-beta.1
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
@@ -64,16 +64,27 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
     (masc/fem/cores/acessórios/rastro/skins), iluminação por qualidade,
     morte em partículas, marcador/números de dano, personalidades, eventos
     dos 8 mapas, interativos, os 5 modos completos, 8 mapas navegáveis por
-    bots, vibração/FPS. **212/212** na v0.8.0-beta.1 (com rig/elenco/animações/mira/aura/migração e o refinamento visual final).
+    bots, vibração/FPS. **215/215** na v0.8.1-beta.1 (rig/elenco/animações/mira/migração + aura pela máscara real da silhueta, aviso de evento compacto e design próprio das 12 armas).
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.8.0-beta.1, personalizar/modos/mapas/configurações em 844×390,
+    CDP: menu v0.8.1-beta.1, personalizar/modos/mapas/configurações em 844×390,
     jogar/mover/pular/atirar, semiautomática segurada, mira “+”, 5 cards,
     barrinha de recarga, nave/aura/gravidade, evento/modo núcleo, áudio+
     música, troca por card, pausa → configurações → voltar, fim/empate,
     mobile landscape com multitouch, esquemas de controle, zero erros de
-    console e screenshots em `screenshots/`. **71/71** na v0.8.0-beta.1, zero erros de console (rig sem atlas no navegador, elenco em gameplay, mira 360°, personalização e aura do rig com screenshots).
+    console e screenshots em `screenshots/`. **74/74** na v0.8.1-beta.1, zero erros de console (rig sem atlas, elenco, mira 360°, personalização, aura seguindo as curvas, evento compacto e folha das 12 armas com screenshots v081-*).
 
-## O que a v0.8.0-beta.1 entrega
+## O que a v0.8.1-beta.1 entrega
+
+- Aura azul (escudo) e verde (cura) desenhada da máscara real da
+  silhueta renderizada do personagem: contorno segunda pele seguindo
+  cada curva da pose, sem oval/halo genérico e sem contorno permanente.
+- Notificação de evento compacta (pílula no topo) e avisos semelhantes
+  menores, sem duplicação no feed; efeito do evento no mapa intacto.
+- Design individual das 12 armas na mão, no chão, nos cards e no HUD
+  (silhueta/cor/detalhes próprios), mantendo empunhaduras, mira 360°,
+  ponta do cano, recuo/recarga e skins.
+
+## O que a v0.8.0-beta.1 entregou
 
 - **Personagens reconstruídos do zero:** os 8 combatentes são desenhados em
   Canvas por um rig articulado próprio (`fighterRigPose`/`drawRigFigure`),

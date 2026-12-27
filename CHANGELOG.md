@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.8.1-beta.1
+
+- Aura de verdade como segunda pele: o contorno azul do escudo e o verde
+  da cura agora seguem as curvas exatas do corpo na pose atual —
+  capacete, ombros, braços, arma, pernas e botas — correndo, pulando,
+  agachando e mirando, sem aquele brilho oval ao redor do personagem.
+  Continua aparecendo só ao coletar escudo/kit médico e quando o escudo
+  absorve o dano.
+- Aviso de evento compacto: a notificação da Tempestade Solar e dos
+  outros eventos virou uma pílula pequena no topo da tela, com nome,
+  descrição curta, contagem e barrinha de duração, sem cobrir a ação.
+  O efeito do evento no mapa continua o mesmo. Avisos semelhantes
+  (gravidade, ondas) também ficaram menores e sem duplicação.
+- Cada arma com design próprio: as 12 armas ganharam silhueta, cor e
+  detalhes reconhecíveis na mão e no chão — pistola compacta,
+  submetralhadora com supressor, rifle com luneta, escopeta de madeira
+  com cano duplo, rifle de precisão com bipé, metralhadora pesada com
+  cano triplo, lança-granadas de tambor, lançador de tubo enorme,
+  pulso de bobinas, lança de íons com trilhos, plasma com tanque e
+  congelante com sino e cristais. Skins de arma continuam valendo.
+- Personagens e animações aprovados da v0.8 intactos, assim como
+  mecânicas, mapas, modos, bots, controles e seu visual salvo.
+
 ## v0.8.0-beta.1
 
 - Personagens reconstruídos do zero: humano, humana, alienígena, robô,

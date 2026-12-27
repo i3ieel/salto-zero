@@ -78,8 +78,8 @@ if "i3ieel/salto-zero" not in notify:
 # v0.8: sem atlas/mascara/manifest - personagens sao rig em codigo.
 if (root / "app/src/main/assets/www/assets").exists():
     errors.append("assets antigos dentro do APK (peso morto da v0.7)")
-if "gameVersionCode = 9" not in gradle or '"0.8.0-beta.1"' not in gradle:
-    errors.append("versão do wrapper não é 9 / 0.8.0-beta.1")
+if "gameVersionCode = 10" not in gradle or '"0.8.1-beta.1"' not in gradle:
+    errors.append("versão do wrapper não é 10 / 0.8.1-beta.1")
 
 index = read("app/src/main/assets/www/index.html")
 if "SALTO-ZERO-WRAPPER-PLACEHOLDER" in index:
