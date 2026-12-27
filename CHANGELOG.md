@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.8.0-beta.1
+
+- Personagens reconstruídos do zero: humano, humana, alienígena, robô,
+  zumbi, mutante, ciborgue e ninja agora são combatentes 2D de perfil
+  desenhados e animados por um rig articulado em código, com proporções
+  de soldado sci-fi, mesma escala/altura/ponto dos pés e silhuetas
+  legíveis. Só o robô é mecânico; o ciborgue é majoritariamente humano.
+- Animações novas e independentes por partes do corpo: parado com
+  respiração, corrida com pernas/joelhos/braços/tronco/cabeça e pés sem
+  deslizar, impulsão, elevação, queda e aterrissagem, propulsor no pulo
+  duplo, tiro com recuo e clarão, recarga com a mão no carregador, dano
+  com reação na direção do impacto e morte tombando o corpo.
+- Mira de verdade em 360° mantida e refinada: tronco, cabeça, braços e
+  mãos acompanham a direção, as mãos ficam nas empunhaduras e o tiro
+  nasce da ponta real do cano em qualquer direção. Mirar bem para baixo
+  no chão agora agacha o personagem.
+- Aura como segunda pele do corpo novo: verde só ao regenerar com o kit
+  médico, azul só ao pegar escudo e quando o escudo absorve o dano no
+  impacto — fora isso, nenhum contorno permanente.
+- Personalização completa adaptada aos personagens novos (personagem,
+  skin, cores, capacete, antena, mochila, ombreiras, luvas, botas,
+  cinto, emblema, padrão, rastro do propulsor e skins de armas), com
+  prévia grande e retrato no HUD usando o desenho novo. Seu visual salvo
+  continua valendo.
+- Todo o resto foi preservado: mecânicas, combate, 12 armas, física,
+  8 mapas (Estação Aurora em formato de nave, portas para cima, paredes
+  divisórias, gravidade fora do casco), 5 modos, bots com personalidade,
+  eventos visuais, interface e controles Android. O pacote ficou mais
+  leve, sem os arquivos de imagem antigos dos personagens.
+
 ## v0.7.0-beta.1
 
 - Os personagens da folha entraram no jogo: humano, humana, alienígena,

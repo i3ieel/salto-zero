@@ -1,4 +1,4 @@
-# SALTO ZERO — v0.7.0
+# SALTO ZERO — v0.8.0-beta.1
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
@@ -12,13 +12,13 @@ baixa fora do casco. A aura só aparece ao coletar kit médico (verde,
 regenerando), ao coletar escudo (azul) e quando o escudo absorve dano no
 impacto — nunca permanente — seguindo o corpo como uma segunda pele. Os
 eventos de cada mapa ganharam banner grande com contagem regressiva, barra
-de duração, alarmes nas bordas e efeito inconfundível. Os **8 personagens da folha do Gabriel** (humano, humana, alienígena, robô,
-zumbi, mutante, ciborgue e ninja) entraram exatamente com os modelos
-aprovados, animados e com mira 360° de verdade; os bots são o elenco
-inteiro com personalidades próprias e dá para personalizar personagem,
-skin, cores, acessórios, padrões, rastro do propulsor e skins de armas.
-Arte de personagens/armas/itens vem do atlas da folha
-(`assets/characters/`, ~1,13 MB); o resto é desenhado/sintetizado em código.
+de duração, alarmes nas bordas e efeito inconfundível. Os **8 personagens** (humano, humana, alienígena, robô, zumbi, mutante,
+ciborgue e ninja) foram reconstruídos como combatentes 2D de perfil,
+desenhados e animados por um rig articulado em código, com mira 360° de
+verdade; os bots são o elenco inteiro com personalidades próprias e dá
+para personalizar personagem, skin, cores, acessórios, padrões, rastro do
+propulsor e skins de armas. Personagens, armas e itens não dependem mais
+de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
 
 ## Arquitetura (e por quê)
 
@@ -29,15 +29,12 @@ Arte de personagens/armas/itens vem do atlas da folha
   como jogar, configurações, editor de layout, pausa, fim), controles de
   toque e cards de armas.
 - `style.css` — visual das telas, controles translúcidos personalizáveis e cards.
-- `assets/characters/` — atlas da folha do Gabriel (170 quadros:
-  personagens, skins, retratos, capacetes, armas e itens), máscara de
-  silhueta para a aura e `manifest.json` (rects/âncoras/animações/mira).
-  Carregamento assíncrono com reserva vetorial se algo falhar; só esses
-  3 arquivos entram no APK.
+- Sem assets externos: o atlas antigo da v0.7 foi removido na v0.8;
+  personagens, retratos, armas, itens e aura são desenhados em código.
 - `game.js` — o jogo inteiro: física (incl. gravidade baixa fora da nave e
   flutuação submersa), câmera com zoom configurável, IA dos bots com
-  personalidade, 12 armas com skins, aura segunda pele (com API/cache de
-  silhueta pronta para sprites), paredes divisórias com colisão/cobertura e
+  personalidade, 12 armas com skins, aura segunda pele (contorno derivado
+  das partes do rig, com cache por pose), paredes divisórias com colisão/cobertura e
   índice espacial, portas de lâminas que abrem para cima, elevadores/câmaras
   de descompressão, eventos visuais por mapa, objetos
   interativos (barris explosivos, painéis de atalho, plataformas de
@@ -67,14 +64,54 @@ Arte de personagens/armas/itens vem do atlas da folha
     (masc/fem/cores/acessórios/rastro/skins), iluminação por qualidade,
     morte em partículas, marcador/números de dano, personalidades, eventos
     dos 8 mapas, interativos, os 5 modos completos, 8 mapas navegáveis por
-    bots, vibração/FPS. **213/213** na v0.7.0 (com sprites/elenco/mira/aura/migração).
+    bots, vibração/FPS. **212/212** na v0.8.0-beta.1 (com rig/elenco/animações/mira/aura/migração e o refinamento visual final).
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.7.0, personalizar/modos/mapas/configurações em 844×390,
+    CDP: menu v0.8.0-beta.1, personalizar/modos/mapas/configurações em 844×390,
     jogar/mover/pular/atirar, semiautomática segurada, mira “+”, 5 cards,
     barrinha de recarga, nave/aura/gravidade, evento/modo núcleo, áudio+
     música, troca por card, pausa → configurações → voltar, fim/empate,
     mobile landscape com multitouch, esquemas de controle, zero erros de
-    console e screenshots em `screenshots/`. **71/71** na v0.7.0, zero erros de console (atlas carregando no navegador, elenco em gameplay, mira 360°, personalização e aura de máscara com screenshots).
+    console e screenshots em `screenshots/`. **71/71** na v0.8.0-beta.1, zero erros de console (rig sem atlas no navegador, elenco em gameplay, mira 360°, personalização e aura do rig com screenshots).
+
+## O que a v0.8.0-beta.1 entrega
+
+- **Personagens reconstruídos do zero:** os 8 combatentes são desenhados em
+  Canvas por um rig articulado próprio (`fighterRigPose`/`drawRigFigure`),
+  sem atlas, sem quadros recortados e sem assets externos. Mesma anatomia,
+  escala, altura, ponto dos pés e hitbox 36×64 para todos; cada personagem
+  tem uniforme, equipamento, proteção/capacete ou acessório, cores e
+  silhueta próprios. Robô é o único mecânico; ciborgue é majoritariamente
+  humano; alienígena, zumbi e mutante são orgânicos, mas soldados; ninja é
+  tecido.
+- **Animações por partes:** idle com respiração, corrida com fase pelo
+  deslocamento e pé plantado sem deslizar, impulsão/elevação/queda/pouso,
+  propulsor no pulo duplo, agachamento ao mirar bem para baixo no chão
+  (bots também podem usar ocasionalmente), tiro com recuo e clarão no cano,
+  recarga com mão no carregador, flinch na direção do dano e morte com o
+  corpo tombando antes de apagar na janela de respawn.
+- **Mira 360° coerente:** tronco, cabeça e braços acompanham a mira; as mãos
+  ficam nas empunhaduras e o projétil nasce na ponta real do cano nas 12
+  armas, para jogador e bots.
+- **Refinamento visual final:** arma na mão ~15% menor em comprimento e
+  espessura (escala 0,80 → 0,68, empunhaduras/clarão/ejeção/aura
+  acompanhando; ícones de chão/card/HUD no tamanho próprio), mãos/luvas com
+  quatro dedos visíveis enrolados nas empunhaduras e polegar cruzando —
+  luva padrão de tecido tático escuro tingido pelo detalhe, claras/escuras
+  conforme a personalização —, coxa mais cheia afunilando até o joelho,
+  panturrilha enchendo abaixo dele e joelheira de tecido alongada no eixo
+  da canela, com tiras e costura, sem disco/junta circular.
+- **Personalização preservada:** personagem, skins que recolorem o
+  uniforme/equipamento, cores primária/detalhe/visor/luzes, capacete,
+  antena, mochila, ombreiras, luvas, botas, cinto, emblema, padrão, rastro
+  e cor/padrão das armas aparecem no novo desenho, na prévia grande e no
+  retrato do HUD.
+- **Aura segunda pele pelo rig:** verde ao coletar kit médico, azul ao
+  coletar escudo e azul no impacto absorvido, seguindo cabeça, tronco,
+  membros, mochila e arma na pose atual — sem bolha/círculo e sem contorno
+  permanente.
+- **Estado desta etapa:** código local pronto para revisão, ainda **sem
+  compilar APK, sem publicar release e sem mexer na i3-Store**. A prova de
+  toque, fluidez e leitura em tela real continua sendo o teste no POCO.
 
 ## O que a v0.7 entrega
 
