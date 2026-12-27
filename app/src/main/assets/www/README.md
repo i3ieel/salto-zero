@@ -1,9 +1,14 @@
-# SALTO ZERO — v0.5.0
+# SALTO ZERO — v0.6.0
 
-Arena shooter 2D lateral original: estação orbital roxo/ciano/laranja, pulo duplo
-com propulsor, joystick direito de mira/tiro e partida de **5 minutos**
-contra 5 bots — vence quem fizer mais abates (empate é empate). Todo o conteúdo
-(arte, nomes, mapa, personagens, sons e música) é original, desenhado e
+Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
+direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
+Equipe x Equipe, Capturar o Núcleo, Defender a Área e Sobrevivência em
+ondas) contra bots com personalidade. A Estação Aurora virou uma nave
+inteira (salas, portas automáticas, elevadores, câmaras de descompressão e
+gravidade baixa fora do casco), a aura de escudo/cura contorna o corpo, e
+dá para personalizar o personagem (corpo masculino/feminino, cores,
+acessórios, padrões, rastro do propulsor e skins de armas). Todo o conteúdo
+(arte, nomes, mapas, personagens, sons e música) é original, desenhado e
 sintetizado em código — nenhum asset externo.
 
 ## Arquitetura (e por quê)
@@ -11,15 +16,23 @@ sintetizado em código — nenhum asset externo.
 - **HTML5 Canvas + JavaScript puro**, sem dependências, sem CDN, sem build.
   Funciona offline abrindo o arquivo, é leve no celular e é encapsulado em
   Android (WebView) sem reescrever o jogo.
-- `index.html` — telas compactas (menu, como jogar, configurações, editor de
-  layout, pausa, fim), controles de toque e cards de armas.
+- `index.html` — telas compactas (menu, personalizar, escolha de modo/mapa,
+  como jogar, configurações, editor de layout, pausa, fim), controles de
+  toque e cards de armas.
 - `style.css` — visual das telas, controles translúcidos personalizáveis e cards.
-- `game.js` — o jogo inteiro: física, câmera com zoom configurável, IA dos bots,
-  12 armas, tiro por toque, pickups 3D que mudam de lugar, portais, partículas,
-  desenho dos personagens/cenário em canvas, sons e música via WebAudio.
+- `game.js` — o jogo inteiro: física (incl. gravidade baixa fora da nave e
+  flutuação submersa), câmera com zoom configurável, IA dos bots com
+  personalidade, 12 armas com skins, aura contornando o corpo, portas/
+  elevadores/câmaras de descompressão, eventos por mapa, objetos
+  interativos (barris explosivos, painéis de atalho, plataformas de
+  lançamento), iluminação dinâmica, pickups 3D que mudam de lugar, portais,
+  partículas, desenho dos personagens/cenário em canvas, sons e música via
+  WebAudio.
 - Salvamento em `localStorage` (chave `salto-zero-save-v1`): configurações
-  (câmera, tipo de controle, layout dos controles, volumes) e melhor resultado.
-  Configurações de versões anteriores são migradas sem quebrar.
+  (câmera, tipo de controle, layout dos controles, volumes, qualidade
+  gráfica, vibração, FPS, números de dano), personalização do personagem,
+  modo/mapa escolhidos e melhor resultado. Saves de versões anteriores são
+  migrados sem quebrar (padrão atual de visual para quem vem da v0.5).
 - Sem multiplayer, sem login, sem serviços externos ou pagos.
 
 ## Como rodar / testar
@@ -30,22 +43,22 @@ sintetizado em código — nenhum asset externo.
 - **Testes automáticos:**
   - `node --check game.js` — sintaxe.
   - `node tests/logic-test.mjs` — simula o loop real em Node (stubs de
-    DOM/Canvas): abertura pulável, joystick direito 360°/zona morta,
-    semiautomática contínua na cadência, mira só “+”, limite de 5 armas e
-    substituições/troca automática, barrinha de recarga, construções e
-    fundo animado dos 4 mapas, durabilidade, escudo, tronco na mira,
-    distribuição de dano dos bots, editor de layout
-    arrastar/salvar/restaurar, recarga manual/automática, animações de pickup,
-    configurações dentro da partida sem perder estado, ausência de paredes,
-    inventário/cards, as 12 armas, spawn variando, portal, câmera, pausa,
-    bots por 90 s, fim aos 5 min e empate.
+    DOM/Canvas): tudo da base (joystick 360°, semiautomática contínua, mira
+    só “+”, máx. 5 armas, barrinha de recarga, durabilidade, escudo, layout,
+    portal, câmera, pausa, bots, fim/empate) + v0.6: aura escudo/cura e
+    reação ao impacto, salas/portas da nave, gravidade dentro/fora e cabo
+    de segurança, descompressão, elevadores, personalização salvar/aplicar
+    (masc/fem/cores/acessórios/rastro/skins), iluminação por qualidade,
+    morte em partículas, marcador/números de dano, personalidades, eventos
+    dos 8 mapas, interativos, os 5 modos completos, 8 mapas navegáveis por
+    bots, vibração/FPS. **170/170** na v0.6.0.
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.5.0, configurações/editor/como jogar em 844×390, jogar/mover/
-    pular/atirar, semiautomática segurada, mira “+”, 5 cards, barrinha de
-    recarga, construções/fundo dos mapas, áudio+música, troca por card,
-    pausa → configurações → voltar sem perder a partida, fim/empate, mobile
-    landscape com multitouch, esquemas de controle, zero erros de console e
-    screenshots em `screenshots/`.
+    CDP: menu v0.6.0, personalizar/modos/mapas/configurações em 844×390,
+    jogar/mover/pular/atirar, semiautomática segurada, mira “+”, 5 cards,
+    barrinha de recarga, nave/aura/gravidade, evento/modo núcleo, áudio+
+    música, troca por card, pausa → configurações → voltar, fim/empate,
+    mobile landscape com multitouch, esquemas de controle, zero erros de
+    console e screenshots em `screenshots/`. **56/56** na v0.6.0.
 
 ## Controles
 

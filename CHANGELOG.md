@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.6.0-beta.1
+
+- A Estação Aurora virou uma nave inteira: ponte de comando, hangar,
+  engenharia/reator, enfermaria, carga, corredores e janelões, com portas
+  automáticas com sensor, elevadores e câmaras de descompressão. Fora da
+  nave, gravidade do espaço: queda lenta, saltos altos e flutuação.
+- Aura nova de escudo (ciano) e cura (verde) contornando o corpo, forte ao
+  coletar e reagindo no ponto do impacto. Morte em partículas da cor da
+  armadura e marcador de acerto/eliminação na mira.
+- Personalização completa: corpo masculino/feminino, cores, capacete,
+  antena, mochila/propulsor, ombreiras, luvas, botas, cinto, emblema,
+  padrões de armadura, rastro do propulsor e skins de armas, com prévia
+  animada e botão aleatório.
+- 4 mapas novos (Lua de Gelo, Colônia do Deserto, Estação Submersa e
+  Cidade Abandonada) — total de 8 mapas + aleatório — e 4 modos novos:
+  Equipe x Equipe, Capturar o Núcleo, Defender a Área e Sobrevivência em
+  ondas, além da Arena Livre clássica.
+- Bots com personalidade (nome, visual e estilo próprios), eventos
+  temporários em cada mapa, barris explosivos, painéis que abrem atalhos,
+  plataformas de lançamento e iluminação dinâmica.
+- Configurações novas: qualidade gráfica (desempenho/qualidade), vibração
+  ao tomar dano/eliminar, contador de FPS e números de dano ligáveis.
+
 ## v0.5.0-beta.1
 
 - Armas de um tiro agora repetem sozinhas na própria cadência enquanto

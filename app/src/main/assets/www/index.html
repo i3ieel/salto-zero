@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.5.0</title>
+<title>SALTO ZERO v0.6.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,7 +16,7 @@
     <div class="splash-badge">ESTAÇÃO ORBITAL · ARENA</div>
     <div class="splash-logo">SALTO<span>ZERO</span></div>
     <div class="splash-line"></div>
-    <div class="splash-sub">PULO DUPLO · 4 MAPAS · 5 MINUTOS</div>
+    <div class="splash-sub">PULO DUPLO · 8 MAPAS · 5 MODOS</div>
     <div class="splash-hint">toque para pular</div>
   </section>
 
@@ -41,14 +41,40 @@
     <div class="menu-card">
       <div class="logo-badge">ESTAÇÃO ORBITAL · ARENA</div>
       <h1>SALTO<span>ZERO</span></h1>
-      <p class="tagline">Pulo duplo · Joystick de mira · <b>5 minutos</b>, mais abates vence</p>
+      <p class="tagline">Pulo duplo · Joystick de mira · <b>8 mapas</b> · <b>5 modos</b></p>
       <button id="btnPlay" class="btn primary">▶&nbsp; JOGAR</button>
+      <button id="btnCustomize" class="btn customize-btn">🎨&nbsp; PERSONALIZAR</button>
       <div class="btn-row">
         <button id="btnHow" class="btn">COMO JOGAR</button>
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.5.0</p>
+      <p class="version">v0.6.0</p>
+    </div>
+  </section>
+
+  <!-- Escolha de modo -->
+  <section id="modeSelect" class="panel-screen hidden">
+    <div class="card mode-card">
+      <h2>Escolha o modo</h2>
+      <div id="modeGrid" class="mode-grid"></div>
+      <button class="btn" id="btnModeBack">VOLTAR</button>
+    </div>
+  </section>
+
+  <!-- Personalização do personagem -->
+  <section id="customize" class="panel-screen hidden">
+    <div class="card custom-card">
+      <h2>🎨 Personalizar</h2>
+      <div class="custom-layout">
+        <div class="custom-preview-wrap">
+          <canvas id="customPreview" width="330" height="330"></canvas>
+          <p id="customPreviewLabel" class="custom-label"></p>
+          <button id="btnCustomRandom" class="btn">🎲 ALEATÓRIO</button>
+        </div>
+        <div id="customControls" class="custom-controls"></div>
+      </div>
+      <button class="btn primary" id="btnCustomBack">PRONTO</button>
     </div>
   </section>
 
@@ -76,6 +102,10 @@
             <li><b>Durabilidade:</b> cada arma pega desgasta ao atirar e quebra (a pistola nunca quebra). Explore o mapa para pegar armas novas.</li>
             <li><b>Escudo:</b> absorve dano antes da vida, regenera um pouco sozinho e o item de escudo enche bem mais.</li>
             <li><b>Cards</b> embaixo trocam de arma · <b>↻</b> recarrega antes de acabar.</li>
+            <li><b>Aura:</b> ao pegar escudo (ciano) ou cura (verde), uma aura contorna seu corpo por alguns segundos; com escudo ela fica leve e reage no ponto do impacto.</li>
+            <li><b>Estação Aurora é a nave inteira:</b> salas com portas automáticas, elevadores e câmaras de descompressão. Fora da nave a gravidade é baixa — saltos longos e flutuação!</li>
+            <li><b>Personalizar:</b> corpo masculino/feminino, cores, acessórios, padrão, rastro do propulsor e skins de armas no menu.</li>
+            <li><b>Objetos:</b> barris ⚡ explodem, painéis ⚙ abrem atalhos e plataformas com setas lançam você.</li>
           </ul>
         </div>
         <div>
@@ -88,7 +118,7 @@
           </ul>
         </div>
       </div>
-      <p class="note">Partida de <b>5 minutos</b> contra 5 bots em <b>4 mapas</b> à escolha: vence quem tiver mais abates (empate é empate!). Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use as plataformas e os <b>portais no chão</b> para surpreender.</p>
+      <p class="note"><b>5 modos</b>: Arena Livre (5 min, mais abates vence), Equipe x Equipe (3x3), Capturar o Núcleo, Defender a Área e Sobrevivência em ondas — em <b>8 mapas</b> à escolha. Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use plataformas, <b>portais no chão</b> e fique de olho nos <b>eventos</b> de cada mapa (tempestade solar, apagão neon, nevasca…).</p>
       <button class="btn primary backBtn">VOLTAR</button>
     </div>
   </section>
@@ -123,6 +153,17 @@
             <button type="button" data-aim="joystick">Joystick direito</button>
             <button type="button" data-aim="touch">Toque na tela</button>
           </span>
+        </div>
+        <div class="row">Qualidade gráfica
+          <span class="seg" id="setQuality">
+            <button type="button" data-quality="performance">Desempenho</button>
+            <button type="button" data-quality="quality">Qualidade</button>
+          </span>
+        </div>
+        <div class="row split">
+          <label class="check">Vibração <input id="setVibration" type="checkbox"></label>
+          <label class="check">FPS <input id="setFps" type="checkbox"></label>
+          <label class="check">Números de dano <input id="setDmgNumbers" type="checkbox"></label>
         </div>
         <label class="row">Tamanho controles <input id="setBtnSize" type="range" min="70" max="140" step="5"></label>
         <label class="row">Opacidade controles <input id="setBtnOpacity" type="range" min="25" max="100" step="5"></label>
@@ -173,8 +214,9 @@
       <button id="btnAgain" class="btn primary">REVANCHE (MESMO MAPA)</button>
       <div class="btn-row">
         <button id="btnEndMaps" class="btn">TROCAR MAPA</button>
-        <button id="btnEndMenu" class="btn">MENU</button>
+        <button id="btnEndModes" class="btn">TROCAR MODO</button>
       </div>
+      <button id="btnEndMenu" class="btn">MENU</button>
     </div>
   </section>
 
