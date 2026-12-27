@@ -19,11 +19,12 @@ find "$DST" -mindepth 1 -delete
 if command -v rsync >/dev/null 2>&1; then
   rsync -a \
     --exclude '.git/' --exclude 'node_modules/' --exclude 'screenshots/' \
-    --exclude '*.apk' --exclude '.DS_Store' \
+    --exclude '*.apk' --exclude '.DS_Store' --exclude 'tests/' \
+    --exclude 'icone.png' --exclude 'media-generation-*' \
     "$SRC"/ "$DST"/
 else
   cp -R "$SRC"/. "$DST"/
-  rm -rf "$DST/.git" "$DST/node_modules" "$DST/screenshots"
+  rm -rf "$DST/.git" "$DST/node_modules" "$DST/screenshots" "$DST/tests" "$DST/icone.png" "$DST"/media-generation-*
 fi
 
 test -f "$DST/index.html"
