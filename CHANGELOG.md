@@ -1,5 +1,69 @@
 # Changelog
 
+## v0.9.2-beta.1
+
+- Assistência Preditiva 2.0: a mira agora prevê onde o inimigo vai
+  estar quando o tiro chegar (distância, velocidade da arma, corrida,
+  pulo, queda e gravidade) e gruda suavemente no peito enquanto você
+  segura a mira/tiro, acompanhando corrida, pulo, queda e dash. Solta
+  ao puxar o joystick para longe, trocar de direção ou perder o
+  inimigo atrás de parede — nunca trava na cabeça e arrastar o
+  joystick vence a ajuda.
+- Tiro que raspou pode corrigir um pouquinho no voo (magnetismo
+  limitado, sem atravessar parede e sem virar teleguiado), área de
+  ajuda maior com inimigo longe, na câmera Longe e com FPS baixo,
+  tiro mais estável com o "+" no alvo, acerto por raspão só para os
+  seus tiros e escolha do alvo pela chance real de acertar.
+- Régua da assistência subida: Leve gruda pouquinho (parecida com a
+  Normal antiga) e a Normal já é bem mais fácil (parecida com a Forte
+  antiga, mais a previsão). Forte continua só em Difícil/Muito
+  difícil e Muito forte só em Muito difícil, com os mesmos avisos e
+  cadeados de antes.
+- Sem círculo verde ao redor do inimigo: saiu a elipse que quebrava o
+  visual dos personagens. Fica só o "+" verde com pontinho quando a
+  mira está no alvo. A aura segunda pele continua igual.
+- Bots mais humanos e combate mais justo: os bots erram de verdade
+  (erro mínimo em toda rajada, mesmo no Muito difícil), preveem menos
+  o seu movimento, giram a mira mais devagar, reagem um pouco mais
+  devagar e fazem pausas reais entre rajadas — inclusive na torreta e
+  no mecha. No máximo 2 bots focam um humano ao mesmo tempo (1 no
+  Fácil) e o dano bot→humano cai um pouco no Difícil/Muito difícil.
+- Matar ficou mais rápido com pistola e rifle: contra o escudo de
+  bots, a pistola derrete o escudo 1,6× e o rifle 1,5× mais rápido.
+  Outras armas, chefes e humano × humano no LAN não mudaram.
+- Modo Qualidade mais leve: a resolução interna foi limitada e a
+  qualidade dinâmica reage rápido quando o FPS cai (cortando efeitos
+  caros e recuperando devagar), sem opção nova e sem mudar o visual
+  de forma perceptível. Menos travamento no meio do tiroteio.
+- Sobrevivência do jogador: você (e o convidado no LAN) nasce e
+  renasce com escudo cheio (100) e 3 segundos de imunidade, mostrada
+  pela aura laranja como segunda pele — atirar, usar a espada ou
+  habilidade ofensiva encerra a imunidade na hora. Depois de 5
+  segundos sem tomar dano, o escudo regenera +8/s até 100 e a vida
+  +3/s até 100. Bots mantêm as regras anteriores.
+- Espada automática: com um inimigo bem perto, na sua frente e na
+  direção da mira, a espada corta sozinha (recarga de 1,1s). Vem
+  ligada por padrão nas Configurações; ligada, o botão ESPADA some
+  da tela para o layout ficar limpo; desligando, o botão volta para
+  o corte manual (recarga de 0,72s). No editor de controles o botão
+  continua lá como fantasma para posicionar. Não funciona dentro de
+  torreta/mecha, não atravessa parede e não gira para trás sozinha.
+- Coleção de 12 espadas e foices na Personalização: Básica Aurora,
+  Longa Vetor, Pesada Cruzador, Dupla Íon, Mágica Vazio, Elemental
+  Solar, Tática Rubi, Venenosa Prisma, Gigante Titã, Lendária Aurora
+  Prime, Foice Sombria e Foice Lunar — modelos chunky com brilho
+  próprio, lâmina rígida (sem duplicar nem entortar), rastro em faixa
+  de luz e mão presa no cabo. Todas têm o mesmo dano, alcance e
+  recarga: muda só o visual. A escolha salva sozinha e vale também
+  para o seu personagem no multiplayer local.
+- Quem já jogava não perde nada: atualizar por cima da v0.9.1 mantém
+  save, campanha, perfil, personalização, layout e configurações; a
+  espada automática entra ligada e a espada começa na Básica Aurora.
+- Cruzador Aurora, personagens, aura segunda pele, portas que abrem
+  para cima, recarga no card, campanha/chefes/dash/habilidades,
+  torreta e mecha balanceados, 8 mapas, 5 modos, 24 eventos, perfil
+  e multiplayer local preservados. Sem teleportes.
+
 ## v0.9.1-beta.1
 
 - Configurações sem palavras cortadas: "Difícil", "Qualidade" e todas

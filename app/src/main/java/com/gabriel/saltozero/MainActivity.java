@@ -134,7 +134,7 @@ public class MainActivity extends Activity {
     private static final int MIN_PORT = 1024;
     private static final int MAX_PORT = 65535;
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private static final String VERSION_NAME = "0.9.1-beta.1";
+    private static final String VERSION_NAME = "0.9.2-beta.1";
 
     // ---- Descoberta automática de salas (UDP broadcast na LAN) ----
     private static final int DISCOVERY_UDP_PORT = 47811;

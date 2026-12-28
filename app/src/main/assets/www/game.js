@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.1-beta.1 — arena shooter 2D original.
+/* SALTO ZERO v0.9.2-beta.1 — Assistência Preditiva 2.0 + combate justo/espadas (beta oficial). arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -13,8 +13,51 @@ function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+
 
 const canvas=$("game"); let ctx=canvas.getContext("2d"); const mainCtx=ctx;
 let VW=1280, VH=720, DPR=1;
+// Qualidade (v0.9.2-beta.1, item 4): o modo Qualidade NÃO renderiza
+// mais na resolução física cheia de telas tipo 2510x1156 (DPR 2 =
+// ~2,9M px/frame só de fill-rate). Teto interno de DPR 1,5
+// (~1883x867, 56% dos pixels, upscale suave pelo CSS) e, se o FPS cai,
+// qualidade dinâmica RÁPIDA: em ~0,35s de FPS baixo já corta o
+// shadowBlur (efeito mais caro do Canvas 2D) e baixa a resolução em
+// degraus, recuperando devagar com folga. Sem toggle novo e sem aviso:
+// é a mesma opção Qualidade/Desempenho de sempre, só sem o gargalo.
+const PERF_CFG={qualityDprCap:1.5,performanceDpr:1,minDprScale:0.58,
+  minFxScale:0.4,shadowCutFx:0.85,lowFps:50,severeFps:35,highFps:58};
+const perfState={dprScale:1,fxScale:1,lowT:0,highT:0,adjustT:0,perfFps:60};
+function perfFx(){return settings.quality==="performance"?0.5:perfState.fxScale;}
+// shadowBlur só com fôlego: no modo Desempenho e sob FPS baixo vira 0
+// (o brilho some, a forma/cor fica — ninguém nota no meio do tiroteio).
+function perfShadow(v){return perfFx()<PERF_CFG.shadowCutFx?0:v;}
+function updatePerfQuality(rawDt){
+  if(state.mode!=="playing"||!(rawDt>0)||rawDt>=0.25)return false;
+  const inst=1/Math.max(rawDt,0.001);
+  perfState.perfFps=lerp(perfState.perfFps,inst,0.18);
+  perfState.adjustT+=rawDt;
+  if(perfState.perfFps<PERF_CFG.lowFps)
+    perfState.lowT+=rawDt*(perfState.perfFps<PERF_CFG.severeFps?2:1);
+  else perfState.lowT=Math.max(0,perfState.lowT-rawDt*2);
+  if(perfState.perfFps>PERF_CFG.highFps)perfState.highT+=rawDt;
+  else perfState.highT=0;
+  if(perfState.adjustT<0.35)return false;
+  perfState.adjustT=0;
+  // só desce se o FPS AINDA está baixo (lowT velho não derruba de novo
+  // depois que o FPS já se recuperou)
+  if(perfState.lowT>0.35&&perfState.perfFps<PERF_CFG.lowFps&&inst<PERF_CFG.lowFps+5&&
+     (perfState.dprScale>PERF_CFG.minDprScale||perfState.fxScale>PERF_CFG.minFxScale)){
+    perfState.dprScale=Math.max(PERF_CFG.minDprScale,perfState.dprScale-0.16);
+    perfState.fxScale=Math.max(PERF_CFG.minFxScale,perfState.fxScale-0.25);
+    perfState.lowT=0;resize();return true;
+  }
+  if(perfState.highT>3&&(perfState.dprScale<1||perfState.fxScale<1)){
+    perfState.dprScale=Math.min(1,perfState.dprScale+0.08);
+    perfState.fxScale=Math.min(1,perfState.fxScale+0.12);
+    perfState.highT=0;resize();return true;
+  }
+  return false;
+}
 function resize(){
-  DPR=settings.quality==="performance"?1:Math.min(window.devicePixelRatio||1,2);
+  DPR=(settings.quality==="performance"?PERF_CFG.performanceDpr
+    :Math.min(window.devicePixelRatio||1,PERF_CFG.qualityDprCap))*perfState.dprScale;
   VW=window.innerWidth; VH=window.innerHeight;
   canvas.width=Math.round(VW*DPR); canvas.height=Math.round(VH*DPR);
   $("rotateHint").classList.toggle("hidden", !(VH>VW && state.mode==="playing"));
@@ -58,6 +101,43 @@ const SKIN_DEFS={
 // Migração v0.6 -> v0.7 (manifest.customization.migrationFromV06)
 const PRIMARY_TO_SKIN={"#e8323e":"humano-vermelho","#37e08b":"humano-verde",
   "#2ec4ff":"humano-azul","#f4f6ff":"ciborgue-branco","#ffd76a":"humano-dourado"};
+// Coleção de espadas chunky (v0.9.2-beta.1, item 7; protótipos
+// aprovados preview-espadas-chunky + preview-espadas-anim-corrigida).
+// IDs estáveis salvos em settings.custom.sword; save antigo sem o campo
+// migra para a Básica Aurora. Só humanos (local/LAN) usam a coleção —
+// bots mantêm a espada atual por personagem (swordModelFor devolve null).
+const SWORD_DEFS=[
+ {id:"basica-aurora",name:"Básica Aurora",desc:"Aço claro · gema ciano"},
+ {id:"longa-vetor",name:"Longa Vetor",desc:"Lâmina longa · corte rápido"},
+ {id:"pesada-cruzador",name:"Pesada Cruzador",desc:"Grafite larga · impacto forte"},
+ {id:"dupla-ion",name:"Dupla Íon",desc:"Duas lâminas azuis · corte em X"},
+ {id:"magica-vazio",name:"Mágica Vazio",desc:"Cristal roxo · runas do vazio"},
+ {id:"elemental-solar",name:"Elemental Solar",desc:"Fogo vivo · rastro ígneo"},
+ {id:"tatica-rubi",name:"Tática Rubi",desc:"Preta e vermelha · corte preciso"},
+ {id:"venenosa-prisma",name:"Venenosa Prisma",desc:"Verde neon · fio serrilhado"},
+ {id:"gigante-tita",name:"Gigante Titã",desc:"Lâmina enorme · impacto no chão"},
+ {id:"lendaria-aurora-prime",name:"Lendária Aurora Prime",desc:"Dourada · guarda alada"},
+ {id:"foice-sombria",name:"Foice Sombria",desc:"Crescente roxa · corte puxando"},
+ {id:"foice-lunar",name:"Foice Lunar",desc:"Meia-lua ciano · giro elegante"}];
+const SWORD_IDS=SWORD_DEFS.map(d=>d.id);
+function sanitizeSwordModel(id){
+  return SWORD_IDS.includes(id)?id:"basica-aurora";
+}
+function swordDef(id){
+  return SWORD_DEFS.find(d=>d.id===sanitizeSwordModel(id))||SWORD_DEFS[0];
+}
+// Modelo chunky do lutador, ou null p/ bot (espada atual por personagem).
+// Humano local: settings.custom.sword (via look). Convidado LAN: modelo
+// declarado ao anfitrião (f.swordModel/look.sword) e vindo no snapshot.
+// Prévia de personalização: f.swordModel explícito.
+function swordModelFor(f){
+  if(!f)return null;
+  // bot nunca usa a coleção (mesmo se um dia foi o remoto do LAN);
+  // prévia de personalização usa o modelo escolhido explicitamente
+  if(!isHumanFighter(f)&&!f.isPreview)return null;
+  if(SWORD_IDS.includes(f.swordModel))return f.swordModel;
+  return sanitizeSwordModel(f.look&&f.look.sword);
+}
 const CUSTOM_COLORS=["#f4f6ff","#ff8a2a","#2ec4ff","#ff4d6d","#37e08b","#b26bff","#ffd76a","#ff6ee7","#2dd4bf","#9fb4c7","#334155","#e8323e","#0ea5b7","#f97316","#a3e635","#1e293b"];
 const CUSTOM_OPTIONS={
   character:CHARACTER_IDS.map(id=>[id,CHARACTER_LABELS[id]]),
@@ -78,7 +158,7 @@ const CUSTOM_OPTIONS={
 const DEFAULT_CUSTOM={character:"humano",skin:"base",bodyType:"m",primary:"#f4f6ff",detail:"#ff8a2a",visor:"#12304a",lights:"#7df3ff",
   helmet:"padrao",antenna:"sem",backpack:"propulsor",shoulders:"padrao",gloves:"padrao",boots:"padrao",
   belt:"padrao",emblem:"circulo",pattern:"sem",trailColor:"#ffb35c",trailShape:"chama",
-  weaponColor:"#ff8a2a",weaponPattern:"sem"};
+  weaponColor:"#ff8a2a",weaponPattern:"sem",sword:"basica-aurora"};
 function sanitizeCustom(c){
   const src=c||{};
   const out=Object.assign({},DEFAULT_CUSTOM,src);
@@ -86,6 +166,8 @@ function sanitizeCustom(c){
     if(!CUSTOM_OPTIONS[k].some(o=>o[0]===out[k]))out[k]=DEFAULT_CUSTOM[k];
   for(const k of ["primary","detail","visor","lights","trailColor","weaponColor"])
     if(!/^#[0-9a-fA-F]{6}$/.test(out[k]||""))out[k]=DEFAULT_CUSTOM[k];
+  // espada da coleção: save antigo/inválido migra p/ a Básica Aurora
+  out.sword=sanitizeSwordModel(src.sword);
   // --- migração segura do save v0.6 (sem character/skin salvos) ---
   if(!CHARACTER_IDS.includes(src.character)){
     // bodyType m->humano, f->humana (manifest); cor branca antiga era o
@@ -118,7 +200,7 @@ const modeById=id=>MODES.find(m=>m.id===id)||MODES[0];
 let settings={volume:80,mute:false,music:true,musicVolume:55,camera:"normal",
   btnSize:100,btnOpacity:55,controlScheme:"arrows",aimMode:"joystick",
   mapChoice:"aurora",lastMap:"aurora",modeChoice:"arena",
-  quality:"quality",vibration:true,showFps:false,dmgNumbers:true,difficulty:"normal",aimAssist:"normal",
+  quality:"quality",vibration:true,showFps:false,dmgNumbers:true,difficulty:"normal",aimAssist:"normal",autoSword:true,
   custom:Object.assign({},DEFAULT_CUSTOM),
   layout:JSON.parse(JSON.stringify(DEFAULT_LAYOUT))};
 let best=null;
@@ -136,6 +218,9 @@ if(!["quality","performance"].includes(settings.quality))settings.quality="quali
 if(typeof settings.vibration!=="boolean")settings.vibration=true;
 if(typeof settings.showFps!=="boolean")settings.showFps=false;
 if(typeof settings.dmgNumbers!=="boolean")settings.dmgNumbers=true;
+// Espada automática (item 6): ligada por padrão; save antigo sem o campo
+// entra ligada, valor salvo (ligada/desligada) é respeitado.
+if(typeof settings.autoSword!=="boolean")settings.autoSword=true;
 if(!["facil","normal","dificil","muitoDificil"].includes(settings.difficulty))settings.difficulty="normal";
 if(!["desligada","leve","normal","forte","muitoForte"].includes(settings.aimAssist))settings.aimAssist="normal";
 // Migração v0.9 -> v0.9.1: save antigo não tinha aimAssist, então entra
@@ -189,6 +274,12 @@ function applyControlSettings(){
     el.style.width=size+"px"; el.style.height=size+"px";
     el.style.display=visible.includes(key)?"flex":"none";
     el.classList.toggle("selected",layoutSelected===key);
+    // espada automática ligada: botão ESPADA some em partida, mas continua
+    // no layout salvo e fantasma selecionável/movível no editor (CSS)
+    if(key==="melee"){
+      el.classList.toggle("melee-hidden",!!settings.autoSword);
+      el.setAttribute("aria-hidden",settings.autoSword&&!layoutEditing?"true":"false");
+    }
   }
   if(masterGain)masterGain.gain.value=settings.mute?0:(settings.volume/100)*0.9;
   updateMusicGain();
@@ -214,40 +305,126 @@ function setCamera(v){
 }
 
 // ---------------------------------------------------------------- dificuldade (bots)
-// Fácil/Normal/Difícil muda só o comportamento dos bots (reação, erro de
-// mira persistente por rajada, pausas, previsão de movimento, agressividade).
-// Não muda velocidade (330/280), dano nem vida. Na campanha soma com o
-// multiplicador da missão; no LAN quem manda é o anfitrião (ele simula os
-// bots para os dois), então vale a dificuldade dele para a partida inteira.
+// Fácil/Normal/Difícil/Muito difícil muda o comportamento dos bots
+// (reação, erro de mira persistente por rajada, pausas, previsão de
+// movimento, agressividade). Não muda velocidade (330/280) nem vida.
+// Na campanha soma com o multiplicador da missão; no LAN quem manda é
+// o anfitrião (ele simula os bots para os dois), então vale a
+// dificuldade dele para a partida inteira.
+//
+// v0.9.2-beta.1 (itens 1-2, pedido do Gabriel: no Difícil os bots
+// estavam certeiros e o dano efetivo alto demais): mira HUMANIZADA —
+// erro mínimo obrigatório mesmo no Muito difícil (minAimErr, nunca
+// zero), menos previsão (leadMul), giro de mira mais lento, reação
+// maior, rajadas mais curtas com pausas reais mais longas e no máximo
+// 2 bots focando um humano ao mesmo tempo. Desafiador, não certeiro.
+// E um pequeno desconto de dano bot->humano só nas dificuldades altas
+// (botDamageToHumanMul; Fácil/Normal = 1, bot->bot sempre normal).
 const DIFFICULTY={
-  facil:  {id:"facil",  label:"Fácil",  reaction:[0.55,0.95],errorMul:1.55,pause:[0.75,1.45],burst:[0.35,0.75],
-           leadMul:0.35,turnRate:3.1,extraSpreadMul:1.7,aggressionMul:0.78,accuracyMul:0.82,
-           fireAngle:0.16,playerScoreMul:1.9,maxAttackersOnPlayer:2},
-  normal: {id:"normal", label:"Normal", reaction:[0.38,0.68],errorMul:1.15,pause:[0.55,1.05],burst:[0.45,0.95],
-           leadMul:0.55,turnRate:3.8,extraSpreadMul:1.25,aggressionMul:0.92,accuracyMul:0.93,
-           fireAngle:0.18,playerScoreMul:1.6,maxAttackersOnPlayer:2},
-  dificil:{id:"dificil",label:"Difícil",reaction:[0.24,0.45],errorMul:0.78,pause:[0.32,0.68],burst:[0.60,1.25],
-           leadMul:0.80,turnRate:4.6,extraSpreadMul:0.8,aggressionMul:1.08,accuracyMul:1.04,
-           fireAngle:0.20,playerScoreMul:1.35,maxAttackersOnPlayer:3},
-  // Novo degrau acima do Difícil (v0.9.1): bots reagem/preveem um pouco
-  // melhor e pausam menos, mas com teto justo — sem vida/dano maiores,
-  // sem precisão perfeita e sem todo mundo focando só no jogador.
-  muitoDificil:{id:"muitoDificil",label:"Muito difícil",reaction:[0.18,0.36],errorMul:0.62,pause:[0.24,0.54],burst:[0.68,1.35],
-           leadMul:0.90,turnRate:5.0,extraSpreadMul:0.68,aggressionMul:1.14,accuracyMul:1.08,
-           fireAngle:0.21,playerScoreMul:1.20,maxAttackersOnPlayer:3},
+  facil:  {id:"facil",  label:"Fácil",  reaction:[0.60,1.00],errorMul:1.55,minAimErr:0.050,pause:[0.85,1.55],burst:[0.32,0.68],
+           leadMul:0.34,turnRate:2.7,extraSpreadMul:1.7,aggressionMul:0.78,accuracyMul:0.82,
+           fireAngle:0.14,playerScoreMul:2.1,maxAttackersOnPlayer:1,botDamageToHumanMul:1},
+  normal: {id:"normal", label:"Normal", reaction:[0.44,0.74],errorMul:1.18,minAimErr:0.042,pause:[0.62,1.12],burst:[0.42,0.85],
+           leadMul:0.50,turnRate:3.3,extraSpreadMul:1.3,aggressionMul:0.92,accuracyMul:0.93,
+           fireAngle:0.16,playerScoreMul:1.75,maxAttackersOnPlayer:2,botDamageToHumanMul:1},
+  dificil:{id:"dificil",label:"Difícil",reaction:[0.32,0.55],errorMul:0.95,minAimErr:0.034,pause:[0.45,0.85],burst:[0.52,1.05],
+           leadMul:0.62,turnRate:3.9,extraSpreadMul:1.0,aggressionMul:1.08,accuracyMul:1.04,
+           fireAngle:0.18,playerScoreMul:1.5,maxAttackersOnPlayer:2,botDamageToHumanMul:0.88},
+  muitoDificil:{id:"muitoDificil",label:"Muito difícil",reaction:[0.26,0.46],errorMul:0.85,minAimErr:0.028,pause:[0.36,0.70],burst:[0.60,1.15],
+           leadMul:0.68,turnRate:4.3,extraSpreadMul:0.88,aggressionMul:1.14,accuracyMul:1.08,
+           fireAngle:0.19,playerScoreMul:1.35,maxAttackersOnPlayer:2,botDamageToHumanMul:0.84},
 };
+// Humano = jogador local OU convidado/anfitrião LAN (remote). As
+// proteções dos itens 2-3 valem para os dois humanos no LAN: o anfitrião
+// simula os bots e o convidado é remote=true na simulação dele (e
+// isPlayer=true no aparelho dele), então ninguém fica de fora.
+function isHumanFighter(f){return !!(f&&(f.isPlayer||f.remote));}
+// Item 5 (v0.9.2-beta.1): sobrevivência SÓ dos humanos (local e os
+// dois do LAN). Spawn/respawn com escudo cheio (100) e imunidade de 3s
+// (aura laranja segunda pele, ver drawAura) que termina ao atirar, usar
+// a espada ou habilidade ofensiva. Depois de 5s sem tomar dano, escudo
+// regenera +8/s até 100 e vida +3/s até 100; dano reinicia a espera
+// (shieldRegenT é o timer da espera). Bots mantêm as regras atuais:
+// escudo 40 no spawn, proteção de 1,2s só no respawn, regen +5/s até 50
+// após 6s sem dano. No LAN o anfitrião é autoritativo: ele simula os
+// dois humanos e o snapshot sincroniza vida/escudo/imunidade/espera.
+const HUMAN_SURVIVAL={spawnShield:100,shieldMax:100,hpMax:100,
+  spawnImmunity:3,regenDelay:5,shieldRegen:8,hpRegen:3};
+// Termina a imunidade de spawn do humano (atirar/espada/habilidade
+// ofensiva/torreta/mecha). Bots não têm essa imunidade: a proteção
+// curta de respawn deles não é afetada por atacar.
+function breakSpawnImmunity(f){
+  if(!isHumanFighter(f)||!(f.spawnProtectT>0))return false;
+  f.spawnProtectT=0;return true;
+}
+// Estado de spawn humano aplicado também quando o convidado LAN vira
+// remote depois do resetMatch (setupLanMatch) ou o anfitrião aparece
+// no aparelho do convidado (ensureGuestMatch).
+function applyHumanSpawn(f){
+  if(!f)return f;
+  f.hp=f.hpMax||HUMAN_SURVIVAL.hpMax;
+  f.shield=HUMAN_SURVIVAL.spawnShield;
+  f.spawnProtectT=HUMAN_SURVIVAL.spawnImmunity;
+  f.shieldRegenT=0;
+  return f;
+}
+function isLanGuest(){
+  return !!(window.SaltoFeatures&&SaltoFeatures.P&&SaltoFeatures.P.lan&&
+    SaltoFeatures.P.lan.role==="guest");
+}
+// Item 3 (TTK pistola/rifle contra escudo): multiplicador SÓ do dano
+// que um humano causa ao ESCUDO de um bot (não-chefe) com pistola/
+// rifle. Não é buff da arma: bot com a mesma arma não fica mais forte
+// contra o jogador, humano x humano no LAN não muda, chefe/campanha
+// (escudo do chefe) não muda e o dano que passa do escudo para a vida
+// continua sendo o dano normal da arma. Números em
+// tests/balance-v092-test.mjs.
+const BALANCE={humanShieldMul:{pistol:1.6,rifle:1.5},shieldAbsorbFactor:1.5};
+// Amplitude do erro de mira da rajada (além do mínimo obrigatório).
+function botAimErrorAmp(diff,effAcc,targetHuman){
+  return ((1.05-effAcc)*0.16+0.028+(targetHuman?0.012:0))*diff.errorMul;
+}
+// Erro persistente da rajada: sinal sorteado, magnitude NUNCA abaixo de
+// minAimErr (mesmo a bot mais precisa no Muito difícil erra um pouco
+// a rajada inteira, como gente). rng opcional p/ teste determinístico.
+function rollBotAimError(diff,effAcc,targetHuman,rng){
+  const r=rng||Math.random;
+  const mag=diff.minAimErr+r()*botAimErrorAmp(diff,effAcc,targetHuman);
+  return (r()<0.5?-1:1)*mag;
+}
+// Espalhamento extra do tiro do bot (antes era ~0,003 rad p/ bot bom:
+// tiro de laser). Agora há uma base humana mesmo p/ a mais precisa.
+function botExtraSpread(diff,effAcc){
+  return Math.min(0.06,(0.026+Math.max(0,1.05-effAcc)*0.09)*diff.extraSpreadMul);
+}
+function botDamageToHumanMul(diff){
+  return diff&&diff.botDamageToHumanMul!=null?diff.botDamageToHumanMul:1;
+}
 const DIFFICULTY_ORDER=["facil","normal","dificil","muitoDificil"];
 const AIM_ASSIST_LEVELS={
+  // Régua v0.9.2-beta.1 (Assistência Preditiva 2.0): Leve ≈ Normal da
+  // v0.9.1; Normal ≈ Forte da v0.9.1 + previsão/trava; Forte/Muito forte
+  // mais firmes, mantendo EXATAMENTE as travas de dificuldade da v0.9.1.
   desligada:{id:"desligada",label:"Desligada",strength:0,maxCorrection:0,coneBasePx:0,minCone:0,maxCone:0,
-             friction:0,tracking:0,stickyTime:0,minDifficulty:"facil"},
-  leve:{id:"leve",label:"Leve",strength:0.55,maxCorrection:0.045,coneBasePx:46,minCone:0.035,maxCone:0.10,
-        friction:0.25,tracking:0.20,stickyTime:0.35,minDifficulty:"facil"},
-  normal:{id:"normal",label:"Normal",strength:0.68,maxCorrection:0.065,coneBasePx:58,minCone:0.042,maxCone:0.125,
-          friction:0.45,tracking:0.38,stickyTime:0.55,minDifficulty:"facil"},
-  forte:{id:"forte",label:"Forte",strength:0.82,maxCorrection:0.088,coneBasePx:74,minCone:0.052,maxCone:0.155,
-         friction:0.68,tracking:0.58,stickyTime:0.80,minDifficulty:"dificil"},
-  muitoForte:{id:"muitoForte",label:"Muito forte",strength:0.92,maxCorrection:0.115,coneBasePx:92,minCone:0.062,maxCone:0.19,
-              friction:0.85,tracking:0.75,stickyTime:1.05,minDifficulty:"muitoDificil"},
+             friction:0,tracking:0,stickyTime:0,minDifficulty:"facil",
+             predict:0,lockStrength:0,lockRate:0,lockMaxCorrection:0,releaseCone:0,
+             bulletMagnet:0,magnetBudget:0,grazePx:0,spreadMul:1,recoilMul:1},
+  leve:{id:"leve",label:"Leve",strength:0.68,maxCorrection:0.065,coneBasePx:58,minCone:0.042,maxCone:0.125,
+        friction:0.45,tracking:0.38,stickyTime:0.55,minDifficulty:"facil",
+        predict:0.55,lockStrength:0.30,lockRate:2.4,lockMaxCorrection:0.11,releaseCone:0.24,
+        bulletMagnet:0.30,magnetBudget:0.05,grazePx:4,spreadMul:0.82,recoilMul:0.88},
+  normal:{id:"normal",label:"Normal",strength:0.82,maxCorrection:0.10,coneBasePx:82,minCone:0.058,maxCone:0.17,
+          friction:0.62,tracking:0.58,stickyTime:0.80,minDifficulty:"facil",
+          predict:0.86,lockStrength:0.52,lockRate:3.8,lockMaxCorrection:0.21,releaseCone:0.32,
+          bulletMagnet:0.55,magnetBudget:0.07,grazePx:6,spreadMul:0.62,recoilMul:0.72},
+  forte:{id:"forte",label:"Forte",strength:0.90,maxCorrection:0.125,coneBasePx:96,minCone:0.066,maxCone:0.20,
+         friction:0.76,tracking:0.72,stickyTime:1.0,minDifficulty:"dificil",
+         predict:0.95,lockStrength:0.74,lockRate:4.8,lockMaxCorrection:0.27,releaseCone:0.38,
+         bulletMagnet:0.85,magnetBudget:0.12,grazePx:9,spreadMul:0.50,recoilMul:0.62},
+  muitoForte:{id:"muitoForte",label:"Muito forte",strength:0.96,maxCorrection:0.15,coneBasePx:112,minCone:0.074,maxCone:0.23,
+              friction:0.88,tracking:0.85,stickyTime:1.2,minDifficulty:"muitoDificil",
+              predict:1.0,lockStrength:0.86,lockRate:5.8,lockMaxCorrection:0.33,releaseCone:0.44,
+              bulletMagnet:1.10,magnetBudget:0.15,grazePx:11,spreadMul:0.42,recoilMul:0.54},
 };
 function aimAssistConfig(){return AIM_ASSIST_LEVELS[settings.aimAssist]||AIM_ASSIST_LEVELS.normal;}
 function difficultyAllowedForAssist(difficulty,assist){
@@ -288,7 +465,7 @@ function setDifficulty(v){
 function applyAimAssistChoice(assist,difficulty){
   if(!assistDifficultyComboValid(assist,difficulty))return false;
   settings.aimAssist=assist;settings.difficulty=difficulty;
-  aimAssistSticky={target:null,until:0};
+  aimAssistSticky={target:null,until:0};aimLock={target:null,angle:0,since:0};
   save();refreshMatchDifficulty();syncDifficultyUI();syncAimAssistUI();
   if(window.SaltoFeatures&&SaltoFeatures.onAimAssistChanged)SaltoFeatures.onAimAssistChanged();
   return true;
@@ -407,96 +584,224 @@ function updateCamera(dt){
   return state.cam;
 }
 
-// ---------------------------------------------------------------- mira equilibrada
-// Assistência configurável (v0.9.1), sem travar sozinha: magnetismo mais
-// forte, cone maior, fricção ao varrer o alvo, acompanhamento do
-// movimento e alvo estável, sempre com linha de visão livre e dentro do
-// alcance da arma. Não muda dano nem área de acerto, não puxa através de
-// parede e some se o jogador mirar para longe do inimigo. Vale só para o
-// jogador local de cada aparelho; no LAN cada um usa a sua no próprio
-// celular e a dificuldade efetiva dos bots compensa a mais forte.
-// Níveis: Desligada/Leve/Normal em qualquer dificuldade; Forte só em
-// Difícil/Muito difícil; Muito forte só em Muito difícil (trava visível).
-const AIM_ASSIST={minRange:70,joyDeadzone:0.18,joyFireAt:0.38};
-let aimAssistState={target:null,onTarget:false,onTargetFighter:null,correction:0,rawAngle:0,level:"normal",friction:0};
+// ---------------------------------------------------------------- mira equilibrada + Assistência Preditiva 2.0
+// v0.9.2-beta.1: previsão balística real do ponto de interceptação
+// (distância, velocidade do projétil por arma, velocidade/direção/pulo/
+// queda/aceleração do alvo, gravidade do alvo e do projétil quando a arma
+// tem), trava suave no centro do corpo/peito enquanto segura mira/tiro,
+// magnetismo limitado do projétil em voo, cone dinâmico (câmera Longe,
+// alvo longe/pequeno, FPS baixo), tiro mais estável com "+" no alvo,
+// acerto por raspão em cápsula um pouco maior só para tiros do jogador e
+// escolha de alvo por chance real de acerto. Sensação de referência tipo
+// Free Fire adaptada/original, sem copiar código/números e sem virar
+// aimbot: só pega se o jogador já apontou perto, parede quebra, há
+// velocidade máxima de acompanhamento (dash/mudança brusca pode perder
+// por instante), nunca trava na cabeça e arrastar o joystick para longe
+// vence a ajuda. Sem dano base maior e sem mudar a hitbox dos bots contra
+// o jogador. Vale para o jogador local de cada aparelho; no LAN cada um
+// usa a própria assistência no seu celular (a mira do convidado já vem
+// assistida do aparelho dele) e o anfitrião aplica magnetismo/raspão/
+// estabilidade do convidado usando o nível que ele declarou — o mesmo
+// nível que eleva a dificuldade dos bots, então declarar assistência
+// maior para ganhar ajuda também endurece os bots (sem cheat óbvio além
+// do modelo atual). Níveis/travas de dificuldade exatamente como v0.9.1.
+const AIM_ASSIST={minRange:70,joyDeadzone:0.18,joyFireAt:0.38,chestY:-14};
+let aimAssistState={target:null,onTarget:false,onTargetFighter:null,correction:0,rawAngle:0,level:"normal",friction:0,locked:false,lockTarget:null,predicted:null,chance:0};
 let aimAssistSticky={target:null,until:0};
+let aimLock={target:null,angle:0,since:0};
 // Curva do joystick de mira: perto do centro o ajuste é fino (curva
 // suave), empurrando até o fim a resposta é total.
 function aimJoyCurve(mag){
   const t=clamp((mag-AIM_ASSIST.joyDeadzone)/(1-AIM_ASSIST.joyDeadzone),0,1);
   return Math.pow(t,1.3);
 }
-function aimAssistCandidate(rawAngle){
-  const cfg=aimAssistConfig();
-  if(!player||!player.alive||cfg.strength<=0)return null;
-  const range=Math.min((WEAPONS[player.weapon]||{}).range||900,1050);
-  const now=(typeof state!=="undefined"&&state)?state.time||0:0;
-  let best=null,bestScore=1e9;
-  for(const o of state.fighters){
-    if(o===player||!o.alive||o.invisibleT>0)continue;
-    if(player.team!=null&&o.team===player.team)continue;
-    // acompanhamento: mira um pouco à frente do movimento do alvo,
-    // proporcional ao nível (nunca previsão perfeita de bot)
-    const leadT=cfg.tracking*0.16;
-    const tx=o.x+(o.vx||0)*leadT,ty=(o.y-10)+(o.vy||0)*leadT*0.72;
-    const dx=tx-player.x,dy=ty-(player.y-12);
-    const dist=Math.hypot(dx,dy);
-    if(dist<AIM_ASSIST.minRange||dist>range)continue;
-    const diff=angDiff(Math.atan2(dy,dx),rawAngle);
-    const cone=clamp(Math.atan2(cfg.coneBasePx,dist),cfg.minCone,cfg.maxCone);
-    // alvo estável: quem já estava sendo ajudado ganha cone um pouco
-    // maior por um instante, para a ajuda não pular entre dois inimigos
-    const sticky=aimAssistSticky.target===o&&now<aimAssistSticky.until;
-    if(Math.abs(diff)>cone*(sticky?1.22:1))continue;
-    if(!lineOfSight(player.x,player.y-12,o.x,o.y-12))continue; // parede bloqueia
-    let score=Math.abs(diff)/cone+dist/range*0.15;
-    if(sticky)score-=0.34; // preferência forte pelo alvo atual
-    if(score<bestScore){bestScore=score;best={target:o,diff,cone,dist,sticky};}
+function assistConfigFor(levelId){return AIM_ASSIST_LEVELS[levelId]||AIM_ASSIST_LEVELS.normal;}
+// Regras por tipo de arma (identidade preservada):
+// explosivas: sem magnetismo/raspão (a explosão em área já perdoa);
+// plasma perseguidor: sem magnetismo extra (já teleguiado), raspão metade;
+// rail/sniper: sem magnetismo (precisão é a identidade), raspão 60%;
+// escopeta: sem magnetismo por pellet e raspão/estabilidade reduzidos
+// (o padrão de chumbo continua padrão); demais: ajuda completa.
+function assistWeaponRules(weaponId){
+  const w=WEAPONS[weaponId]||{};
+  if(w.explosive)return{magnet:0,graze:0,spread:0.5,predict:1};
+  if(w.homing)return{magnet:0,graze:0.5,spread:0.7,predict:0.8};
+  if(weaponId==="rail"||weaponId==="sniper")return{magnet:0,graze:0.6,spread:0.4,predict:1};
+  if(weaponId==="shotgun")return{magnet:0,graze:0.4,spread:0.4,predict:0.9};
+  return{magnet:1,graze:1,spread:1,predict:1};
+}
+// Cone dinâmico: maior com inimigo longe/pequeno na tela, câmera Longe e
+// FPS baixo (menos quadros para corrigir na mão = ajuda um pouco maior).
+function aimDynamicCone(cfg,dist){
+  let cone=clamp(Math.atan2(cfg.coneBasePx,Math.max(60,dist)),cfg.minCone,cfg.maxCone);
+  const cam=settings.camera==="longe"?1.38:settings.camera==="normal"?1.12:0.96;
+  const far=1+clamp((dist-520)/620,0,1)*0.34;
+  const fps=(typeof state!=="undefined"&&state&&state.fps)||60;
+  const lowFps=fps<48?1+clamp((48-fps)/48,0,1)*0.55:1;
+  return Math.min(cone*cam*far*lowFps,cfg.maxCone*1.75);
+}
+// Ponto de interceptação iterativo e estável: onde o peito do alvo estará
+// quando o projétil chegar. predict<1 encurta a previsão (níveis baixos
+// não preveem perfeito); gravidade só com alvo no ar; aceleração estimada
+// e amortecida; projétil com gravidade (granada) mira acima para compensar.
+function predictIntercept(shooter,target,weaponId,cfg){
+  const w=WEAPONS[weaponId]||WEAPONS.pistol;
+  const rules=assistWeaponRules(weaponId);
+  const predict=(cfg?cfg.predict:1)*rules.predict;
+  const sx=shooter.x,sy=shooter.y-12;
+  const cx=target.x,cy=target.y+AIM_ASSIST.chestY;
+  const vx=(target.vx||0)*predict,vy=(target.vy||0)*predict;
+  const ax=clamp(target._assistAx||0,-1500,1500)*predict*0.5;
+  const ay=clamp(target._assistAy||0,-1500,1500)*predict*0.35;
+  const airborne=!target.onGround||Math.abs(target.vy||0)>40;
+  const gTarget=!airborne?0:GRAV*(typeof gravityAt==="function"?gravityAt(target.x,target.y):1);
+  let t=Math.min(0.85,Math.hypot(cx-sx,cy-sy)/Math.max(120,w.speed)),px=cx,py=cy;
+  for(let i=0;i<4;i++){
+    px=cx+vx*t+0.5*ax*t*t;
+    // queda com teto de velocidade terminal aproximado (sem previsão perfeita)
+    const fallVy=Math.min(vy+gTarget*predict*t,1250);
+    py=cy+(!airborne?0:(vy+fallVy)/2*t)+0.5*ay*t*t;
+    if(w.grav)py-=0.5*w.grav*t*t; // compensa a queda do projétil
+    const nt=Math.hypot(px-sx,py-sy)/Math.max(120,w.speed);
+    if(Math.abs(nt-t)<0.004){t=nt;break;}
+    t=clamp(nt,0,0.85);
   }
-  if(best){
+  px=cx+clamp(px-cx,-250,250);py=cy+clamp(py-cy,-270,270);
+  return{x:px,y:py,t,angle:Math.atan2(py-sy,px-sx),dist:Math.hypot(cx-sx,cy-sy),
+         chestX:cx,chestY:cy};
+}
+// Chance real de acerto (0..1) para escolher o alvo sem pular entre dois.
+function aimHitChance(cand,range){
+  const ang=clamp(1-Math.abs(cand.acquireDiff==null?cand.diff:cand.acquireDiff)/Math.max(0.001,cand.cone),0,1);
+  const near=clamp(1-cand.dist/Math.max(1,range),0,1);
+  const speed=Math.hypot(cand.target.vx||0,cand.target.vy||0);
+  const calm=clamp(1-speed/900,0,1);
+  const screen=clamp(340/Math.max(120,cand.dist),0,1); // alvo maior na tela
+  let chance=ang*0.52+near*0.16+calm*0.14+screen*0.10+(cand.sticky?0.16:0)+(cand.locked?0.22:0);
+  return clamp(chance,0,1);
+}
+function aimAssistCandidateFor(shooter,rawAngle,levelId){
+  const cfg=assistConfigFor(levelId);
+  if(!shooter||!shooter.alive||cfg.strength<=0)return null;
+  const range=Math.min((WEAPONS[shooter.weapon]||{}).range||900,1180);
+  const now=(typeof state!=="undefined"&&state)?state.time||0:0;
+  let best=null;
+  for(const o of state.fighters){
+    if(o===shooter||!o.alive||o.invisibleT>0)continue;
+    if(shooter.team!=null&&o.team===shooter.team)continue;
+    const pred=predictIntercept(shooter,o,shooter.weapon,cfg);
+    if(pred.dist<AIM_ASSIST.minRange||pred.dist>range)continue;
+    const diff=angDiff(pred.angle,rawAngle);
+    // aquisição vale apontando para o corpo atual OU para o ponto previsto
+    // (alvo caindo/pulando desloca muito durante o voo do projétil)
+    const diffNow=angDiff(Math.atan2(pred.chestY-(shooter.y-12),pred.chestX-shooter.x),rawAngle);
+    const acquireDiff=Math.abs(diffNow)<Math.abs(diff)?diffNow:diff;
+    const cone=aimDynamicCone(cfg,pred.dist);
+    const sticky=shooter===player&&aimAssistSticky.target===o&&now<aimAssistSticky.until;
+    const locked=shooter===player&&aimLock.target===o;
+    if(Math.abs(acquireDiff)>cone*(locked?1.6:sticky?1.22:1))continue;
+    if(!lineOfSight(shooter.x,shooter.y-12,o.x,o.y-12))continue; // parede bloqueia
+    const cand={target:o,diff,acquireDiff,cone,dist:pred.dist,sticky,locked,predicted:pred,range};
+    cand.chance=aimHitChance(cand,range);
+    if(!best||cand.chance>best.chance)best=cand;
+  }
+  if(best&&shooter===player){
     aimAssistSticky={target:best.target,until:now+cfg.stickyTime};
-  }else if(now>=aimAssistSticky.until){
+  }else if(shooter===player&&now>=aimAssistSticky.until){
     aimAssistSticky={target:null,until:0};
   }
   return best;
 }
-function applyAimAssist(rawAngle){
+function aimAssistCandidate(rawAngle){return aimAssistCandidateFor(player,rawAngle,settings.aimAssist);}
+function releaseAimLock(){aimLock={target:null,angle:0,since:0};}
+// Aplica a assistência: sem trava, correção proporcional limitada; com
+// trava (segurando mira/tiro e já apontando perto), a mira gruda no peito
+// previsto e acompanha com velocidade máxima — puxar o joystick para
+// longe (diff além do cone de soltura), perder LOS, sair do alcance/cone
+// ou o alvo morrer/sumir solta na hora.
+function applyAimAssist(rawAngle,dt,opts){
   const cfg=aimAssistConfig();
+  const step=clamp(dt==null?1/60:dt,0,0.1);
+  const holding=!opts||opts.holding!==false;
+  if(cfg.strength<=0||!player||!player.alive){releaseAimLock();
+    return{angle:rawAngle,target:null,correction:0,friction:0,level:cfg.id,locked:false,predicted:null,chance:0};}
+  // trava ativa: valida condições de manutenção/soltura antes do candidato
+  if(aimLock.target){
+    const o=aimLock.target;
+    const range=Math.min((WEAPONS[player.weapon]||{}).range||900,1180);
+    const pred=predictIntercept(player,o,player.weapon,cfg);
+    const diff=angDiff(pred.angle,rawAngle);
+    const diffNow=angDiff(Math.atan2(pred.chestY-(player.y-12),pred.chestX-player.x),rawAngle);
+    const lost=!holding||!o.alive||o.invisibleT>0||player.turretId||
+      pred.dist<AIM_ASSIST.minRange||pred.dist>range||
+      Math.min(Math.abs(diff),Math.abs(diffNow))>cfg.releaseCone||
+      !lineOfSight(player.x,player.y-12,o.x,o.y-12);
+    if(lost)releaseAimLock();
+    else{
+      // acompanha com teto de velocidade angular; correção total limitada
+      const desired=rawAngle+clamp(diff*cfg.lockStrength,-cfg.lockMaxCorrection,cfg.lockMaxCorrection);
+      const maxStep=cfg.lockRate*step;
+      const next=aimLock.angle+clamp(angDiff(desired,aimLock.angle),-maxStep,maxStep);
+      aimLock.angle=next;
+      const friction=cfg.friction*(1-clamp(Math.abs(diff)/cfg.releaseCone,0,1));
+      return{angle:next,target:o,correction:angDiff(next,rawAngle),friction,
+             level:cfg.id,locked:true,predicted:pred,chance:1};
+    }
+  }
   const c=aimAssistCandidate(rawAngle);
-  if(!c)return {angle:rawAngle,target:null,correction:0,friction:0,level:cfg.id};
+  if(!c)return{angle:rawAngle,target:null,correction:0,friction:0,level:cfg.id,locked:false,predicted:null,chance:0};
   const fall=1-Math.abs(c.diff)/c.cone*0.28;
   const correction=clamp(c.diff*cfg.strength*fall,-cfg.maxCorrection,cfg.maxCorrection);
-  // fricção: quanto mais perto do centro do alvo, mais a varredura do
-  // joystick desacelera naquele ponto (não passa do boneco sem querer)
-  const friction=cfg.friction*(1-clamp(Math.abs(c.diff)/c.cone,0,1));
-  return {angle:rawAngle+correction,target:c.target,correction,friction,level:cfg.id};
+  const friction=cfg.friction*(1-clamp(Math.abs(c.acquireDiff)/c.cone,0,1));
+  const angle=rawAngle+correction;
+  // adquire a trava só segurando mira/tiro e já apontando perto do peito
+  if(holding&&cfg.lockStrength>0&&Math.abs(c.acquireDiff)<c.cone*0.9){
+    aimLock={target:c.target,angle,since:(state&&state.time)||0};
+    return{angle,target:c.target,correction,friction,level:cfg.id,locked:true,predicted:c.predicted,chance:c.chance};
+  }
+  return{angle,target:c.target,correction,friction,level:cfg.id,locked:false,predicted:c.predicted,chance:c.chance};
 }
 // O "+" está sobre um inimigo? (raio da mira final, com LOS e alcance)
 function crosshairOnTarget(angle){
   if(!player||!player.alive)return null;
   const a=angle==null?player.aim:angle;
-  const range=Math.min((WEAPONS[player.weapon]||{}).range||900,1050);
+  const range=Math.min((WEAPONS[player.weapon]||{}).range||900,1180);
   const ux=Math.cos(a),uy=Math.sin(a);
   let best=null,bestDist=1e9;
   for(const o of state.fighters){
     if(o===player||!o.alive||o.invisibleT>0)continue;
     if(player.team!=null&&o.team===player.team)continue;
-    const dx=o.x-player.x,dy=(o.y-10)-(player.y-12);
+    const dx=o.x-player.x,dy=(o.y+AIM_ASSIST.chestY)-(player.y-12);
     const along=dx*ux+dy*uy;
     if(along<AIM_ASSIST.minRange||along>range)continue;
     const perp=Math.abs(dx*uy-dy*ux);
-    if(perp>26)continue;
+    if(perp>30)continue;
     if(!lineOfSight(player.x,player.y-12,o.x,o.y-12))continue;
     if(along<bestDist){bestDist=along;best=o;}
   }
   return best;
 }
+// Estima aceleração dos lutadores (amortecida) para a previsão balística.
+function updateAssistKinematics(dt){
+  if(!state||!state.fighters)return;
+  const step=Math.max(0.001,Math.min(dt||1/60,0.1));
+  for(const f of state.fighters){
+    if(f._assistPrevVx!=null){
+      const ax=clamp(((f.vx||0)-f._assistPrevVx)/step,-2200,2200);
+      const ay=clamp(((f.vy||0)-f._assistPrevVy)/step,-2200,2200);
+      f._assistAx=lerp(f._assistAx||0,ax,0.35);
+      f._assistAy=lerp(f._assistAy||0,ay,0.35);
+    }
+    f._assistPrevVx=f.vx||0;f._assistPrevVy=f.vy||0;
+  }
+}
 // Mira local por frame: suavização angular do joystick (ajuste fino perto
 // do centro, resposta rápida empurrando longe) + fricção perto do alvo +
-// assistência do nível escolhido. A mira "crua" fica em player._aimRaw;
-// player.aim é a mira final usada no tiro e no "+".
+// assistência preditiva do nível escolhido. A mira "crua" fica em
+// player._aimRaw; player.aim é a mira final usada no tiro e no "+".
 function updateLocalAim(dt){
   if(!player||!player.alive)return aimAssistState;
+  updateAssistKinematics(dt);
   if(player._aimRaw==null)player._aimRaw=player.aim;
   const joy=touch.aimJoy;
   const joyAiming=joy.active&&joy.mag>AIM_ASSIST.joyDeadzone;
@@ -504,27 +809,60 @@ function updateLocalAim(dt){
     const target=joy.targetAngle==null?joy.angle:joy.targetAngle;
     const diff=angDiff(target,player._aimRaw);
     const curve=aimJoyCurve(joy.mag);
-    // virada grande = rápida; correção pequena = fina e estável;
-    // fricção da assistência segura a varredura ao passar pelo alvo
     const fine=0.55+0.45*Math.min(1,Math.abs(diff)/0.6);
-    const friction=clamp(aimAssistState.friction||0,0,0.85);
-    const rate=(5+34*Math.pow(curve,1.6))*fine*(1-friction*0.62);
+    const friction=clamp(aimAssistState.friction||0,0,0.88);
+    // resposta mais viva em FPS baixo (menos quadros, passo maior por quadro)
+    const fpsBoost=(state&&state.fps<48)?1.35:1;
+    const rate=(5+34*Math.pow(curve,1.6))*fine*(1-friction*0.62)*fpsBoost;
     player._aimRaw+=diff*(1-Math.exp(-rate*Math.max(0,Math.min(dt||0,0.1))));
     player._aimRaw=Math.atan2(Math.sin(player._aimRaw),Math.cos(player._aimRaw));
     joy.angle=player._aimRaw;
   }
   const aiming=joyAiming||aim.active||mouse.down;
-  if(!aiming)player._aimRaw=player.aim; // sem entrada de mira, crua = atual
+  if(!aiming){player._aimRaw=player.aim;releaseAimLock();}
+  const firing=joy.firing||aim.active||mouse.down||keys["j"]||keys["f"];
   const assisted=aiming&&!player.turretId
-    ?applyAimAssist(player._aimRaw)
-    :{angle:player._aimRaw,target:null,correction:0,friction:0,level:settings.aimAssist};
+    ?applyAimAssist(player._aimRaw,dt,{holding:aiming||firing})
+    :{angle:player._aimRaw,target:null,correction:0,friction:0,level:settings.aimAssist,locked:false,predicted:null,chance:0};
   player.aim=assisted.angle;
   player.facing=Math.cos(player.aim)>=0?1:-1;
   const on=crosshairOnTarget(player.aim);
   aimAssistState={target:assisted.target,onTarget:!!on,onTargetFighter:on,
     correction:assisted.correction,rawAngle:player._aimRaw,
-    level:assisted.level,friction:assisted.friction||0};
+    level:assisted.level,friction:assisted.friction||0,
+    locked:!!assisted.locked,lockTarget:assisted.locked?assisted.target:null,
+    predicted:assisted.predicted||null,chance:assisted.chance||0};
   return aimAssistState;
+}
+// Nível de assistência de quem atira: jogador local usa o dele; convidado
+// LAN usa o nível declarado (host aplica); bots nunca recebem assistência.
+function shooterAssistLevel(f){
+  if(!f)return null;
+  if(f===player)return settings.aimAssist;
+  if(f.remote&&window.SaltoFeatures&&SaltoFeatures.P&&SaltoFeatures.P.lan)
+    return AIM_ASSIST_LEVELS[SaltoFeatures.P.lan.remoteAimAssist]?SaltoFeatures.P.lan.remoteAimAssist:null;
+  return null;
+}
+// Distância segmento-segmento (caminho varrido da bala × cápsula do corpo).
+function segSegDist(x1,y1,x2,y2,x3,y3,x4,y4){
+  const ptSeg=(px,py,ax,ay,bx,by)=>{
+    const dx=bx-ax,dy=by-ay,len2=dx*dx+dy*dy||1;
+    const t=clamp(((px-ax)*dx+(py-ay)*dy)/len2,0,1);
+    return Math.hypot(px-(ax+dx*t),py-(ay+dy*t));
+  };
+  const orient=(ax,ay,bx,by,cx,cy)=>(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+  const d1=orient(x3,y3,x4,y4,x1,y1),d2=orient(x3,y3,x4,y4,x2,y2);
+  const d3=orient(x1,y1,x2,y2,x3,y3),d4=orient(x1,y1,x2,y2,x4,y4);
+  if(((d1>0)!==(d2>0))&&((d3>0)!==(d4>0)))return 0;
+  return Math.min(ptSeg(x1,y1,x3,y3,x4,y4),ptSeg(x2,y2,x3,y3,x4,y4),
+                  ptSeg(x3,y3,x1,y1,x2,y2),ptSeg(x4,y4,x1,y1,x2,y2));
+}
+// Acerto por raspão: só projétil assistido do jogador, cápsula um pouco
+// maior conforme o nível; bots contra o jogador usam a caixa de sempre.
+function assistGrazeHit(b,prevX,prevY,f){
+  if(!b.assistGrazePx)return false;
+  const r=f.w/2+4+b.assistGrazePx;
+  return segSegDist(prevX,prevY,b.x,b.y,f.x,f.y-f.h/2+6,f.x,f.y+f.h/2-6)<=r;
 }
 
 // ---------------------------------------------------------------- áudio (WebAudio sintetizado)
@@ -1299,7 +1637,9 @@ function makeFighter(def,i){
       skill:def.personality?def.personality.accuracy:0.82,stuckT:0,lastX:0,
       reactT:rand(0.3,0.7),burstT:rand(0.4,0.9),pauseT:rand(0,0.35),retargetT:rand(0.5,1.4),
       aimErr:0,aimErr0:0,aimErrTarget:null,leadFactor:1,losT:0,wasLos:false,extSkillMul:1,_skillWritten:null},
-    dashCd:0,dashT:0,dashDir:1,meleeCd:0,meleeT:0,abilityCd:0,abilityT:0,
+    dashCd:0,dashT:0,dashDir:1,meleeCd:0,meleeT:0,meleeDur:0.46,abilityCd:0,abilityT:0,
+    swordModel:def.isPlayer?look.sword:(SWORD_IDS.includes(def.swordModel)?def.swordModel:null),
+    autoSword:def.isPlayer?settings.autoSword:null,
     invisibleT:0,armorT:0,streak:0,bestStreak:0,buffs:{},vehicleId:null,turretId:null,
     isBoss:false,bossKind:null,bossPhase:1,featureScale:1,remote:false,remoteInput:null,
     eventSlowT:0,iceStandT:0,iceCdT:0,iceDipT:0,
@@ -1533,10 +1873,22 @@ function fighterRigPose(f){
   // em arco amplo e guarda; a arma de fogo baixa na outra mão e volta.
   let sword=null;
   if(f.alive&&(f.meleeT||0)>0){
-    const dur=f.meleeDur||0.46;
-    const prog=clamp(1-(f.meleeT||0)/dur,0,1);
+    const model=swordModelFor(f); // null = bot, espada atual
+    const dur=f.meleeDur||(model?0.55:0.46);
+    const rawProg=clamp(1-(f.meleeT||0)/dur,0,1);
+    // Animação corrigida (coleção chunky): antecipação 0-.40, corte
+    // rápido .40-.52, hit-stop .52-.595 (~41ms em 0,55s), follow-through
+    // .595-.78 e guarda suave .78-1. A lâmina é RÍGIDA (blade=1, sem
+    // crescer/encolher/deformar); a mão fica no cabo o tempo todo.
+    // Bot mantém o tempo/coreografia atuais.
+    const prog=!model?rawProg:
+      rawProg<0.40? rawProg/0.40*0.42 :
+      rawProg<0.52? 0.42+(rawProg-0.40)/0.12*0.22 :
+      rawProg<0.595? 0.64 :
+      rawProg<0.78? 0.64+(rawProg-0.595)/0.185*0.18 :
+      0.82+(rawProg-0.78)/0.22*0.18;
     // [tempo, mão x (rel. ombro, p/ frente), mão y, ângulo rel., lâmina fora]
-    const keys=[
+    const BOT_SWORD_KEYS=[
       [0.00,-12.5,17.5,-2.55,0.10],
       [0.16,-9.0,-7.5,-2.05,0.72],
       [0.34,0.5,-17.5,-1.62,1.00],
@@ -1544,21 +1896,100 @@ function fighterRigPose(f){
       [0.76,18.5,15.5,0.88,1.00],
       [1.00,-10.5,18.0,2.45,0.08],
     ];
+    const SWORD_KEYS={
+      "basica-aurora":[ // Básica: saque das costas e diagonal limpa
+        [0.00,-12.5,17.5,-2.65,0.05],[0.20,-9.0,-7.0,-2.30,0.62],
+        [0.40,0.0,-19.0,-1.85,1.00],[0.52,13.0,-12.0,-0.85,1.00],
+        [0.64,24.0,5.0,0.45,1.00],[0.80,18.0,16.0,0.95,1.00],
+        [1.00,-10.5,18.0,2.45,0.06]],
+      "longa-vetor":[ // Longa: preparação lateral e horizontal rápida
+        [0.00,-13.0,16.0,-2.95,0.05],[0.24,-14.0,5.0,-3.05,0.55],
+        [0.42,-8.0,2.0,-2.85,1.00],[0.52,8.0,0.0,-1.15,1.00],
+        [0.62,26.0,2.0,0.08,1.00],[0.76,22.0,-3.0,-0.18,1.00],
+        [0.90,4.0,7.0,1.65,0.75],[1.00,-10.5,18.0,2.45,0.06]],
+      "pesada-cruzador":[ // Pesada: levanta com peso e desce
+        [0.00,-12.5,18.0,-2.55,0.08],[0.24,-8.0,-8.0,-2.28,0.78],
+        [0.44,-1.0,-23.0,-2.00,1.00],[0.55,10.0,-16.0,-1.22,1.00],
+        [0.68,23.0,10.0,0.82,1.00],[0.82,18.0,19.0,1.15,1.00],
+        [1.00,-10.5,18.5,2.45,0.08]],
+      "dupla-ion":[ // Dupla: mão da frente desce; segunda lâmina sobe em X
+        [0.00,-12.5,17.5,-2.65,0.05],[0.22,-9.0,-8.0,-2.25,0.70],
+        [0.42,0.0,-20.0,-1.90,1.00],[0.54,14.0,-10.0,-0.78,1.00],
+        [0.64,24.0,8.0,0.58,1.00],[0.80,17.0,16.0,1.00,1.00],
+        [1.00,-10.5,18.0,2.45,0.06]],
+      "magica-vazio":[ // Mágica: arco amplo com pausa de runas
+        [0.00,-12.5,17.5,-2.70,0.05],[0.22,-9.0,-10.0,-2.38,0.72],
+        [0.42,-2.0,-22.0,-2.02,1.00],[0.54,12.0,-15.0,-0.92,1.00],
+        [0.66,25.0,3.0,0.42,1.00],[0.82,17.0,15.0,1.05,1.00],
+        [1.00,-10.5,18.0,2.45,0.06]],
+      "elemental-solar":[ // Elemental: varredura ígnea ascendente
+        [0.00,-12.5,18.0,-2.55,0.06],[0.20,-8.0,10.0,-1.85,0.62],
+        [0.40,2.0,15.0,-0.78,1.00],[0.54,17.0,7.0,0.05,1.00],
+        [0.66,24.0,-9.0,-0.78,1.00],[0.82,15.0,-18.0,-1.62,1.00],
+        [1.00,-10.5,18.0,2.40,0.06]],
+      "tatica-rubi":[ // Tática: saque curto, corte preciso e retorno rápido
+        [0.00,-12.5,17.0,-2.80,0.06],[0.20,-10.0,4.0,-2.90,0.72],
+        [0.40,-4.0,-4.0,-2.35,1.00],[0.52,12.0,-3.0,-0.55,1.00],
+        [0.62,25.0,3.0,0.16,1.00],[0.74,18.0,7.0,0.48,1.00],
+        [0.88,2.0,10.0,1.90,0.70],[1.00,-10.5,18.0,2.45,0.06]],
+      "venenosa-prisma":[ // Venenosa: horizontal serrilhada com respingo
+        [0.00,-12.5,17.5,-2.70,0.06],[0.22,-10.0,-2.0,-2.75,0.68],
+        [0.42,-5.0,-8.0,-2.20,1.00],[0.54,12.0,-5.0,-0.65,1.00],
+        [0.65,25.0,5.0,0.30,1.00],[0.80,18.0,13.0,0.82,1.00],
+        [1.00,-10.5,18.0,2.45,0.06]],
+      "gigante-tita":[ // Gigante: levantamento lento e impacto no chão
+        [0.00,-12.5,18.5,-2.45,0.08],[0.26,-8.0,-10.0,-2.22,0.82],
+        [0.46,-1.0,-25.0,-1.96,1.00],[0.57,10.0,-17.0,-1.18,1.00],
+        [0.70,22.0,13.0,0.92,1.00],[0.84,17.0,20.0,1.22,1.00],
+        [1.00,-10.5,18.5,2.45,0.08]],
+      "lendaria-aurora-prime":[ // Lendária: arco heroico amplo e luminoso
+        [0.00,-12.5,17.5,-2.68,0.05],[0.20,-9.0,-11.0,-2.40,0.70],
+        [0.40,-2.0,-23.0,-2.02,1.00],[0.53,13.0,-15.0,-0.88,1.00],
+        [0.66,26.0,4.0,0.48,1.00],[0.82,18.0,16.0,1.02,1.00],
+        [1.00,-10.5,18.0,2.45,0.06]],
+      "foice-sombria":[ // Foice sombria: nasce baixa e puxa para cima
+        [0.00,-12.0,19.0,-2.30,0.08],[0.20,-7.0,12.0,-1.55,0.58],
+        [0.40,4.0,15.0,-0.55,0.95],[0.54,18.0,8.0,0.18,1.00],
+        [0.67,24.0,-8.0,-0.72,1.00],[0.82,15.0,-17.0,-1.58,1.00],
+        [1.00,-10.5,18.0,2.35,0.06]],
+      "foice-lunar":[ // Foice lunar: giro elegante completo
+        [0.00,-12.0,18.5,-2.40,0.08],[0.18,-8.0,8.0,-1.80,0.62],
+        [0.38,2.0,13.0,-0.85,0.96],[0.52,17.0,6.0,0.08,1.00],
+        [0.65,24.0,-5.0,-0.68,1.00],[0.80,14.0,-14.0,-2.05,1.00],
+        [0.91,2.0,-5.0,2.65,0.82],[1.00,-10.5,18.0,2.40,0.06]],
+    };
+    const keys=model?SWORD_KEYS[model]:BOT_SWORD_KEYS;
     let a=keys[0],b=keys[keys.length-1];
     for(let i=0;i<keys.length-1;i++)if(prog>=keys[i][0]&&prog<=keys[i+1][0]){a=keys[i];b=keys[i+1];break;}
     const raw=clamp((prog-a[0])/Math.max(0.0001,b[0]-a[0]),0,1);
-    // o corte (0.34→0.58) acelera; saque/guarda são suaves
-    const tt=(a[0]>=0.34&&b[0]<=0.58)?raw*raw*(3-2*raw)*(0.72+0.28*raw):raw*raw*(3-2*raw);
+    // o corte acelera; saque/guarda são suaves
+    const tt=model
+      ?((a[0]>=0.36&&b[0]<=0.66)?Math.pow(raw,1.7):raw*raw*(3-2*raw))
+      :((a[0]>=0.34&&b[0]<=0.58)?raw*raw*(3-2*raw)*(0.72+0.28*raw):raw*raw*(3-2*raw));
     const relAngle=lerp(a[3],b[3],tt);
     const hand=[shoulderC[0]+dir*lerp(a[1],b[1],tt),shoulderC[1]+lerp(a[2],b[2],tt)];
-    sword={progress:prog,hand,relAngle,angle:dir>0?relAngle:Math.PI-relAngle,
-      blade:clamp(lerp(a[4],b[4],tt),0,1),
-      phase:prog<0.20?"sacando":prog<0.40?"preparando":prog<0.64?"cortando":prog<0.84?"terminando":"guardando",
+    sword={progress:prog,rawProgress:rawProg,model,hand,relAngle,
+      angle:dir>0?relAngle:Math.PI-relAngle,
+      blade:model?1:clamp(lerp(a[4],b[4],tt),0,1),
+      phase:model
+        ?(rawProg<0.40?"preparando":rawProg<0.595?"cortando":rawProg<0.78?"terminando":"guardando")
+        :(prog<0.20?"sacando":prog<0.40?"preparando":prog<0.64?"cortando":prog<0.84?"terminando":"guardando"),
       alpha:prog>0.90?clamp((1-prog)/0.10,0,1):1};
     handFront=hand;
     handBack=[shoulderC[0]-dir*6.5,shoulderC[1]+17.5];
     grip=[handBack[0]+dir*2.5,handBack[1]+1.5];
     gunAngle=dir>0?0.58:Math.PI-0.58;
+    if(model==="dupla-ion"){
+      // Dupla Íon: exatamente 2 lâminas cruzando em X; a pistola fica
+      // guardada (sem desenho de arma de fogo) e a mão de trás segura
+      // o cabo da segunda lâmina.
+      const p2=clamp((prog-0.34)/0.34,0,1), e2=p2*p2*(3-2*p2);
+      const rel2=lerp(0.68,-0.62,e2);
+      handBack=[shoulderC[0]+dir*lerp(-3,20,e2),shoulderC[1]+lerp(18,-12,e2)];
+      sword.second={hand:handBack,relAngle:rel2,angle:dir>0?rel2:Math.PI-rel2,
+        blade:1,alpha:sword.alpha,phase:sword.phase,progress:prog,rawProgress:rawProg,model};
+      grip=handBack;gunAngle=sword.second.angle;
+    }
   }
   let turretPose=false;
   if(f.alive&&f.turretId){
@@ -1582,7 +2013,7 @@ function fighterRigPose(f){
   const pose={anim,state:anim.state,dir,moveDir,run,air,phase,breath,crouch,land,takeoff,
     hurt,recoil,lean,headPitch,hip:[hipX,hipY],hips,shoulderC,shoulderBack,shoulderFront,
     headC,feet,footPitch,knees,elbows,hands:[handBack,handFront],grip,gunAngle,gunYAxis,
-    aimVec:[ax,ay],sword,turret:turretPose,handAngles:[gunAngle,sword?sword.angle:gunAngle],bob:run?1.3*Math.cos(2*phase):-breath*0.55,alpha,scaleMul,deathP,
+    aimVec:[ax,ay],sword,turret:turretPose,handAngles:[sword&&sword.second?sword.second.angle:gunAngle,sword?sword.angle:gunAngle],bob:run?1.3*Math.cos(2*phase):-breath*0.55,alpha,scaleMul,deathP,
     chestExpand:1+breath*0.03+(run?0.02:0),
     sway:Math.sin(time*3.1)+(run?Math.sin(phase)*1.6:0)+clamp(-vx*0.006,-3,3)};
   if(!f.alive){
@@ -2485,7 +2916,10 @@ function rigBodyScale(pose){
 // Nada de círculo solto: bainha nas costas, saque, corte com rastro atrás
 // da lâmina e guarda suave. Variações por personagem mantêm a leitura de
 // espada (katana, energia, mecânica, curva, orgânica).
-function swordStyle(f,pal){
+// Bots mantêm a espada atual por personagem (katana, energia, mecânica,
+// curva, orgânica); humanos usam a coleção chunky abaixo. Mesmo dano,
+// alcance e recarga p/ os 12 modelos (só visual/coreografia muda).
+function botSwordStyle(f,pal){
   const kind=characterOf(f);
   const base={len:58,width:5.2,curve:2.6,edge:"#ffffff",core:"#7df3ff",metal:"#dbeafe",dark:"#334155",guard:"#ffb35c",grip:"#1f2937",jagged:false,segments:false};
   if(kind==="ninja")return Object.assign(base,{len:61,width:4.2,curve:6.0,core:"#c4b5fd",metal:"#ede9fe",guard:"#7c3aed",grip:"#17102e"});
@@ -2496,7 +2930,7 @@ function swordStyle(f,pal){
   if(kind==="humana")return Object.assign(base,{core:"#ff8fb3",guard:"#ff4d6d"});
   return Object.assign(base,{core:(f.look&&f.look.lights)||"#7df3ff"});
 }
-function swordBladePath(c,st,blade){
+function botSwordBladePath(c,st,blade){
   const len=st.len*Math.max(0.06,blade),w=st.width,curve=st.curve;
   c.beginPath();
   c.moveTo(3.2,-w*0.52);
@@ -2505,35 +2939,9 @@ function swordBladePath(c,st,blade){
   c.closePath();
   return len;
 }
-function drawSwordTrail(c,f,pose,pal){
-  const sw=pose.sword;if(!sw||sw.phase!=="cortando"&&sw.phase!=="terminando")return;
-  const st=swordStyle(f,pal);
-  c.save();c.globalAlpha*=sw.alpha;
-  // fantasmas da lâmina atrás do corte (rastro colado na espada, sem anel)
-  for(let i=5;i>=1;i--){
-    c.save();c.translate(sw.hand[0],sw.hand[1]);
-    c.rotate(sw.angle-pose.dir*i*0.22);
-    c.globalAlpha*=0.30*(1-i/8);
-    c.fillStyle=st.core;swordBladePath(c,st,sw.blade);c.fill();
-    c.restore();
-  }
-  c.restore();
-}
-function drawScabbard(c,f,pose,pal){
-  const sw=pose.sword;if(!sw)return;
-  const dir=pose.dir;
-  c.save();c.globalAlpha*=0.92*sw.alpha;
-  c.translate(pose.shoulderC[0]-dir*6.8,pose.shoulderC[1]+2.5);
-  c.rotate(dir>0?2.28:Math.PI-2.28);
-  // bainha diagonal nas costas, da qual a mão saca a lâmina
-  c.fillStyle="#141b33";c.strokeStyle=pal.accent;c.lineWidth=1.15;
-  rr(c,0,-3.1,34,6.2,3);c.fill();c.stroke();
-  c.fillStyle=pal.accent;c.fillRect(3,-3.1,3.2,6.2);c.fillRect(27,-3.1,3.2,6.2);
-  c.restore();
-}
-function drawSword(c,f,pose,pal,detail){
+function drawBotSword(c,f,pose,pal,detail){
   const sw=pose.sword;if(!sw||sw.blade<=0.03)return;
-  const st=swordStyle(f,pal);
+  const st=botSwordStyle(f,pal);
   c.save();c.globalAlpha*=sw.alpha;
   c.translate(sw.hand[0],sw.hand[1]);c.rotate(sw.angle);
   if(Math.cos(sw.angle)<0)c.scale(1,-1);
@@ -2545,12 +2953,12 @@ function drawSword(c,f,pose,pal,detail){
   c.fillStyle=st.guard;c.beginPath();c.arc(-13.6,0,3.9,0,6.29);c.fill();c.stroke();
   c.fillStyle=st.core;c.beginPath();c.arc(-13.6,0,1.55,0,6.29);c.fill();
   // lâmina detalhada: corpo metálico, fio claro, sulco de energia e ponta
-  const len=swordBladePath(c,st,sw.blade);
+  const len=botSwordBladePath(c,st,sw.blade);
   const grad=c.createLinearGradient(0,-st.width,0,st.width);
   grad.addColorStop(0,st.edge);grad.addColorStop(0.42,st.metal);grad.addColorStop(1,st.dark);
-  c.shadowColor=st.core;c.shadowBlur=detail?11:4;
+  c.shadowColor=st.core;c.shadowBlur=perfShadow(detail?11:4);
   c.fillStyle=grad;c.fill();c.shadowBlur=0;
-  c.strokeStyle="rgba(8,6,24,0.78)";c.lineWidth=0.95;swordBladePath(c,st,sw.blade);c.stroke();
+  c.strokeStyle="rgba(8,6,24,0.78)";c.lineWidth=0.95;botSwordBladePath(c,st,sw.blade);c.stroke();
   // fio luminoso
   c.strokeStyle=st.edge;c.lineWidth=1.05;c.lineCap="round";
   c.beginPath();c.moveTo(4.2,-st.width*0.46);
@@ -2576,6 +2984,203 @@ function drawSword(c,f,pose,pal,detail){
   c.fillStyle=st.core;c.beginPath();c.arc(3.0,0,2.0,0,6.29);c.fill();
   c.restore();
 }
+function swordStyle(f,pal){
+  const model=swordModelFor(f);
+  if(!model)return botSwordStyle(f,pal);
+  const m=SWORD_IDS.indexOf(model)+1;
+  const base=[
+   {len:62,width:13,curve:3,metal:"#dbe7f5",light:"#ffffff",dark:"#7f93ad",edge:"#eaf7ff",glow:"#22d3ee",guard:"#26314d",grip:"#17142a",gem:"#22d3ee",kind:"sword"},
+   {len:74,width:10,curve:4,metal:"#e6eef9",light:"#ffffff",dark:"#8296b2",edge:"#f2fbff",glow:"#38bdf8",guard:"#26314d",grip:"#1b1830",gem:"#38bdf8",kind:"long"},
+   {len:64,width:19,curve:2,metal:"#596579",light:"#aebdd2",dark:"#232b3d",edge:"#d7e6f7",glow:"#ff8a2a",guard:"#1d2436",grip:"#2a1a12",gem:"#22d3ee",kind:"heavy"},
+   {len:58,width:9,curve:5,metal:"#38bdf8",light:"#cffafe",dark:"#0369a1",edge:"#ffffff",glow:"#00c8ff",guard:"#172554",grip:"#111827",gem:"#67e8f9",kind:"dual"},
+   {len:66,width:15,curve:5,metal:"#c084fc",light:"#fae8ff",dark:"#7e22ce",edge:"#fae8ff",glow:"#c026d3",guard:"#3b1163",grip:"#1e1033",gem:"#e879f9",kind:"magic"},
+   {len:64,width:16,curve:3,metal:"#f97316",light:"#fde68a",dark:"#991b1b",edge:"#fff7cc",glow:"#ff5a00",guard:"#451a03",grip:"#2a1206",gem:"#fbbf24",kind:"fire"},
+   {len:64,width:13,curve:4,metal:"#374151",light:"#9ca3af",dark:"#0b0f1a",edge:"#ff2d3f",glow:"#e11d48",guard:"#111827",grip:"#170b12",gem:"#fb7185",kind:"tactical"},
+   {len:64,width:14,curve:6,metal:"#65a30d",light:"#d9f99d",dark:"#14532d",edge:"#a3e635",glow:"#84cc16",guard:"#12351f",grip:"#101f14",gem:"#bef264",kind:"poison"},
+   {len:76,width:21,curve:2,metal:"#4b5563",light:"#cbd5e1",dark:"#111827",edge:"#ff2d3f",glow:"#dc2626",guard:"#111827",grip:"#2a0d12",gem:"#ef4444",kind:"giant"},
+   {len:68,width:16,curve:7,metal:"#f8fafc",light:"#ffffff",dark:"#b45309",edge:"#fff7cc",glow:"#f59e0b",guard:"#d97706",grip:"#3a2405",gem:"#22d3ee",kind:"legendary"},
+   {len:58,width:17,curve:34,metal:"#6d28d9",light:"#c4b5fd",dark:"#1e1033",edge:"#e9d5ff",glow:"#9333ea",guard:"#1e1033",grip:"#140b26",gem:"#c084fc",kind:"scythe"},
+   {len:56,width:16,curve:31,metal:"#a5f3fc",light:"#ffffff",dark:"#155e75",edge:"#ecfeff",glow:"#22d3ee",guard:"#164e63",grip:"#10233a",gem:"#67e8f9",kind:"scythe"}][m-1];
+  return Object.assign({model,modelIndex:m,chunky:true},base);
+}
+function smooth01(x){x=clamp(x,0,1);return x*x*(3-2*x);}
+function swordCenterY(st,t){
+  if(st.kind==="scythe")return -st.curve*Math.pow(t,1.45);
+  if(st.kind==="legendary")return -st.curve*Math.sin(t*Math.PI*0.72);
+  return -st.curve*t*t;
+}
+function swordHalfWidth(st,t){
+  let w=st.width*0.5;
+  if(st.kind==="heavy"||st.kind==="giant")w*=0.92+0.16*Math.sin(Math.min(1,t*1.15)*Math.PI*0.55);
+  else if(st.kind==="magic")w*=0.78+0.42*Math.sin(t*Math.PI*0.78);
+  else if(st.kind==="legendary")w*=0.72+0.58*Math.sin(Math.min(1,t*1.08)*Math.PI*0.66);
+  else if(st.kind==="scythe")w*=0.58+0.72*Math.sin(Math.min(1,t*1.05)*Math.PI*0.64);
+  else w*=1-0.22*t;
+  const tipT=st.kind==="scythe"?0.88:0.90;
+  if(t>tipT)w*=Math.max(0.05,(1-t)/(1-tipT));
+  return Math.max(0.7,w);
+}
+function swordEdgeOffset(st,t,side){
+  let y=swordCenterY(st,t)+side*swordHalfWidth(st,t);
+  if(side<0&&(st.kind==="poison"))y-=((Math.floor(t*18)%2)?2.4:0.4); // serrilha
+  if(side<0&&(st.kind==="fire"))y-=Math.abs(Math.sin(t*22))*3.2;      // chamas facetadas
+  if(side<0&&(st.kind==="magic"))y-=((Math.floor(t*10)%2)?1.8:0);    // cristal
+  return y;
+}
+function swordBladePath(c,st,blade){
+  const len=st.len*Math.max(0.05,blade),N=34;
+  c.beginPath();
+  for(let i=0;i<=N;i++){const t=i/N,x=4+(len-4)*t,y=swordEdgeOffset(st,t,-1);
+    i?c.lineTo(x,y):c.moveTo(x,y);}
+  for(let i=N;i>=0;i--){const t=i/N,x=4+(len-4)*t,y=swordEdgeOffset(st,t,1);c.lineTo(x,y);}
+  c.closePath();return len;
+}
+function swordSidePath(c,st,blade,side,from,to){
+  const len=st.len*Math.max(0.05,blade),N=30;c.beginPath();
+  for(let i=0;i<=N;i++){const t=from+(to-from)*i/N,x=4+(len-4)*t,
+    y=side===0?swordCenterY(st,t):swordEdgeOffset(st,t,side)*0.92+swordCenterY(st,t)*0.08;
+    i?c.lineTo(x,y):c.moveTo(x,y);}
+}
+function drawSwordParticles(c,st,sw){
+  if(sw.phase!=="cortando"&&sw.phase!=="terminando")return;
+  // partículas só no impacto/follow-through, não o corte inteiro
+  if(sw.progress<0.60||sw.progress>0.78)return;
+  const seed=(st.modelIndex||1)*17;
+  c.save();c.globalAlpha*=0.9;
+  for(let i=0;i<18;i++){
+    const t=((i*37+seed)%83)/83, x=8+st.len*t*sw.blade;
+    const y=swordCenterY(st,t)-swordHalfWidth(st,t)-2-((i*29)%13);
+    const r=1.4+((i*13)%4)*0.55;
+    c.fillStyle=i%3?st.glow:st.light;c.shadowColor=st.glow;c.shadowBlur=perfShadow(7);
+    if(st.kind==="fire"){c.beginPath();c.moveTo(x-r,y+r);c.quadraticCurveTo(x,y-r*2.4,x+r,y+r);c.closePath();c.fill();}
+    else if(st.kind==="poison"){c.beginPath();c.ellipse(x,y+r,r*0.75,r*1.25,0,0,6.29);c.fill();}
+    else if(st.kind==="magic"||st.kind==="legendary"){
+      c.save();c.translate(x,y);c.rotate(i*0.7);c.fillRect(-r,-r*0.35,r*2,r*0.7);c.fillRect(-r*0.35,-r,r*0.7,r*2);c.restore();
+    }else{c.beginPath();c.arc(x,y,r*0.75,0,6.29);c.fill();}
+  }
+  c.restore();
+}
+function drawSwordTrail(c,f,pose,pal){
+  const sw=pose.sword;if(!sw||sw.phase!=="cortando"&&sw.phase!=="terminando")return;
+  const st=swordStyle(f,pal);
+  if(!st.chunky){
+    // bot: rastro atual (fantasmas colados na lâmina)
+    c.save();c.globalAlpha*=sw.alpha;
+    for(let i=5;i>=1;i--){
+      c.save();c.translate(sw.hand[0],sw.hand[1]);
+      c.rotate(sw.angle-pose.dir*i*0.22);
+      c.globalAlpha*=0.30*(1-i/8);
+      c.fillStyle=st.core;botSwordBladePath(c,st,sw.blade);c.fill();
+      c.restore();
+    }
+    c.restore();return;
+  }
+  // coleção chunky: faixa de luz em arco atrás do fio — nenhuma cópia
+  // da lâmina (correção aprovada; cópias davam sensação de duplicação)
+  const baseAlpha=c.globalAlpha;
+  const ribbon=(one,sign)=>{
+    const sweep=1.05, r0=st.len*0.42, r1=st.len*1.02;
+    const a1=one.angle, a0=one.angle-pose.dir*sign*sweep;
+    c.save();c.translate(one.hand[0],one.hand[1]);
+    for(let i=0;i<14;i++){
+      const t0=i/14,t1=(i+1)/14;
+      c.globalAlpha=baseAlpha*sw.alpha*0.30*Math.pow(t0,1.6);
+      c.fillStyle=i>10?st.light:st.glow;
+      c.beginPath();
+      c.arc(0,0,r1,a0+(a1-a0)*t0,a0+(a1-a0)*t1,pose.dir*sign<0);
+      c.arc(0,0,r0,a0+(a1-a0)*t1,a0+(a1-a0)*t0,pose.dir*sign>0);
+      c.closePath();c.fill();
+    }
+    c.restore();
+  };
+  c.save();ribbon(sw,1);if(sw.second)ribbon(sw.second,-1);c.restore();
+}
+function drawScabbard(c,f,pose,pal){
+  const sw=pose.sword;if(!sw)return;
+  const model=swordModelFor(f);
+  if(model&&(model==="dupla-ion"||model==="foice-sombria"||model==="foice-lunar"))return;
+  if(!model){
+    // bot: bainha diagonal atual nas costas
+    const dirB=pose.dir;
+    c.save();c.globalAlpha*=0.92*sw.alpha;
+    c.translate(pose.shoulderC[0]-dirB*6.8,pose.shoulderC[1]+2.5);
+    c.rotate(dirB>0?2.28:Math.PI-2.28);
+    c.fillStyle="#141b33";c.strokeStyle=pal.accent;c.lineWidth=1.15;
+    rr(c,0,-3.1,34,6.2,3);c.fill();c.stroke();
+    c.fillStyle=pal.accent;c.fillRect(3,-3.1,3.2,6.2);c.fillRect(27,-3.1,3.2,6.2);
+    c.restore();return;
+  }
+  const st=swordStyle(f,pal),dir=pose.dir;
+  c.save();c.globalAlpha*=0.96*sw.alpha;c.lineCap="round";
+  c.translate(pose.hip[0]-dir*5,pose.hip[1]+5);c.rotate(dir>0?0.38:Math.PI-0.38);
+  c.strokeStyle="#100b22";c.lineWidth=9;c.beginPath();c.moveTo(0,0);c.lineTo(38,-3);c.stroke();
+  c.strokeStyle=st.guard;c.lineWidth=6;c.beginPath();c.moveTo(0,0);c.lineTo(38,-3);c.stroke();
+  c.strokeStyle=st.glow;c.lineWidth=1.6;c.beginPath();c.moveTo(2,-2);c.lineTo(36,-5);c.stroke();
+  c.fillStyle=st.gem;c.beginPath();c.arc(2,0,2.6,0,6.29);c.fill();c.restore();
+}
+function drawChunkyGuard(c,st){
+  const gw=st.kind==="giant"?15:st.kind==="heavy"?13.5:st.kind==="scythe"?9:11.5;
+  c.save();c.lineJoin="round";
+  if(st.kind==="legendary"){ // guarda alada dourada
+    c.fillStyle="#fbbf24";c.strokeStyle="#120b1e";c.lineWidth=2.4;
+    for(const s of[-1,1]){c.beginPath();c.moveTo(2,s*3);c.quadraticCurveTo(-3,s*15,-10,s*20);
+      c.quadraticCurveTo(-1,s*18,4,s*12);c.quadraticCurveTo(0,s*17,7,s*15);c.lineTo(6,s*4);c.closePath();c.fill();c.stroke();}
+  }
+  c.fillStyle=st.guard;c.strokeStyle="#0d0918";c.lineWidth=2.6;
+  rr(c,-1,-gw,8,gw*2,3.4);c.fill();c.stroke();
+  c.fillStyle=st.dark;rr(c,1,-gw+2,3.2,gw*2-4,2.4);c.fill();
+  for(const yy of[-gw,gw]){c.fillStyle=st.guard;c.beginPath();c.arc(3,yy,3.3,0,6.29);c.fill();c.stroke();
+    c.fillStyle=st.glow;c.beginPath();c.arc(3,yy,1.7,0,6.29);c.fill();}
+  // gema central em losango
+  c.shadowColor=st.glow;c.shadowBlur=perfShadow(9);c.fillStyle=st.gem;c.strokeStyle="#0d0918";c.lineWidth=1.8;
+  c.beginPath();c.moveTo(3,-5.2);c.lineTo(7.4,0);c.lineTo(3,5.2);c.lineTo(-1.4,0);c.closePath();c.fill();c.stroke();
+  c.shadowBlur=0;c.fillStyle="rgba(255,255,255,.9)";c.beginPath();c.arc(1.8,-2,1.35,0,6.29);c.fill();
+  c.restore();
+}
+function drawSword(c,f,pose,pal,detail,one){
+  const sw=one||pose.sword;if(!sw||sw.blade<=0.03)return;const st=swordStyle(f,pal);
+  if(!st.chunky){drawBotSword(c,f,pose,pal,detail);return;}
+  c.save();c.globalAlpha*=sw.alpha;c.translate(sw.hand[0],sw.hand[1]);c.rotate(sw.angle);
+  if(Math.cos(sw.angle)<0)c.scale(1,-1);
+  c.translate(8,0); // mão no meio do cabo, guarda à frente dos dedos
+  const gripLen=st.kind==="scythe"?20:st.kind==="giant"?18:16;
+  // cabo grosso com faixas e pomo grande
+  c.lineCap="round";c.strokeStyle="#0d0918";c.lineWidth=10.5;c.beginPath();
+  c.moveTo(2,0);c.quadraticCurveTo(-gripLen*0.55,1.4,-gripLen,3.2);c.stroke();
+  c.strokeStyle=st.grip;c.lineWidth=7.6;c.beginPath();
+  c.moveTo(2,0);c.quadraticCurveTo(-gripLen*0.55,1.4,-gripLen,3.2);c.stroke();
+  c.strokeStyle=st.glow;c.lineWidth=1.7;
+  for(let i=0;i<4;i++){const gx=-gripLen+3+i*(gripLen-5)/3.2;
+    c.beginPath();c.moveTo(gx,-2.5+i*0.55);c.lineTo(gx+2.2,4.6+i*0.55);c.stroke();}
+  c.fillStyle=st.guard;c.strokeStyle="#0d0918";c.lineWidth=2.4;
+  c.beginPath();c.arc(-gripLen-1.5,3.6,4.0,0,6.29);c.fill();c.stroke();
+  c.fillStyle=st.gem;c.shadowColor=st.glow;c.shadowBlur=perfShadow(7);
+  c.beginPath();c.arc(-gripLen-1.5,3.6,2.2,0,6.29);c.fill();c.shadowBlur=0;
+  // lâmina larga facetada: base, faceta clara, faceta escura, fio brilhante
+  const len=swordBladePath(c,st,sw.blade);
+  const grad=c.createLinearGradient(0,-st.width,0,st.width);
+  grad.addColorStop(0,st.light);grad.addColorStop(0.38,st.metal);
+  grad.addColorStop(0.72,st.dark);grad.addColorStop(1,st.metal);
+  c.shadowColor=st.glow;c.shadowBlur=perfShadow(detail?13:6);c.fillStyle=grad;c.fill();c.shadowBlur=0;
+  // faceta superior clara
+  c.save();swordBladePath(c,st,sw.blade);c.clip();c.globalAlpha*=0.55;c.fillStyle=st.light;
+  c.beginPath();c.moveTo(4,-st.width);c.lineTo(len,-st.curve-st.width*0.25);
+  c.lineTo(len,swordCenterY(st,1));c.lineTo(4,0);c.closePath();c.fill();
+  c.globalAlpha/=0.55;c.globalAlpha*=0.34;c.fillStyle=st.dark;
+  c.beginPath();c.moveTo(4,2);c.lineTo(len,swordCenterY(st,1)+2);c.lineTo(len,st.width);c.lineTo(4,st.width);
+  c.closePath();c.fill();c.restore();
+  c.strokeStyle="#0d0918";c.lineWidth=2.7;c.lineJoin="round";
+  swordBladePath(c,st,sw.blade);c.stroke();
+  c.lineCap="round";c.strokeStyle=st.edge;c.shadowColor=st.glow;c.shadowBlur=perfShadow(8);c.lineWidth=2.6;
+  swordSidePath(c,st,sw.blade,-1,0.03,0.99);c.stroke();c.shadowBlur=0;
+  c.strokeStyle="rgba(13,9,24,.72)";c.lineWidth=2.1;
+  swordSidePath(c,st,sw.blade,0,0.08,0.88);c.stroke(); // sulco central grosso
+  c.strokeStyle=st.glow;c.globalAlpha*=0.75;c.lineWidth=1.25;
+  swordSidePath(c,st,sw.blade,0,0.12,0.84);c.stroke();c.globalAlpha/=0.75;
+  drawSwordParticles(c,st,sw);
+  drawChunkyGuard(c,st);
+  c.restore();
+}
 let auraMaskRendering=false; // ligado ao renderizar a mascara da aura
 // Desenha o lutador inteiro no espaço local (pés em y=31). É o único
 // caminho de desenho dos personagens: gameplay, prévia e retrato.
@@ -2597,7 +3202,7 @@ function drawRigFigure(c,f,pose){
   drawHead(c,f,pose,pal,detail);
   drawLeg(c,f,pose,pal,1,detail);          // perna da frente
   // arma na empunhadura, girando com a mira sem ficar de cabeça para baixo
-  if((f.alive||pose.deathP<0.9)&&!pose.turret){
+  if((f.alive||pose.deathP<0.9)&&!pose.turret&&!(pose.sword&&pose.sword.second)){
     c.save();
     c.translate(pose.grip[0]+Math.cos(pose.gunAngle)*GUN_ORIGIN_AHEAD,
                 pose.grip[1]+Math.sin(pose.gunAngle)*GUN_ORIGIN_AHEAD);
@@ -2626,6 +3231,7 @@ function drawRigFigure(c,f,pose){
     c.restore();
   }
   drawSwordTrail(c,f,pose,pal);
+  if(pose.sword&&pose.sword.second){drawSword(c,f,pose,pal,detail,pose.sword.second);drawHand(c,pose,pal,0,detail);}
   drawArm(c,f,pose,pal,1,detail);          // braço da frente (apoio ou espada)
   drawSword(c,f,pose,pal,detail);
   drawHand(c,pose,pal,1,detail);
@@ -2676,7 +3282,8 @@ function makePreviewFighter(look){
   const clean=sanitizeCustom(look||DEFAULT_CUSTOM);
   const type=clean.character==="robo"?"robot":
     (clean.character==="alienigena"||clean.character==="mutante")?"alien":"human";
-  const f=makeFighter({name:"Prévia",type,look:clean},0);
+  const f=makeFighter({name:"Prévia",type,look:clean,swordModel:clean.sword},0);
+  f.isPreview=true;
   f.weapon="rifle";
   f.inv.rifle={mag:30,reserve:90,dur:100};
   f.x=0;f.y=0;f.vx=0;f.vy=0;f.onGround=true;f.alive=true;
@@ -2877,7 +3484,12 @@ function spawnFighter(f,initial){
     if(score>bestScore){bestScore=score;bestSpawn=s;}
   }
   f.x=bestSpawn.x;f.y=bestSpawn.y;f.vx=0;f.vy=0;
-  f.hp=f.hpMax||100;f.shield=40;f.auraShieldT=0;f.auraHealT=0;f.auraHitT=0;f.shieldRegenT=0;f.spawnProtectT=initial?0:1.2;f.spawnAnimT=initial?0:0.4;f.alive=true;f.respawnT=0;f.deadT=0;f.crouchAmt=0;f.crouchWantT=0;f.takeoffT=0;
+  f.hp=f.hpMax||100;
+  // humano: escudo cheio + imunidade de 3s no spawn E no respawn;
+  // bot: regras atuais (escudo 40, proteção de 1,2s só no respawn)
+  if(isHumanFighter(f)){f.shield=HUMAN_SURVIVAL.spawnShield;f.spawnProtectT=HUMAN_SURVIVAL.spawnImmunity;}
+  else{f.shield=40;f.spawnProtectT=initial?0:1.2;}
+  f.auraShieldT=0;f.auraHealT=0;f.auraHitT=0;f.shieldRegenT=0;f.spawnAnimT=initial?0:0.4;f.alive=true;f.respawnT=0;f.deadT=0;f.crouchAmt=0;f.crouchWantT=0;f.takeoffT=0;
   f.weapon="pistol";
   f.inv={pistol:{mag:WEAPONS.pistol.mag,reserve:Infinity,dur:100}};
   f.cooldown=0;f.reloadT=0;f.hurtFlash=0;f.slowT=0;f.aiTarget=null;
@@ -2895,11 +3507,13 @@ function spawnFighter(f,initial){
 
 // ---------------------------------------------------------------- partículas / textos
 function burst(x,y,n,color,speed,life,size,grav){
+  n=Math.max(1,Math.round(n*perfFx()));
   for(let i=0;i<n;i++){
     const a=rand(0,Math.PI*2),s=rand(speed*0.25,speed);
     state.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-40,life:rand(life*0.5,life),maxLife:life,color,size:rand(size*0.5,size),grav:grav||0});
   }
-  if(state.particles.length>700)state.particles.splice(0,state.particles.length-700);
+  const pCap=perfFx()<0.8?380:700;
+  if(state.particles.length>pCap)state.particles.splice(0,state.particles.length-pCap);
 }
 function addText(x,y,str,color,size){
   state.texts.push({x,y,str,color:color||"#fff",size:size||17,life:0.95});
@@ -3048,6 +3662,7 @@ function controlAtPoint(x,y){
     const el=$(CONTROL_ELS[key]);
     if(!el||el.style.display==="none")continue;
     if(key==="use"&&el.classList.contains("use-hidden")&&!layoutEditing)continue;
+    if(key==="melee"&&el.classList.contains("melee-hidden")&&!layoutEditing)continue;
     const r=el.getBoundingClientRect(),pad=12;
     if(x>=r.left-pad&&x<=r.right+pad&&y>=r.top-pad&&y<=r.bottom+pad)return key;
   }
@@ -3141,6 +3756,7 @@ function bindTouchControls(){
       }
       if(state.mode!=="playing")return;
       if(key==="use"&&el.classList.contains("use-hidden"))return;
+      if(key==="melee"&&el.classList.contains("melee-hidden"))return;
       if(key==="joystick"){
         activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:"joystick"});
         touch.joyPointerId=e.pointerId;
@@ -3630,6 +4246,7 @@ function syncSettingsUI(){
   if($("setVibration"))$("setVibration").checked=settings.vibration;
   if($("setFps"))$("setFps").checked=settings.showFps;
   if($("setDmgNumbers"))$("setDmgNumbers").checked=settings.dmgNumbers;
+  if($("setAutoSword"))$("setAutoSword").checked=settings.autoSword;
   syncCameraUI();syncControlSchemeUI();syncAimModeUI();syncQualityUI();syncDifficultyUI();syncAimAssistUI();
 }
 $("setVolume").addEventListener("input",e=>{settings.volume=+e.target.value;settings.mute=false;$("setMute").checked=false;save();});
@@ -3653,6 +4270,12 @@ document.querySelectorAll("#setQuality button").forEach(b=>
 $("setVibration").addEventListener("change",e=>{settings.vibration=e.target.checked;save();if(settings.vibration)vibrate(30);});
 $("setFps").addEventListener("change",e=>{settings.showFps=e.target.checked;save();});
 $("setDmgNumbers").addEventListener("change",e=>{settings.dmgNumbers=e.target.checked;save();});
+$("setAutoSword").addEventListener("change",e=>{
+  settings.autoSword=e.target.checked;save();refreshTouchUI();
+  if(player)player.autoSword=settings.autoSword;
+  // convidado LAN declara a própria config ao anfitrião (ele aplica)
+  if(window.SaltoFeatures&&SaltoFeatures.onSwordConfigChanged)SaltoFeatures.onSwordConfigChanged();
+});
 
 // ---------------------------------------------------------------- personalização
 function applyCustom(){
@@ -3661,6 +4284,7 @@ function applyCustom(){
     player.look=Object.assign({},settings.custom);
     player.character=player.look.character;player.skin=player.look.skin;
     player.body=player.look.primary;player.accent=player.look.detail;player.visor=player.look.visor;
+    player.swordModel=player.look.sword;
   }
   save();updateCards(true);
 }
@@ -3683,6 +4307,8 @@ function setCustom(key,value){
   }
   settings.custom=sanitizeCustom(c);
   applyCustom();renderCustomizeControls();
+  if(key==="sword"&&window.SaltoFeatures&&SaltoFeatures.onSwordConfigChanged)
+    SaltoFeatures.onSwordConfigChanged();
 }
 function randomizeCustom(){
   const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
@@ -3695,6 +4321,7 @@ function randomizeCustom(){
     c.primary=SKIN_DEFS[c.skin].color;
   }
   c.bodyType=c.character==="humana"?"f":"m";
+  c.sword=settings.custom.sword; // aleatório não troca a espada da coleção
   settings.custom=sanitizeCustom(c);
   applyCustom();renderCustomizeControls();
   return settings.custom;
@@ -3710,7 +4337,29 @@ const CUSTOM_CYCLE_FIELDS=[
   ["weaponPattern","Skin das armas"]];
 function renderCustomizeControls(){
   const box=$("customControls");if(!box)return;
+  const scrollTop=box.scrollTop||0;
   box.innerHTML="";
+  const sec=document.createElement("div");sec.className="sword-custom-section";
+  sec.innerHTML="<h3>⚔ Espada</h3><p>Coleção chunky e foices · mesmo dano, alcance e recarga · salva automaticamente</p>";
+  const grid=document.createElement("div");grid.className="sword-grid";
+  const cols=["#dbe7f5","#e6eef9","#596579","#38bdf8","#a855f7","#f97316","#374151","#65a30d","#4b5563","#f8fafc","#6d28d9","#a5f3fc"];
+  const glows=["#22d3ee","#38bdf8","#ff8a2a","#00c8ff","#c026d3","#ff5a00","#e11d48","#84cc16","#dc2626","#f59e0b","#9333ea","#22d3ee"];
+  const swordIcon=(i)=>{
+    const col=cols[i],glow=glows[i];
+    if(i===3)return `<svg viewBox="0 0 86 54"><g stroke="#0d0918" stroke-width="3" stroke-linejoin="round"><path d="M31 46 L39 6 L44 2 L40 42 Z" fill="${col}"/><path d="M55 46 L47 6 L42 2 L46 42 Z" fill="${col}"/></g><path d="M24 43 H48 M38 43 H62" stroke="#172554" stroke-width="7" stroke-linecap="round"/><path d="M36 43 V52 M50 43 V52" stroke="#111827" stroke-width="6" stroke-linecap="round"/><circle cx="36" cy="43" r="3" fill="${glow}"/><circle cx="50" cy="43" r="3" fill="${glow}"/></svg>`;
+    if(i>=10)return `<svg viewBox="0 0 86 54"><path d="M25 50 Q22 12 68 3 Q38 14 34 42 Q29 52 25 50Z" fill="${col}" stroke="#0d0918" stroke-width="3" stroke-linejoin="round"/><path d="M28 48 L22 53" stroke="#140b26" stroke-width="7" stroke-linecap="round"/><circle cx="29" cy="45" r="4" fill="${glow}" stroke="#0d0918" stroke-width="2"/></svg>`;
+    const wide=i===2||i===8?15:i===1?8:12, top=i===1?1:5;
+    return `<svg viewBox="0 0 86 54"><path d="M${43-wide} 39 L${43-wide+3} ${top+8} L43 ${top} L${43+wide-3} ${top+8} L${43+wide} 39 Z" fill="${col}" stroke="#0d0918" stroke-width="3" stroke-linejoin="round"/><path d="M43 ${top+4} V36" stroke="${glow}" stroke-width="3"/><path d="M25 40 H61" stroke="#1d2436" stroke-width="8" stroke-linecap="round"/><path d="M43 40 V51" stroke="#17142a" stroke-width="7" stroke-linecap="round"/><path d="M43 34 L48 40 L43 46 L38 40Z" fill="${glow}" stroke="#0d0918" stroke-width="2"/></svg>`;
+  };
+  SWORD_DEFS.forEach((def,i)=>{
+    const b=document.createElement("button");
+    b.className="sword-card"+(settings.custom.sword===def.id?" sel":"");b.dataset.sword=def.id;
+    b.setAttribute("aria-label",def.name+" — "+def.desc);
+    b.innerHTML=`${swordIcon(i)}<strong>${def.name}</strong><span>${def.desc}</span>`;
+    b.addEventListener("click",()=>{initAudio();setCustom("sword",def.id);SFX.ui();});
+    grid.appendChild(b);
+  });
+  sec.appendChild(grid);box.appendChild(sec);
   for(const [key,label] of CUSTOM_CYCLE_FIELDS){
     const row=document.createElement("div");row.className="custom-row";
     const cur=CUSTOM_OPTIONS[key].find(o=>o[0]===settings.custom[key])||CUSTOM_OPTIONS[key][0];
@@ -3739,6 +4388,7 @@ function renderCustomizeControls(){
     }
     row.appendChild(sw);box.appendChild(row);
   }
+  box.scrollTop=scrollTop;
 }
 function openCustomize(){
   initAudio();finishSplash();
@@ -3767,6 +4417,9 @@ function drawCustomizePreview(){
   f.aim=-0.14+Math.sin(state.time*0.9)*0.20;
   f.aimPitch=f.aim;
   f.crouchAmt=0;f.landT=0;f.flinchT=0;f.recoilT=0;f.reloadT=0;f.muzzle=0;
+  f.isPreview=true;f.swordModel=settings.custom.sword;f.spawnProtectT=0;
+  const swordCycle=state.time%1.7;f.meleeDur=0.55;
+  f.meleeT=swordCycle<0.55?0.55-swordCycle:0;
   f.shield=80;
   // prévia mostra a aura de coleta de escudo em ciclos (não permanente)
   const auraCycle=state.time%7;
@@ -3806,10 +4459,10 @@ function drawCustomizePreview(){
   pc.font="800 13px system-ui,sans-serif";
   const skinTxt=settings.custom.skin!=="base"?
     " · "+SKIN_DEFS[settings.custom.skin].label:"";
-  pc.fillText(CHARACTER_LABELS[settings.custom.character]+skinTxt,W/2,H-18);
+  pc.fillText(swordDef(settings.custom.sword).name,W/2,H-18);
   const label=$("customPreviewLabel");
-  if(label)label.textContent=CHARACTER_LABELS[settings.custom.character]+
-    " · salva automaticamente e vale nas partidas";
+  if(label)label.textContent=CHARACTER_LABELS[settings.custom.character]+skinTxt+
+    " · "+swordDef(settings.custom.sword).name+" · salva automaticamente";
 }
 
 // ---------------------------------------------------------------- inventário / cards
@@ -4034,11 +4687,28 @@ function tryShoot(f,extraSpread){
     if(f.isPlayer)SFX.empty();
     startReload(f);f.cooldown=220;return false;
   }
+  breakSpawnImmunity(f); // atirar termina a imunidade de spawn (humano)
   inv.mag--;f.cooldown=w.rate*(state.event&&state.event.active&&state.event.id==="overload"?0.68:1)*((window.SaltoFeatures&&SaltoFeatures.rateMultiplier)?SaltoFeatures.rateMultiplier(f):1);f.muzzle=80;f.recoilT=130;f.shootAnimT=0.16;
   if(f.isPlayer)state.stats.shots++;
   const pose=fighterGunPose(f),ahead=WEAPON_SPAWN_AHEAD[w.id]||3;
   const gx=pose.muzzle.x+Math.cos(f.aim)*ahead,gy=pose.muzzle.y+Math.sin(f.aim)*ahead;
-  const spread=w.spread+(extraSpread||0);
+  // Assistência Preditiva 2.0 no disparo (jogador local ou convidado LAN
+  // pelo nível declarado; bots nunca): candidato precisa nascer perto do
+  // alvo (dentro do cone) para magnetismo/raspão; "+" no alvo reduz
+  // espalhamento/recuo conforme o nível, sem mudar o dano base.
+  const assistLevel=shooterAssistLevel(f);
+  const assistCfg=assistLevel?assistConfigFor(assistLevel):null;
+  const assistRules=assistWeaponRules(w.id);
+  let assistCand=null,assistOnTarget=false;
+  if(assistCfg&&assistCfg.strength>0){
+    assistCand=f===player&&(aimAssistState.lockTarget||aimAssistState.target)
+      ?{target:aimAssistState.lockTarget||aimAssistState.target}
+      :aimAssistCandidateFor(f,f.aim,assistLevel);
+    assistOnTarget=f===player?!!aimAssistState.onTarget:!!assistCand;
+  }
+  const spreadMul=assistOnTarget&&assistCfg
+    ?1-(1-assistCfg.spreadMul)*assistRules.spread:1;
+  const spread=(w.spread+(extraSpread||0))*spreadMul;
   for(let i=0;i<w.pellets;i++){
     const a=f.aim+eventAimOffset(f)+rand(-spread,spread)+(w.pellets>1?(i/(w.pellets-1)-0.5)*w.spread*1.7:0);
     state.bullets.push({
@@ -4046,6 +4716,10 @@ function tryShoot(f,extraSpread){
       dmg:Math.round(w.dmg*((window.SaltoFeatures&&SaltoFeatures.damageMultiplier)?SaltoFeatures.damageMultiplier(f):1)),owner:f,weapon:w.id,color:(window.SaltoFeatures&&SaltoFeatures.bulletColor)?SaltoFeatures.bulletColor(f,w):w.color,life:w.life,rarity:inv.rarity||"common",
       pierce:!!w.pierce,explosive:!!w.explosive,splash:w.splash||0,
       grav:w.grav||0,homing:!!w.homing,slow:!!w.slow,
+      assistTarget:assistCand?assistCand.target:null,
+      assistMagnet:assistCfg?assistCfg.bulletMagnet*assistRules.magnet:0,
+      magnetBudget:assistCfg?assistCfg.magnetBudget*assistRules.magnet:0,
+      assistGrazePx:assistCfg?assistCfg.grazePx*assistRules.graze:0,
       target:w.homing?(f.aiTarget||nearestEnemy(f,900)):null,
       hitSet:new Set(),
     });
@@ -4062,7 +4736,8 @@ function tryShoot(f,extraSpread){
         life:rand(0.45,0.7),maxLife:0.7,color:"#ffcf7a",size:2.6,grav:900});
     }
   }
-  f.vx-=Math.cos(f.aim)*w.recoil;
+  const recoilMul=assistOnTarget&&assistCfg?assistCfg.recoilMul:1;
+  f.vx-=Math.cos(f.aim)*w.recoil*recoilMul;
   sfxAt(w.sfx,f.x,f.y,f.isPlayer?1:0.92);
   // durabilidade: desgasta ao atirar; pistola nunca quebra
   if(w.wear>0&&inv.dur!=null){
@@ -4144,12 +4819,22 @@ function damage(victim,amount,attacker,weaponId,hitX,hitY){
     if(amount<=0)return;
   }
   if(attacker&&attacker.dmgMul)amount=Math.round(amount*attacker.dmgMul);
+  // Item 2: pequeno desconto de dano bot->humano só nas dificuldades
+  // altas (Difícil x0,88 / Muito difícil x0,84; Fácil/Normal x1).
+  // Bot->bot, humano->bot, humano x humano (LAN) e chefe->humano
+  // continuam com o dano normal. Vale p/ local e convidado LAN.
+  if(attacker&&attacker!==victim&&!isHumanFighter(attacker)&&!attacker.isBoss&&isHumanFighter(victim))
+    amount=Math.round(amount*botDamageToHumanMul(difficultyConfig())*10)/10;
   let left=amount;
-  victim.shieldRegenT=6;
+  victim.shieldRegenT=isHumanFighter(victim)?HUMAN_SURVIVAL.regenDelay:6;
   if(victim.shield>0){
-    const absorbed=Math.min(left,victim.shield*1.5);
-    victim.shield=Math.max(0,Math.round((victim.shield-absorbed/1.5)*1000)/1000);
-    left=Math.max(0,left-absorbed); if(left<0.01)left=0;victim.shieldHitT=0.32;
+    // Item 3: pistola/rifle na mão de humano derretem o escudo de bot
+    // (não-chefe) mais rápido; o que sobra p/ a vida é dano normal.
+    const shieldMul=(attacker&&isHumanFighter(attacker)&&!isHumanFighter(victim)&&
+      !victim.isBoss&&BALANCE.humanShieldMul[weaponId])||1;
+    const absorbed=Math.min(left*shieldMul,victim.shield*BALANCE.shieldAbsorbFactor);
+    victim.shield=Math.max(0,Math.round((victim.shield-absorbed/BALANCE.shieldAbsorbFactor)*1000)/1000);
+    left=Math.max(0,left-absorbed/shieldMul); if(left<0.01)left=0;victim.shieldHitT=0.32;
     if(absorbed>0){
       // aura azul SÓ quando o escudo absorve o dano, reagindo no impacto
       victim.auraHitT=0.5;
@@ -4179,7 +4864,7 @@ function damage(victim,amount,attacker,weaponId,hitX,hitY){
   victim.hurtDir=attacker&&attacker!==victim?(Math.sign(victim.x-attacker.x)||victim.facing):victim.facing;
   if(weaponId&&WEAPONS[weaponId]&&WEAPONS[weaponId].slow)victim.slowT=1.6;
   if(settings.dmgNumbers)
-    addText(victim.x+rand(-12,12),victim.y-50,"-"+amount,victim.isPlayer?"#ff7a7a":"#ffe9a3",victim.isPlayer?19:16);
+    addText(victim.x+rand(-12,12),victim.y-50,"-"+Math.round(amount),victim.isPlayer?"#ff7a7a":"#ffe9a3",victim.isPlayer?19:16);
   burst(victim.x,victim.y-8,7,victim.body,240,0.35,3.5,600);
   if(attacker&&attacker.isPlayer&&!victim.isPlayer){state.hitmark=130;SFX.hit();}
   if(victim.isPlayer){
@@ -4194,6 +4879,7 @@ function kill(victim,attacker,weaponId){
   victim.deathDir=attacker&&attacker!==victim?(Math.sign(victim.x-attacker.x)||victim.facing):victim.facing;
   victim.crouchAmt=0;victim.crouchWantT=0;
   victim.aiTarget=null;victim.auraShieldT=0;victim.auraHealT=0;victim.auraHitT=0;
+  victim.spawnProtectT=0;victim.meleeT=0;
   // morte em partículas da cor da própria armadura (fragmentos, não corpo caindo)
   const cols=[victim.look.primary,victim.look.detail,victim.look.lights,"#ffffff"];
   const n=settings.quality==="performance"?26:52;
@@ -4311,11 +4997,22 @@ function botThink(f,dt){
   ai.effAcc=effAcc;
   if(ai.strafeT<=0){ai.strafe=Math.random()<0.5?-1:1;ai.strafeT=rand(0.7,1.8)/pers.strafe;}
 
-  // Alvo equilibrado: distância + vida baixa + oportunidade, com penalidade
-  // para o jogador e teto de bots atacando o jogador ao mesmo tempo.
+  // Alvo equilibrado: distância + vida baixa + oportunidade, com
+  // penalidade para humanos e teto de bots focando CADA humano ao
+  // mesmo tempo (item 2: máx. 2 no Difícil/Muito difícil; vale p/ o
+  // jogador local e p/ o convidado LAN, que é remote na simulação).
   ai.retargetT-=dt;ai.reactT-=dt;
-  const attackersOnPlayer=state.fighters.filter(o=>o!==f&&!o.isPlayer&&o.alive&&o.ai&&o.ai.target&&o.ai.target.isPlayer).length;
+  const attackersOnHuman=new Map();
+  for(const o of state.fighters){
+    if(o===f||!o.alive||isHumanFighter(o)||!o.ai||!o.ai.target)continue;
+    if(isHumanFighter(o.ai.target))
+      attackersOnHuman.set(o.ai.target,(attackersOnHuman.get(o.ai.target)||0)+1);
+  }
   let target=ai.target&&ai.target.alive?ai.target:null,bestD=target?dist2(f.x,f.y,target.x,target.y):1e12;
+  // já passou do teto no humano e não está colado nele: troca de alvo já
+  if(target&&isHumanFighter(target)&&bestD>260*260&&
+     (attackersOnHuman.get(target)||0)>=diff.maxAttackersOnPlayer)
+    ai.retargetT=Math.min(ai.retargetT,0.2);
   if(!target||ai.retargetT<=0){
     ai.retargetT=rand(0.9,1.8);
     let bestScore=1e18;
@@ -4324,17 +5021,19 @@ function botThink(f,dt){
       if(f.team!=null&&o.team===f.team)continue;        // nunca ataca a própria equipe
       const d=Math.sqrt(dist2(f.x,f.y,o.x,o.y));
       let score=d*(0.72+0.28*(o.hp+o.shield)/140)/(pers.aggression*diff.aggressionMul);
-      if(o.isPlayer){
-        score*=diff.playerScoreMul;                       // não persegue o jogador à toa
-        if(attackersOnPlayer>=diff.maxAttackersOnPlayer)score*=2.6; // teto de bots no jogador
+      if(o===target)score*=0.78;                          // teimosia: não troca toda hora
+      if(isHumanFighter(o)){
+        score*=diff.playerScoreMul;                       // não persegue humano à toa
+        // teto de foco: com o teto cheio e longe, praticamente sai da
+        // disputa (só fica se for a única opção ou estiver colado)
+        if((attackersOnHuman.get(o)||0)>=diff.maxAttackersOnPlayer&&d>=260)score*=8;
         if(d<300)score*=0.55;                             // mas se estiver colado, luta
       }
-      if(o===target)score*=0.78;                          // teimosia: não troca toda hora
       score*=rand(0.9,1.1);
       if(score<bestScore){bestScore=score;target=o;bestD=d*d;}
     }
     if(target!==ai.target){ // reação humana ao trocar de alvo
-      ai.reactT=Math.max(ai.reactT,rand(diff.reaction[0],diff.reaction[1])*(target&&target.isPlayer?1.15:1));
+      ai.reactT=Math.max(ai.reactT,rand(diff.reaction[0],diff.reaction[1])*(target&&isHumanFighter(target)?1.25:1));
       ai.aimErrTarget=null;
     }
     ai.target=target;
@@ -4439,7 +5138,7 @@ function botThink(f,dt){
   if(window.SaltoFeatures&&SaltoFeatures.botActions)SaltoFeatures.botActions(f,target,distT,los,dt);
   // ganhou linha de visão agora: tempo de reação antes do primeiro tiro
   if(los&&!ai.wasLos&&ai.losT<=0)
-    ai.reactT=Math.max(ai.reactT,rand(diff.reaction[0],diff.reaction[1])*(target&&target.isPlayer?1.15:1)*(activeEvent("blackout")?1.55:1));
+    ai.reactT=Math.max(ai.reactT,rand(diff.reaction[0],diff.reaction[1])*(target&&isHumanFighter(target)?1.25:1)*(activeEvent("blackout")?1.55:1));
   ai.wasLos=los;ai.losT=los?0.35:Math.max(0,(ai.losT||0)-dt);
   if(target&&los){
     // rajada/pausa: pausa é pausa de verdade (não come a próxima rajada)
@@ -4453,12 +5152,16 @@ function botThink(f,dt){
     // erro persistente da rajada: sorteado uma vez, corrige aos poucos
     // (humano ajustando), nunca um sorteio novo a cada frame
     if(ai.aimErrTarget!==target){
-      const errAmp=((1.05-effAcc)*0.13+0.02+(target.isPlayer?0.015:0))*diff.errorMul*eventAimErrorMul(f);
-      ai.aimErr0=rand(-errAmp,errAmp);ai.aimErr=ai.aimErr0;
-      ai.leadFactor=rand(0.55,1.15); // previsão imperfeita, por rajada
+      // erro da rajada com MÍNIMO obrigatório (item 1): nunca mira
+      // perfeita, nem a bot mais precisa no Muito difícil
+      ai.aimErr0=rollBotAimError(diff,effAcc,isHumanFighter(target))*eventAimErrorMul(f);
+      ai.aimErr=ai.aimErr0;
+      ai.leadFactor=rand(0.5,1.0); // previsão imperfeita, por rajada
       ai.aimErrTarget=target;
     }
-    ai.aimErr=ai.aimErr0*0.35+(ai.aimErr-ai.aimErr0*0.35)*Math.exp(-0.45*dt);
+    // corrige devagar e só até 72% do erro inicial: a rajada inteira
+    // carrega o erro (humano ajustando), sem virar laser no fim dela
+    ai.aimErr=ai.aimErr0*0.72+(ai.aimErr-ai.aimErr0*0.72)*Math.exp(-0.35*dt);
     const wSpeed=(WEAPONS[f.weapon]||{}).speed||950;
     const lead=clamp(distT/wSpeed,0,0.45)*diff.leadMul*ai.leadFactor;
     const tx=target.x+target.vx*lead, ty=target.y-10+target.vy*lead*0.5;
@@ -4470,7 +5173,7 @@ function botThink(f,dt){
     if(ai.reactT<=0&&ai.pauseT<=0&&Math.abs(angDiff(desired,f.aim))<diff.fireAngle&&distT<Math.min(840,WEAPONS[f.weapon].range+50)){
       // Automática e semiautomática repetem enquanto a rajada dura;
       // quem manda no intervalo é a cadência (cooldown) de cada arma.
-      tryShoot(f,Math.max(0,(1.08-effAcc))*0.05*diff.extraSpreadMul);
+      tryShoot(f,botExtraSpread(diff,effAcc));
     }
   }else{
     f.aiTarget=null;
@@ -4486,7 +5189,7 @@ function botThink(f,dt){
       const desired=Math.atan2((ai.decoyY-10)-(f.y-10),ai.decoyX-f.x);
       f.aim+=clamp(angDiff(desired,f.aim),-4.2*dt,4.2*dt);
       f.facing=Math.cos(f.aim)>=0?1:-1;
-      if(ai.reactT<=0&&Math.abs(angDiff(desired,f.aim))<0.2)
+      if(ai.reactT<=0&&ai.pauseT<=0&&Math.abs(angDiff(desired,f.aim))<0.2)
         tryShoot(f,0.03);
     }else if(ai.decoyCd<=0&&Math.random()<dt*0.3){
       const near=decoyEv.decoys.filter(d=>dist2(f.x,f.y,d.x,d.y)<620*620);
@@ -4687,7 +5390,18 @@ function updateFighterTimers(f,dt){
   if(f.spawnProtectT>0)f.spawnProtectT-=dt;
   if(f.flinchT>0)f.flinchT-=dt;
   if(f.shieldRegenT>0)f.shieldRegenT-=dt;
-  else if(f.alive&&f.shield<50)f.shield=Math.min(50,f.shield+5*dt); // regenera até metade
+  else if(f.alive&&isHumanFighter(f)){
+    // humano: após 5s sem dano, escudo +8/s até 100 e vida +3/s até 100.
+    // No convidado LAN quem manda é o snapshot do anfitrião (autorita-
+    // tivo): aqui só os timers descem p/ a aura não piscar entre snaps.
+    if(!isLanGuest()){
+      if(f.shield<HUMAN_SURVIVAL.shieldMax)
+        f.shield=Math.min(HUMAN_SURVIVAL.shieldMax,f.shield+HUMAN_SURVIVAL.shieldRegen*dt);
+      const hpCap=Math.min(HUMAN_SURVIVAL.hpMax,f.hpMax||HUMAN_SURVIVAL.hpMax);
+      if(f.hp<hpCap)f.hp=Math.min(hpCap,f.hp+HUMAN_SURVIVAL.hpRegen*dt);
+    }
+  }
+  else if(f.alive&&f.shield<50)f.shield=Math.min(50,f.shield+5*dt); // bot: regenera até metade
   // tronco acompanha a mira (suavizado)
   const pitch=Math.atan2(Math.sin(f.aim),Math.cos(f.aim)*f.facing);
   f.aimPitch=lerp(f.aimPitch||0,clamp(pitch,-1.15,1.15),1-Math.pow(0.0001,dt));
@@ -4813,6 +5527,30 @@ function updateBullets(dt){
       const ns=Math.hypot(b.vx,b.vy)||1;
       b.vx=b.vx/ns*sp;b.vy=b.vy/ns*sp;
     }
+    // Magnetismo limitado do projétil (Assistência Preditiva 2.0): só tiro
+    // que nasceu perto do alvo travado/candidato, só no começo do voo, com
+    // orçamento total de curva e teto de giro por segundo — sem teleguiado,
+    // sem atravessar parede (LOS checada a cada quadro) e sem agir de longe.
+    if(b.assistMagnet>0&&b.magnetBudget>0&&b.age<0.5&&b.assistTarget&&b.assistTarget.alive&&
+       b.assistTarget.invisibleT<=0){
+      const t=b.assistTarget;
+      const distT=Math.hypot(t.x-b.x,(t.y+AIM_ASSIST.chestY)-b.y);
+      if(distT<460&&lineOfSight(b.x,b.y,t.x,t.y-12)){
+        const sp=Math.hypot(b.vx,b.vy)||1;
+        const lead=clamp(distT/sp,0,0.6)*0.85;
+        const desired=Math.atan2((t.y+AIM_ASSIST.chestY)+(t.vy||0)*lead-b.y,
+                                 t.x+(t.vx||0)*lead-b.x);
+        const cur=Math.atan2(b.vy,b.vx);
+        const diff=angDiff(desired,cur);
+        if(Math.abs(diff)<0.38){
+          const turn=clamp(diff,-b.assistMagnet*dt,b.assistMagnet*dt);
+          const capped=clamp(turn,-b.magnetBudget,b.magnetBudget);
+          b.magnetBudget-=Math.abs(capped);
+          const next=cur+capped;
+          b.vx=Math.cos(next)*sp;b.vy=Math.sin(next)*sp;
+        }
+      }
+    }
     const steps=(b.weapon==="rail"||b.weapon==="sniper")?5:3;
     let dead=b.life<=0;
     if(dead&&b.explosive)explode(b.x,b.y,b.owner,b.weapon);
@@ -4881,7 +5619,8 @@ function updateBullets(dt){
       }
       for(const f of state.fighters){
         if(!f.alive||f===b.owner||b.hitSet.has(f))continue;
-        if(Math.abs(b.x-f.x)<f.w/2+4&&b.y>f.y-f.h/2-4&&b.y<f.y+f.h/2+4){
+        if((Math.abs(b.x-f.x)<f.w/2+4&&b.y>f.y-f.h/2-4&&b.y<f.y+f.h/2+4)||
+           assistGrazeHit(b,prevX,prevY,f)){
           b.hitSet.add(f);
           if(b.explosive){explode(b.x,b.y,b.owner,b.weapon);dead=true;}
           else{
@@ -5077,7 +5816,8 @@ function fighterEventEffect(f){
 function envDrain(f,ratePerSec,dt,color){
   if(!f.alive||f.spawnProtectT>0||ratePerSec<=0)return 0;
   let amount=ratePerSec*dt;
-  f.shieldRegenT=Math.max(f.shieldRegenT,1.6);
+  f.shieldRegenT=Math.max(f.shieldRegenT,
+    isHumanFighter(f)?HUMAN_SURVIVAL.regenDelay:1.6);
   if(f.shield>0){
     const used=Math.min(f.shield,amount);
     f.shield-=used;amount-=used;
@@ -5712,7 +6452,7 @@ function update(dt){
     if(t.life<=0)state.texts.splice(i,1);
   }
   for(const f of state.feed)f.life-=dt;
-  state.feed=state.feed.filter(f=>f.life>0);
+  for(let i=state.feed.length-1;i>=0;i--)if(state.feed[i].life<=0)state.feed.splice(i,1);
   if(state.hitmark>0)state.hitmark-=dt*1000;
   if(state.dmgT>0)state.dmgT-=dt*1000;
   state.shake=Math.max(0,state.shake-dt*46);
@@ -5729,16 +6469,30 @@ function rr(c,x,y,w,h,r){
   c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);
   c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();
 }
+let skyGradCache={key:"",grad:null};
+// Retângulo visível do mundo (+margem) para culling barato: o que está
+// fora da câmera não entra no Canvas (estruturas/plataformas/portas/
+// pickups/balas/fx). Margens generosas p/ nada sumir na borda.
+function viewRect(margin){
+  const z=cameraZoom(),m=margin||0;
+  return {l:state.cam.x-VW/(2*z)-m,r:state.cam.x+VW/(2*z)+m,
+          t:state.cam.y-VH/(2*z)-m,b:state.cam.y+VH/(2*z)+m};
+}
 function drawBackground(){
   const th=currentMap.theme;
-  const g=ctx.createLinearGradient(0,0,0,VH);
-  g.addColorStop(0,th.sky[0]);g.addColorStop(0.45,th.sky[1]);g.addColorStop(0.8,th.sky[2]);g.addColorStop(1,th.sky[3]);
-  ctx.fillStyle=g;ctx.fillRect(0,0,VW,VH);
+  const key=currentMap.id+"|"+VH;
+  if(skyGradCache.key!==key){
+    const g=ctx.createLinearGradient(0,0,0,VH);
+    g.addColorStop(0,th.sky[0]);g.addColorStop(0.45,th.sky[1]);g.addColorStop(0.8,th.sky[2]);g.addColorStop(1,th.sky[3]);
+    skyGradCache={key,grad:g};
+  }
+  ctx.fillStyle=skyGradCache.grad;ctx.fillRect(0,0,VW,VH);
   const neb=(x,y,r,c)=>{const rg=ctx.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,c);rg.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=rg;ctx.fillRect(x-r,y-r,r*2,r*2);};
   neb(VW*0.18-state.cam.x*0.03,VH*0.3,VW*0.42,th.neb[0]);
   neb(VW*0.85-state.cam.x*0.02,VH*0.75,VW*0.36,th.neb[1]);
-  neb(VW*0.55,VH*0.08,VW*0.3,"rgba(255,110,60,0.10)");
-  const starCount=settings.quality==="performance"?110:STARS.length;
+  if(perfFx()>=PERF_CFG.shadowCutFx)neb(VW*0.55,VH*0.08,VW*0.3,"rgba(255,110,60,0.10)");
+  const starCount=Math.round((settings.quality==="performance"?110:STARS.length)
+    *(perfFx()<PERF_CFG.shadowCutFx?0.55:1));
   for(let si=0;si<starCount;si++){const s=STARS[si];
     const x=((s.x*VW*1.4-state.cam.x*s.p)%(VW+8)+VW+8)%(VW+8)-4;
     const y=((s.y*VH*1.3-state.cam.y*s.p*0.6)%(VH+8)+VH+8)%(VH+8)-4;
@@ -6051,7 +6805,10 @@ function drawStructures(){
   const box=(x,y,w,h,color,r)=>{ctx.fillStyle=color;rr(ctx,x,y,w,h,r||8);ctx.fill();};
   const glowDot=(x,y,r,color,alpha)=>{ctx.globalAlpha=alpha==null?1:alpha;ctx.fillStyle=color;
     ctx.beginPath();ctx.arc(x,y,r,0,6.29);ctx.fill();ctx.globalAlpha=1;};
+  const sView=viewRect(340);
   for(const st of currentMap.structures||[]){
+    const sRad=((st.w||760)/2+340)*(st.s||1);
+    if(st.x+sRad<sView.l||st.x-sRad>sView.r||st.y+460*(st.s||1)<sView.t||st.y-460*(st.s||1)>sView.b)continue;
     ctx.save();ctx.translate(st.x,st.y);ctx.scale((st.flip||1)*(st.s||1),st.s||1);
     if(st.kind==="antenna"){
       line(0,0,0,-205,mid,13);line(-58,0,0,-120,mid,8);line(58,0,0,-120,mid,8);
@@ -6430,7 +7187,7 @@ function drawAuroraFront(c,t){
   c.globalAlpha=1;
   // AURORA-1 na placa da proa, legível e fora das salas de combate
   c.save();c.translate(3045,655);c.rotate(0.42);
-  c.shadowColor="rgba(4,6,20,0.95)";c.shadowBlur=8;
+  c.shadowColor="rgba(4,6,20,0.95)";c.shadowBlur=perfShadow(8);
   c.fillStyle="#ffffff";c.font="900 40px system-ui,sans-serif";c.textAlign="center";
   c.fillText("AURORA-1",0,0);
   c.fillStyle="#ffb35c";c.font="800 15px system-ui,sans-serif";
@@ -6719,7 +7476,9 @@ function drawWalls(){
 }
 function drawDoorsElevators(){
   const t=state.time;
+  const dView=viewRect(180);
   for(const d of state.doors){
+    if(d.x<dView.l||d.x>dView.r||d.y<dView.t-80||d.y-d.h>dView.b)continue;
     // Porta plana 2D que abre para cima (v0.7): painel único de lâminas
     // horizontais que recolhe dentro da parede superior. Sem perspectiva,
     // sem folhas laterais, sem moldura 3D — só trilhos finos no mesmo
@@ -6778,7 +7537,7 @@ function drawDoorsElevators(){
     ctx.fillStyle="#101736";rr(ctx,d.x-17,top-58,34,20,9);ctx.fill();
     ctx.strokeStyle=sensorCol;ctx.lineWidth=2;rr(ctx,d.x-17,top-58,34,20,9);ctx.stroke();
     ctx.globalAlpha=d.sensor==="yellow"?0.55+0.45*Math.abs(Math.sin(t*9+d.x)):1;
-    ctx.shadowColor=sensorCol;ctx.shadowBlur=settings.quality==="performance"?0:13;
+    ctx.shadowColor=sensorCol;ctx.shadowBlur=perfShadow(13);
     ctx.fillStyle=sensorCol;
     ctx.beginPath();ctx.arc(d.x,top-48,6.4,0,6.29);ctx.fill();
     ctx.shadowBlur=0;ctx.globalAlpha=1;
@@ -6834,7 +7593,9 @@ function drawDoorsElevators(){
 }
 function drawInteractives(){
   const t=state.time;
+  const iView=viewRect(160);
   for(const it of state.interactives){
+    if(it.x<iView.l||it.x>iView.r||it.y<iView.t-60||it.y-90>iView.b)continue;
     if(it.kind==="barrel"){
       if(!it.active)continue;
       ctx.fillStyle="rgba(0,0,0,0.4)";
@@ -6904,7 +7665,7 @@ function drawObjectives(){
     const core=state.core;
     const bob=core.carrier?0:Math.sin(t*3)*8;
     ctx.save();ctx.translate(core.x,core.y+bob);ctx.rotate(t*1.7);
-    ctx.shadowColor="#ffd76a";ctx.shadowBlur=settings.quality==="performance"?0:26;
+    ctx.shadowColor="#ffd76a";ctx.shadowBlur=perfShadow(26);
     ctx.fillStyle="#ffd76a";
     ctx.beginPath();ctx.moveTo(0,-30);ctx.lineTo(21,0);ctx.lineTo(0,30);ctx.lineTo(-21,0);
     ctx.closePath();ctx.fill();
@@ -6931,10 +7692,12 @@ function drawObjectives(){
   }
 }
 // ---------------------------------------------------------------- aura / silhueta
-// A aura SÓ aparece em três momentos (pedido do Gabriel pós-v0.6):
+// A aura SÓ aparece nestes momentos (pedido do Gabriel pós-v0.6):
 //   1. coletou kit médico  -> verde, animação de regeneração subindo;
 //   2. coletou escudo      -> azul, animação de escudo energizando;
-//   3. dano absorvido pelo escudo no impacto -> azul reagindo no ponto.
+//   3. dano absorvido pelo escudo no impacto -> azul reagindo no ponto;
+//   4. imunidade de spawn/respawn do humano (item 5) -> laranja,
+//      segunda pele seguindo a silhueta enquanto durar (3s ou até atacar).
 // Fora disso NENHUM contorno permanente, mesmo com escudo cheio.
 // O contorno é desenhado a partir das partes do rig na pose atual
 // (segunda pele: acompanha corrida, salto, tronco, agachamento e arma).
@@ -6983,15 +7746,16 @@ function traceSilhouettePath(c,pts,grow){
 }
 // Quais auras estão visíveis agora (regra da v0.7, testável sem desenho).
 function auraState(f){
-  if(!f||!f.alive)return {heal:false,shield:false,hit:false,any:false};
+  if(!f||!f.alive)return {heal:false,shield:false,hit:false,spawn:false,any:false};
   const heal=f.auraHealT>0,shield=f.auraShieldT>0,hit=f.auraHitT>0;
-  return {heal,shield,hit,any:heal||shield||hit};
+  const spawn=isHumanFighter(f)&&f.spawnProtectT>0; // só humano (item 5)
+  return {heal,shield,hit,spawn,any:heal||shield||hit||spawn};
 }
 // Silhueta REAL do personagem: renderiza o rig da pose atual num canvas
 // fora da tela e tinge pelo alfa. O contorno desenhado a partir dessa
 // mascara segue cada curva (capacete, ombro, braco, arma, pernas, botas)
 // como segunda pele — sem poligono suavizado virando oval.
-const AURA_BOUNDS={x:-84,y:-94,w:168,h:146};
+const AURA_BOUNDS={x:-96,y:-104,w:204,h:160}; // cabe a lâmina chunky (76px)
 const auraMaskCache=new Map();
 function auraMaskKey(f,color){
   const look=f.look||{};
@@ -7002,6 +7766,8 @@ function auraMaskKey(f,color){
     Math.round((f.crouchAmt||0)*6),Math.round(clamp(f.landT||0,0,0.2)*24),
     Math.round(clamp(f.flinchT||0,0,0.2)*24),Math.round(clamp(f.deadT||0,0,1.2)*12),
     (f.reloadT||0)>0?Math.round(reloadProgress(f)*6):0,
+    swordModelFor(f)||"bot",
+    (f.meleeT||0)>0?Math.round(clamp(1-f.meleeT/(f.meleeDur||0.46),0,1)*14):0,
     Math.floor(state.time*6)%12,f.idx||0,
     settings.quality==="performance"?"p":"q"].join("|");
 }
@@ -7057,6 +7823,9 @@ function drawAura(f){
     layers.push({kind:"shield",rgb:"56,189,248",alpha:clamp(f.auraShieldT/3.6,0.25,1)});
   if(st.heal)
     layers.push({kind:"heal",rgb:"74,222,128",alpha:clamp(f.auraHealT/3.6,0.25,1)});
+  if(st.spawn)
+    layers.push({kind:"spawn",rgb:"255,138,42",
+      alpha:clamp(f.spawnProtectT/HUMAN_SURVIVAL.spawnImmunity,0.35,1)});
   ctx.save();
   ctx.translate(f.x,f.y);ctx.translate(0,31);
   ctx.scale(FIGHTER_BODY_SCALE,FIGHTER_BODY_SCALE);ctx.translate(0,-31);
@@ -7081,7 +7850,7 @@ function drawAura(f){
         ctx.fillRect(px-4.2,py-1.2,8.4,2.4);
       }
       ctx.globalAlpha=1;
-    }else{
+    }else if(L.kind==="shield"){
       // escudo energizando: faiscas correndo pelas juntas do corpo
       const joints=[pose.headC,pose.shoulderBack,pose.shoulderFront,pose.elbows[0],
         pose.elbows[1],pose.hands[0],pose.hands[1],pose.hip,pose.knees[0],
@@ -7114,7 +7883,9 @@ function drawAura(f){
   ctx.restore();
 }
 function drawPlatforms(){
+  const pView=viewRect(120);
   for(const p of PLATFORMS){
+    if(p.x+p.w<pView.l||p.x>pView.r||p.y+p.h+110<pView.t||p.y-40>pView.b)continue;
     ctx.fillStyle="rgba(4,2,14,0.45)";
     rr(ctx,p.x+6,p.y+p.h,p.w-12,15,8);ctx.fill();
     if(!p.ground){
@@ -7200,7 +7971,7 @@ function drawPickup(p){
   }
   ctx.restore();ctx.globalAlpha=1;
   ctx.save();ctx.translate(p.x,y);ctx.rotate(sway);
-  ctx.shadowColor=color;ctx.shadowBlur=20;
+  ctx.shadowColor=color;ctx.shadowBlur=perfShadow(20);
   if(p.kind==="health"){
     // caixa médica com volume (frente + topo + lateral)
     ctx.fillStyle="#c9d4e8";ctx.beginPath();
@@ -7243,7 +8014,7 @@ function drawPickup(p){
     ctx.translate(-WEAPONS[p.weapon].len*sc/2+8,0);ctx.scale(sc,sc);
     ctx.globalAlpha=0.55;ctx.translate(3.2,3.6);
     drawGunShape(ctx,p.weapon,1,settings.custom);
-    ctx.translate(-3.2,-3.6);ctx.globalAlpha=1;ctx.shadowBlur=14;
+    ctx.translate(-3.2,-3.6);ctx.globalAlpha=1;ctx.shadowBlur=perfShadow(14);
     drawGunShape(ctx,p.weapon,1,settings.custom);
     ctx.shadowBlur=0;
   }
@@ -7495,7 +8266,7 @@ function drawPlayerMarker(f,underBody){
     ctx.fillStyle="rgba(80,32,0,0.88)";rr(ctx,m.labelX-tw/2,m.labelY-13,tw,18,9);ctx.fill();
     ctx.strokeStyle="#ffb35c";ctx.lineWidth=1.8;rr(ctx,m.labelX-tw/2,m.labelY-13,tw,18,9);ctx.stroke();
     ctx.fillStyle="#fff";ctx.fillText("VOCÊ",m.labelX,m.labelY);
-    ctx.shadowColor="#ff8a2a";ctx.shadowBlur=8*pulse;
+    ctx.shadowColor="#ff8a2a";ctx.shadowBlur=perfShadow(8*pulse);
     ctx.fillStyle="#ffb35c";ctx.strokeStyle="#fff";ctx.lineWidth=1.6;
     ctx.beginPath();ctx.moveTo(m.chevronX-10,m.chevronY-9);
     ctx.lineTo(m.chevronX+10,m.chevronY-9);ctx.lineTo(m.chevronX,m.chevronY+3);
@@ -7520,7 +8291,9 @@ function drawFighter(f){
   ctx.beginPath();ctx.ellipse(f.x+7,f.y+f.h/2+7,21*shadowScale,5.5*shadowScale,0,0,6.29);ctx.fill();
   drawPlayerMarker(f,true);
   drawAura(f);
-  if(f.spawnProtectT>0){
+  if(f.spawnProtectT>0&&!isHumanFighter(f)){
+    // bot: contorno branco curto do respawn (regra atual); humano usa
+    // a aura laranja de imunidade desenhada em drawAura
     ctx.save();
     ctx.translate(f.x,f.y);ctx.translate(0,31);
     ctx.scale(FIGHTER_BODY_SCALE,FIGHTER_BODY_SCALE);ctx.translate(0,-31);
@@ -7578,8 +8351,9 @@ function drawFighterBody(f){
   drawRigFigure(ctx,f,pose);
   ctx.restore();
 }
-function drawBullets(){
+function drawBullets(inView){
   for(const b of state.bullets){
+    if(inView&&!inView(b.x,b.y))continue;
     const a=Math.atan2(b.vy,b.vx);
     // O rastro só cresce com a distância já percorrida: nunca passa para
     // trás da ponta do cano de onde o projétil nasceu.
@@ -7595,19 +8369,19 @@ function drawBullets(){
       ctx.fillStyle="#9dff57";ctx.beginPath();ctx.arc(-2,-2,3,0,6.29);ctx.fill();
       ctx.strokeStyle="#9dff57";ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,7.5,state.time*7,state.time*7+3.6);ctx.stroke();
     }else if(b.weapon==="plasma"){
-      ctx.shadowColor="#c792ff";ctx.shadowBlur=16;
+      ctx.shadowColor="#c792ff";ctx.shadowBlur=perfShadow(16);
       ctx.fillStyle="#f3e8ff";ctx.beginPath();ctx.arc(0,0,7,0,6.29);ctx.fill();
       ctx.fillStyle="#c792ff";ctx.beginPath();ctx.ellipse(11-tail(17),0,11,5,0,0,6.29);ctx.fill();
     }else if(b.weapon==="energy"){
-      ctx.shadowColor="#ff6ee7";ctx.shadowBlur=14;
+      ctx.shadowColor="#ff6ee7";ctx.shadowBlur=perfShadow(14);
       ctx.fillStyle="#ffd7fb";ctx.beginPath();ctx.ellipse(0,0,10,4.4,0,0,6.29);ctx.fill();
       ctx.fillStyle="#ff6ee7";ctx.beginPath();ctx.ellipse(9-tail(13),0,9,3,0,0,6.29);ctx.fill();
     }else if(b.weapon==="cryo"){
-      ctx.shadowColor="#9be9ff";ctx.shadowBlur=12;
+      ctx.shadowColor="#9be9ff";ctx.shadowBlur=perfShadow(12);
       ctx.fillStyle="#eaffff";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-4,-4.5);ctx.lineTo(-8,0);ctx.lineTo(-4,4.5);ctx.closePath();ctx.fill();
       ctx.fillStyle="#9be9ff";ctx.beginPath();ctx.ellipse(8-tail(17),0,8,2.8,0,0,6.29);ctx.fill();
     }else if(b.weapon==="rail"||b.weapon==="sniper"){
-      ctx.shadowColor=b.color;ctx.shadowBlur=16;
+      ctx.shadowColor=b.color;ctx.shadowBlur=perfShadow(16);
       ctx.strokeStyle=b.weapon==="rail"?"rgba(125,243,255,0.55)":"rgba(163,255,215,0.5)";
       ctx.lineWidth=7;ctx.lineCap="round";
       ctx.beginPath();ctx.moveTo(-tail(54),0);ctx.lineTo(4,0);ctx.stroke();
@@ -7675,14 +8449,20 @@ function drawHUD(){
   const hg=ctx.createLinearGradient(barX,0,barX+barW,0);
   hg.addColorStop(0,player.hp>35?"#2ee66b":"#ff5c5c");hg.addColorStop(1,player.hp>35?"#8dffb0":"#ffb35c");
   ctx.fillStyle=hg;if(hpFill>2){rr(ctx,barX+1,top+17,hpFill,7,3.5);ctx.fill();}
-  ctx.textAlign="left";ctx.font="800 10px system-ui,sans-serif";ctx.fillStyle="#9be9ff";
-  ctx.fillText("ESCUDO",barX,top+37);
+  ctx.textAlign="left";ctx.font="800 10px system-ui,sans-serif";
+  if(player.spawnProtectT>0){ // imunidade de spawn (item 5), sem poluir
+    ctx.fillStyle="#ffb35c";
+    ctx.fillText("IMUNE "+Math.ceil(player.spawnProtectT)+"s",barX,top+37);
+  }else{
+    ctx.fillStyle="#9be9ff";
+    ctx.fillText("ESCUDO",barX,top+37);
+  }
   ctx.textAlign="right";ctx.font="900 11px system-ui,sans-serif";ctx.fillStyle="#bffcff";
   ctx.fillText(Math.ceil(player.shield)+"%",barX+barW,top+37);
   const shX=barX+52,shW=barW-52;
   ctx.fillStyle="rgba(0,0,0,0.6)";rr(ctx,shX,top+29,shW,8,4);ctx.fill();
   const shFill=(shW-2)*clamp(player.shield/100,0,1);
-  ctx.fillStyle="#38c8ff";if(shFill>2){rr(ctx,shX+1,top+30,shFill,6,3);ctx.fill();}
+  ctx.fillStyle=player.spawnProtectT>0?"#ff8a2a":"#38c8ff";if(shFill>2){rr(ctx,shX+1,top+30,shFill,6,3);ctx.fill();}
 
   // ---- tempo / posição / pontuação (topo centro)
   const midW=compact?168:210, midX=VW/2-midW/2;
@@ -7906,7 +8686,7 @@ function drawEventZones(){
       ctx.beginPath();ctx.ellipse(z.x,z.y-4,86,24,0,0,6.29);ctx.stroke();
       ctx.setLineDash([]);
       ctx.shadowColor=flash?"#ff8a5c":"#2dd4bf";
-      ctx.shadowBlur=settings.quality==="performance"?0:18;
+      ctx.shadowBlur=perfShadow(18);
       const hgt=62+Math.sin(t*2.4+z.seed)*3;
       const grad=ctx.createLinearGradient(z.x,z.y-hgt,z.x,z.y);
       grad.addColorStop(0,flash?"#ffd9c9":"#ccfff4");
@@ -8232,7 +9012,7 @@ function drawEventOverlay(){
   ctx.strokeRect(9,9,VW-18,VH-18);
   for(const [cx,cy] of [[18,18],[VW-18,18],[18,VH-18],[VW-18,VH-18]]){
     ctx.globalAlpha=0.45+0.55*Math.abs(Math.sin(t*alarmSpeed+cx*0.02));
-    ctx.shadowColor=ev.color;ctx.shadowBlur=settings.quality==="performance"?0:16;
+    ctx.shadowColor=ev.color;ctx.shadowBlur=perfShadow(16);
     ctx.fillStyle=ev.color;
     ctx.beginPath();ctx.arc(cx,cy,6.4,0,6.29);ctx.fill();
   }
@@ -8347,6 +9127,8 @@ function render(){
   ctx.translate(VW/2+shx,VH/2+shy);
   ctx.scale(zoom,zoom);
   ctx.translate(-state.cam.x,-state.cam.y);
+  const viewHW=VW/2/zoom+140,viewHH=VH/2/zoom+160;
+  const inView=(x,y)=>Math.abs(x-state.cam.x)<viewHW&&Math.abs(y-state.cam.y)<viewHH;
   drawShip();
   drawStructures();
   drawObjectives();
@@ -8355,12 +9137,15 @@ function render(){
   drawDoorsElevators();
   drawInteractives();
   if(window.SaltoFeatures&&SaltoFeatures.drawWorld)SaltoFeatures.drawWorld();
-  if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")for(const p of state.pickups)drawPickup(p);
+  if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")
+    for(const p of state.pickups)if(inView(p.x,p.y))drawPickup(p);
   drawEventZones();
-  if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")for(const f of state.fighters)drawFighter(f);
+  if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")
+    for(const f of state.fighters)if(inView(f.x,f.y))drawFighter(f);
   drawEventDecoys();
-  drawBullets();
+  drawBullets(inView);
   for(const p of state.particles){
+    if(!inView(p.x,p.y))continue;
     ctx.globalAlpha=clamp(p.life/p.maxLife,0,1);
     ctx.fillStyle=p.color;ctx.strokeStyle=p.color;
     if(p.shape==="rect"){
@@ -8375,6 +9160,7 @@ function render(){
   ctx.globalAlpha=1;
   ctx.textAlign="center";
   for(const t of state.texts){
+    if(!inView(t.x,t.y))continue;
     ctx.globalAlpha=clamp(t.life,0,1);
     ctx.font=`900 ${t.size}px system-ui,sans-serif`;
     ctx.strokeStyle="rgba(6,3,18,0.8)";ctx.lineWidth=3.4;ctx.strokeText(t.str,t.x,t.y);
@@ -8383,7 +9169,7 @@ function render(){
   ctx.globalAlpha=1;
   // efeitos de coleta no mundo (anéis e cruzes de cura)
   for(const e of state.fx){
-    if(e.t<0||e.kind==="flyWeapon")continue;
+    if(e.t<0||e.kind==="flyWeapon"||!inView(e.x,e.y))continue;
     const t=clamp(e.t/e.dur,0,1);
     if(e.kind==="ring"){
       ctx.strokeStyle=e.color;ctx.globalAlpha=0.9*(1-t);ctx.lineWidth=3.6;
@@ -8407,7 +9193,7 @@ function render(){
     const t=clamp(e.t/e.dur,0,1),ease=1-Math.pow(1-t,3);
     const x=lerp(e.sx,VW/2,ease),y=lerp(e.sy,VH-34,ease)-Math.sin(t*Math.PI)*54;
     ctx.save();ctx.translate(x,y);ctx.rotate((1-t)*-0.5);
-    ctx.shadowColor=e.color;ctx.shadowBlur=16;
+    ctx.shadowColor=e.color;ctx.shadowBlur=perfShadow(16);
     drawGunShape(ctx,e.weapon,lerp(1.15,0.62,t),player.look);
     ctx.restore();
   }
@@ -8422,15 +9208,7 @@ function render(){
       ctx.moveTo(cx,cy-9);ctx.lineTo(cx,cy+9);
       ctx.stroke();
     };
-    // contorno discreto no inimigo que a assistência está segurando
-    const assistTarget=aimAssistState.onTargetFighter||aimAssistState.target;
-    if(assistTarget&&assistTarget.alive&&aimAssistState.level!=="desligada"){
-      const zoom=cameraZoom();
-      const tx=VW/2+(assistTarget.x-state.cam.x)*zoom;
-      const ty=VH/2+(assistTarget.y-8-state.cam.y)*zoom;
-      ctx.strokeStyle="rgba(105,240,174,0.85)";ctx.lineWidth=2;
-      ctx.beginPath();ctx.ellipse(tx,ty,24*zoom,38*zoom,0,0,6.29);ctx.stroke();
-    }
+    // Sem elipse/círculo no inimigo (v0.9.2): só o "+" verde com pontinho.
     plus("rgba(6,3,18,0.82)",5.2);
     // sobre inimigo (LOS/alcance): "+" verde discreto com pontinho central
     if(aimAssistState.onTarget){
@@ -8448,6 +9226,9 @@ function frame(ts){
   requestAnimationFrame(frame);
   let rawDt=(ts-lastTs)/1000;lastTs=ts;
   if(rawDt>0)state.fps=lerp(state.fps,1/Math.max(rawDt,0.001),0.08);
+  // qualidade dinâmica rápida (item 4): corta shadowBlur/resolução em
+  // ~0,35s de FPS baixo, sem aviso e sem mudar a opção escolhida
+  updatePerfQuality(rawDt);
   let dt=Math.min(rawDt,1/30);
   if(state.mode==="playing"){
     update(dt);
@@ -8493,7 +9274,7 @@ window.__SALTO__={
   mapWalls,shipWalls,lineOfSight,doorSensorState,doorSolidRect,drawWalls,drawDoorsElevators,
   auraState,characterOutlinePoints,fighterSilhouettePoints,traceSilhouettePath,
   weaponCardLayout,
-  CUSTOM_COLORS,CUSTOM_OPTIONS,DEFAULT_CUSTOM,sanitizeCustom,setCustom,randomizeCustom,applyCustom,
+  CUSTOM_COLORS,CUSTOM_OPTIONS,DEFAULT_CUSTOM,sanitizeCustom,setCustom,randomizeCustom,applyCustom,renderCustomizeControls,buildWallIndex,lineOfSight,
   CHARACTER_IDS,CHARACTER_LABELS,SKIN_IDS,SKIN_DEFS,PRIMARY_TO_SKIN,ROSTER,
   fighterRigPose,fighterAnimState,rigOutlinePoints,drawRigFigure,charPalette,
   CHAR_DESIGN,CHAR_SOLE_Y,CHAR_HEAD_TOP,makePreviewFighter,makeFighter,
@@ -8513,7 +9294,15 @@ window.__SALTO__={
   goMenu,openSettings,closeSettings,openLayoutEditor,closeLayoutEditor,pauseGame,resumeGame,
   get layoutEditing(){return layoutEditing;},
   get exitRequested(){return exitRequested;},get gameModal(){return gameModalState;},
-  AIM_ASSIST,aimJoyCurve,aimAssistCandidate,applyAimAssist,crosshairOnTarget,updateLocalAim,botThink,
+  AIM_ASSIST,aimJoyCurve,aimAssistCandidate,aimAssistCandidateFor,applyAimAssist,crosshairOnTarget,updateLocalAim,botThink,
+  predictIntercept,aimDynamicCone,aimHitChance,assistWeaponRules,assistConfigFor,shooterAssistLevel,
+  segSegDist,assistGrazeHit,releaseAimLock,updateAssistKinematics,perfState,perfFx,
+  PERF_CFG,perfShadow,updatePerfQuality,viewRect,resize,
+  get DPR(){return DPR;},get VW(){return VW;},get VH(){return VH;},
+  BALANCE,isHumanFighter,botAimErrorAmp,rollBotAimError,botExtraSpread,botDamageToHumanMul,
+  HUMAN_SURVIVAL,breakSpawnImmunity,applyHumanSpawn,isLanGuest,updateFighterTimers,spawnFighter,
+  SWORD_DEFS,SWORD_IDS,sanitizeSwordModel,swordDef,swordModelFor,swordStyle,botSwordStyle,
+  get aimLock(){return aimLock;},
   get aimAssist(){return aimAssistState;},
   get camSmooth(){return camSmooth;},
   setControlScheme,resetLayout,openSettings,closeSettings,openLayoutEditor,closeLayoutEditor,
@@ -8525,6 +9314,6 @@ window.__SALTO__={
     musicGain:musicGain?musicGain.gain.value:0};},
   get player(){return player;},
   get features(){return window.SaltoFeatures||null;},
-  version:"0.9.1-beta.1",
+  version:"0.9.2-beta.1",
 };
 if(new URLSearchParams(location.search).get("autostart")==="1"){finishSplash();startGame();}

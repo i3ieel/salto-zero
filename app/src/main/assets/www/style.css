@@ -42,7 +42,9 @@ h1 span{margin-left:.09em;color:#ff8a2a;text-shadow:0 0 22px rgba(255,122,26,.8)
 .settings-actions .btn{flex:1;margin:0;padding:8px 10px;font-size:13px;white-space:nowrap}
 .seg-wrap{flex-wrap:wrap}
 #btnReload span{font-size:6.8px;letter-spacing:0}
-.control-scheme-row,.settings-full{grid-column:1/-1}
+.control-scheme-row,.settings-full,.auto-sword-row{grid-column:1/-1}
+.auto-sword-row .row-label{white-space:normal;flex:1 1 auto;min-width:0}
+.auto-sword-row .row-label small{font-weight:600;opacity:.85}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 2px;border-bottom:1px solid rgba(150,110,255,.22);font-size:13px;text-align:left;min-height:30px;min-width:0}
 .row-label{flex:0 0 auto;white-space:nowrap;font-weight:700}
 .settings-full .row-label{flex-basis:158px}
@@ -245,3 +247,12 @@ h1 span{margin-left:.09em;color:#ff8a2a;text-shadow:0 0 22px rgba(255,122,26,.8)
   .custom-card .btn{padding:7px;margin:5px auto}
   .custom-label{font-size:10.5px}
 }
+
+/* Coleção de espadas chunky na Personalização (item 7) */
+.sword-custom-section{margin:2px 0 12px;padding:9px;border:1.5px solid rgba(160,120,255,.65);border-radius:14px;background:rgba(24,12,58,.72)}
+.sword-custom-section h3{margin:0;color:#fff;font-size:17px}.sword-custom-section p{margin:2px 0 8px;color:#bdb1f2;font-size:11.5px}
+.sword-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.sword-card{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:104px;padding:6px 5px;border-radius:11px;border:1.5px solid rgba(160,120,255,.45);background:rgba(52,32,110,.55);color:#fff;cursor:pointer}
+.sword-card svg{width:80px;height:50px;filter:drop-shadow(0 0 5px rgba(125,243,255,.35))}.sword-card strong{font-size:11.5px;line-height:1.12;text-align:center}.sword-card span{font-size:9.5px;line-height:1.15;color:#c4b5fd;text-align:center}
+.sword-card.sel{border-color:#ffb35c;background:rgba(124,58,237,.72);box-shadow:0 0 0 2px rgba(255,179,92,.35),0 0 18px rgba(124,58,237,.55)}
+@media(max-height:520px){.sword-card{min-height:88px}.sword-card svg{height:32px}.sword-card span{display:none}}

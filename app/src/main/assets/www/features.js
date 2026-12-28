@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.1-beta.1";
+const VERSION="0.9.2-beta.1"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -142,7 +142,7 @@ const P={
   covers:[],turrets:[],vehicles:[],drones:[],strikes:[],notices:[],matchId:0,recordedMatchId:-1,
   lan:{role:null,connected:false,code:"",joinCode:"",host:"",hostIp:"",port:47821,map:null,mode:null,phase:"idle",
     statusTitle:"",statusDetail:"",picker:null,rooms:[],discovering:false,soloConfirm:false,
-    remoteName:"",remoteLook:null,remoteAimAssist:null,remoteDifficulty:null,effectiveDifficulty:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[]},
+    remoteName:"",remoteLook:null,remoteAimAssist:null,remoteDifficulty:null,remoteAutoSword:null,remoteSwordModel:null,effectiveDifficulty:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[]},
   dialogue:null,originalCustom:null,matchStartedAt:0,weaponKillsAtStart:{},pickupsCollected:0,panelsActivated:0,
 };
 
@@ -270,7 +270,7 @@ function dialogueLines(lines){
 }
 function showDialogue(opts){
   P.dialogue=opts;
-  $("dialogueKicker").textContent=opts.kicker||"SALTO ZERO PRIVADO";
+  $("dialogueKicker").textContent=opts.kicker||"SALTO ZERO";
   $("dialogueTitle").textContent=opts.title||"";
   $("dialogueLines").innerHTML=dialogueLines(opts.lines)+
     (opts.extra?"<div class='dialogue-line'>"+opts.extra+"</div>":"");
@@ -305,7 +305,7 @@ function renderProfile(){
     " · Lado inimigo "+enemyDone+"/"+CAMPAIGN.campaigns.enemy.missions.length+"</p></div></div>"+
     "<div class='profile-grid'>"+
     [["Partidas",p.matches],["Vitórias",p.wins],["Abates",p.kills],["Mortes",p.deaths],["K/D",kd.toFixed(2)],["Melhor sequência",p.bestStreak],
-     ["Arma favorita",fav?WEAPONS[fav.id].name:"—"],["Abates com ela",fav?fav.kills:0]]
+     ["Arma favorita",fav?((WEAPONS[fav.id]&&WEAPONS[fav.id].name)||(fav.id==="melee"?"Espada":fav.id)):"—"],["Abates com ela",fav?fav.kills:0]]
      .map(([k,v])=>"<div class='stat-box'><b>"+esc(v)+"</b><span>"+esc(k)+"</span></div>").join("")+"</div>"+
     "<div class='profile-columns'><div class='profile-panel'><h3>Recordes por mapa</h3><ul>"+records+"</ul></div>"+
     "<div class='profile-panel'><h3>Modos</h3><ul>"+modes+"</ul></div>"+
@@ -393,16 +393,27 @@ function doDash(f){
   if(f.isPlayer){safeSfx("jump");vibrate(12);}
   return true;
 }
-function doMelee(f){
-  if(!canAct(f)||f.meleeCd>0||f.vehicleId)return false;
-  // Espada sacada (v0.9): mesmo balanceamento, animação mais longa
-  // para ler saque → corte → guarda. Alcance casa com braço + lâmina.
-  f.meleeCd=0.72;f.meleeDur=0.46;f.meleeT=f.meleeDur;
+/* Espada (itens 6-7): manual recarrega em 0,72s; automática em 1,1s.
+   Os 12 modelos da coleção têm o MESMO dano/alcance/recarga — quem
+   muda dano/alcance é o personagem, como já era (ninja/mutante). */
+const AUTO_SWORD={cooldown:1.1,manualCooldown:0.72,aimCone:1.15,dy:58};
+function meleeStats(f){
   const ch=characterOf(f);
-  const range=ch==="ninja"?86:74,dmg=ch==="mutante"?42:ch==="ninja"?38:32;
+  return {range:ch==="ninja"?86:74,dmg:ch==="mutante"?42:ch==="ninja"?38:32};
+}
+function doMelee(f,opts){
+  if(!canAct(f)||f.meleeCd>0||f.vehicleId)return false;
+  const auto=!!(opts&&opts.auto);
+  // Espada sacada: saque → antecipação → corte → guarda. Humano com
+  // modelo da coleção anima em 0,55s (hit-stop ~41ms); bot em 0,46s.
+  f.meleeCd=auto?AUTO_SWORD.cooldown:AUTO_SWORD.manualCooldown;
+  f.meleeDur=swordModelFor(f)?0.55:0.46;f.meleeT=f.meleeDur;
+  breakSpawnImmunity(f); // espada termina a imunidade de spawn
+  const {range,dmg}=meleeStats(f);
   let hit=false,hitX=f.x+f.facing*64,hitY=f.y-18;
   for(const v of state.fighters){
     if(v===f||!v.alive||isFriendly(f,v))continue;
+    if(auto&&opts.target&&v!==opts.target)continue; // automático: só o alvo validado
     const dx=v.x-f.x,dy=v.y-f.y;
     if(Math.abs(dx)<=range&&Math.abs(dy)<=58&&Math.sign(dx||f.facing)===f.facing){
       damage(v,dmg,f,"melee",v.x,v.y);
@@ -410,12 +421,48 @@ function doMelee(f){
       hitX=v.x-f.facing*12;hitY=v.y-16;
     }
   }
-  for(const c of P.covers)if(c.active&&Math.abs(c.x+c.w/2-f.x)<range+24&&Math.abs(c.y+c.h/2-f.y)<70){damageCover(c,45,f);hit=true;hitX=c.x+c.w/2;hitY=c.y+c.h/2;}
+  if(!auto)for(const c of P.covers)if(c.active&&Math.abs(c.x+c.w/2-f.x)<range+24&&Math.abs(c.y+c.h/2-f.y)<70){damageCover(c,45,f);hit=true;hitX=c.x+c.w/2;hitY=c.y+c.h/2;}
   // faíscas só no ponto de impacto da lâmina (sem círculo/arco solto)
   if(hit)burst(hitX,hitY,20,"#ffd76a",320,0.30,3.2);
   try{sfxAt("sword",f.x,f.y,f.isPlayer?1:0.72);if(hit)sfxAt("swordHit",hitX,hitY,f.isPlayer?1:0.72);}catch(e){}
   if(f.isPlayer)vibrate(hit?28:12);
   return true;
+}
+/* Espada automática (item 6, ligada por padrão nas Configurações):
+   só humano, inimigo bem perto NA FRENTE e na direção da mira (nunca
+   gira para trás), recarga pronta, sem parede/porta/cobertura entre,
+   e nunca contra quem está em torreta/mecha nem com o humano neles.
+   No LAN o convidado declara a própria config e o anfitrião aplica
+   na simulação dele (host autoritativo); no aparelho do convidado a
+   automática não dispara localmente — vem pelo snapshot. */
+function autoSwordEnabledFor(f){
+  if(!isHumanFighter(f))return false;
+  if(f.remote)return f.autoSword!=null?!!f.autoSword:true;
+  return settings.autoSword!==false;
+}
+function autoSwordTarget(f){
+  if(!canAct(f)||f.vehicleId||f.meleeCd>0||!autoSwordEnabledFor(f))return null;
+  const {range}=meleeStats(f);
+  let best=null,bestD=1e12;
+  for(const v of state.fighters){
+    if(v===f||!v.alive||isFriendly(f,v))continue;
+    if(v.turretId||v.vehicleId||v.invisibleT>0)continue;
+    const dx=v.x-f.x,dy=v.y-f.y;
+    if(Math.abs(dx)>range||Math.abs(dy)>AUTO_SWORD.dy)continue;
+    if(Math.sign(dx||f.facing)!==f.facing)continue; // atrás: nunca gira
+    const ang=Math.atan2(dy,dx);
+    if(Math.abs(angDiff(ang,f.aim||0))>AUTO_SWORD.aimCone)continue;
+    if(!lineOfSight(f.x,f.y-12,v.x,v.y-12))continue; // parede bloqueia
+    const d=dx*dx+dy*dy;
+    if(d<bestD){bestD=d;best=v;}
+  }
+  return best;
+}
+function tryAutoSword(f){
+  if(P.lan.role==="guest")return false; // host aplica e manda no snapshot
+  const target=autoSwordTarget(f);
+  if(!target)return false;
+  return doMelee(f,{auto:true,target});
 }
 /* Chão sob um ponto: plataforma (ou ground) mais próxima abaixo dos pés,
    para a minitorreta nascer apoiada no topo — nunca flutuando nem afundada.
@@ -441,9 +488,13 @@ function spawnMiniTurret(owner,x,y,dur){
     angle:owner?owner.aim:0,cd:0.4,occupant:null,respawnT:0,homeX:x,homeY:y,life:dur||18,useT:0,rechargeT:0,recoilT:0,muzzleT:0,warnSec:99};
   P.turrets.push(t);return t;
 }
+const OFFENSIVE_ABILITIES=["grenade","emp","shockwave","turret","rage"];
 function doAbility(f){
   if(!canAct(f)||f.abilityCd>0||f.vehicleId)return false;
   const ab=abilityFor(f);f.abilityCd=ab.cd;f.abilityT=0.45;
+  // habilidade ofensiva termina a imunidade de spawn; escudo/sobre-
+  // carga/invisibilidade (defensivas) não terminam
+  if(OFFENSIVE_ABILITIES.includes(ab.id))breakSpawnImmunity(f);
   const aim=f.aim||(f.facing>0?0:Math.PI);
   if(ab.id==="grenade"){
     const m=fighterGunPose(f).muzzle;
@@ -515,10 +566,16 @@ function updateFighterFeature(f,dt){
   if(f.dashTrailT>0&&Math.random()<0.75)state.particles.push({x:f.x-f.dashDir*16,y:f.y+rand(-24,26),
     vx:-f.dashDir*rand(80,220),vy:rand(-30,30),life:rand(0.16,0.3),maxLife:0.3,color:"#7df3ff",size:rand(2,4.5),grav:0});
   if(f.buffs)for(const id of Object.keys(f.buffs)){f.buffs[id]-=dt;if(f.buffs[id]<=0)delete f.buffs[id];}
+  if(isHumanFighter(f))tryAutoSword(f);
   if(f.isPlayer)updateActionButtons();
 }
 function updateActionButtons(){
   const ab=abilityFor(player);
+  const meleeBtn=$("btnMelee");
+  if(meleeBtn){
+    meleeBtn.classList.toggle("melee-hidden",!!settings.autoSword);
+    meleeBtn.setAttribute("aria-hidden",settings.autoSword?"true":"false");
+  }
   const map={btnDash:player.dashCd,btnMelee:player.meleeCd,btnAbility:player.abilityCd,btnUse:0};
   for(const [id,cd] of Object.entries(map)){
     const el=$(id);if(el)el.classList.toggle("cooling",cd>0.05);
@@ -1048,6 +1105,7 @@ function useInteract(f){
   return true;
 }
 function fireTurret(t,owner,angle){
+  if(!t.mini)breakSpawnImmunity(owner); // atirar da torreta encerra a imunidade
   const dmg=t.mini?9:TURRET_DAMAGE;
   // origem na boca real do cano desenhado: pivô em y-68 e boca a 88px
   // (mini em escala 0,58: pivô y-39, boca a ~51px)
@@ -1118,7 +1176,8 @@ function updateTurrets(dt){
     }
     const wants=f.isPlayer?playerFiring()
       :f.remote?!!(f.remoteInput&&f.remoteInput.firing)
-      :(f.aiTarget&&f.aiTarget.alive&&lineOfSight(t.x,t.y-68,f.aiTarget.x,f.aiTarget.y));
+      :(f.aiTarget&&f.aiTarget.alive&&(!f.ai||(f.ai.reactT<=0&&f.ai.pauseT<=0))
+        &&lineOfSight(t.x,t.y-68,f.aiTarget.x,f.aiTarget.y));
     if(wants&&t.cd<=0){fireTurret(t,f,t.angle);t.cd=TURRET_FIRE_CD;if(f.isPlayer)vibrate(8);}
   }
   P.turrets=P.turrets.filter(t=>!t.mini||t.active);
@@ -1132,6 +1191,7 @@ function mechaCannon(v){
   return {dir,pivot,angle:a,muzzle:{x:pivot.x+Math.cos(a)*len,y:pivot.y+Math.sin(a)*len}};
 }
 function fireMecha(v,owner){
+  breakSpawnImmunity(owner); // atirar do mecha encerra a imunidade
   const c=mechaCannon(v),a=c.angle;
   v.recoilT=0.16;v.muzzleT=0.09;v.cd=MECHA_FIRE_CD;
   state.bullets.push({x:c.muzzle.x,y:c.muzzle.y,
@@ -1215,7 +1275,8 @@ function updateVehicles(dt){
         const c=mechaCannon(v);
         const wants=f.isPlayer?playerFiring()
           :f.remote?!!(f.remoteInput&&f.remoteInput.firing)
-          :(f.aiTarget&&f.aiTarget.alive&&dist(c.muzzle.x,c.muzzle.y,f.aiTarget.x,f.aiTarget.y)<920
+          :(f.aiTarget&&f.aiTarget.alive&&(!f.ai||(f.ai.reactT<=0&&f.ai.pauseT<=0))
+            &&dist(c.muzzle.x,c.muzzle.y,f.aiTarget.x,f.aiTarget.y)<920
             &&lineOfSight(c.muzzle.x,c.muzzle.y,f.aiTarget.x,f.aiTarget.y));
         if(wants&&v.cd<=0)fireMecha(v,f);
       }
@@ -1674,7 +1735,7 @@ function drawBuffPickup(p){
   const b=BUFFS[p.buff]||BUFFS.damage;
   const bobY=Math.sin(state.time*3+p.bob)*5;
   ctx.save();ctx.translate(p.x,p.y+bobY);
-  ctx.shadowColor=b.color;ctx.shadowBlur=18;
+  ctx.shadowColor=b.color;ctx.shadowBlur=perfShadow(18);
   ctx.fillStyle="rgba(8,10,28,0.88)";ctx.strokeStyle=b.color;ctx.lineWidth=2.5;
   rr(ctx,-34,-34,68,68,14);ctx.fill();ctx.stroke();
   ctx.shadowBlur=0;ctx.fillStyle=b.color;ctx.font="900 27px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
@@ -2183,12 +2244,14 @@ function drawVehicle(v){
   ctx.restore();
 }
 function drawWorld(){
-  for(const c of P.covers)drawCover(c);
-  for(const t of P.turrets)drawTurret(t);
-  for(const v of P.vehicles)drawVehicle(v);
+  const wView=viewRect(220);
+  const inW=(x,y)=>x>=wView.l&&x<=wView.r&&y>=wView.t-80&&y<=wView.b+80;
+  for(const c of P.covers)if(inW(c.x+c.w/2,c.y))drawCover(c);
+  for(const t of P.turrets)if(inW(t.x,t.y))drawTurret(t);
+  for(const v of P.vehicles)if(inW(v.x,v.y))drawVehicle(v);
   drawInteractPrompt();
   for(const d of P.drones){
-    if(!d.active)continue;
+    if(!d.active||!inW(d.x,d.y))continue;
     ctx.save();ctx.translate(d.x,d.y);
     ctx.fillStyle="#172033";ctx.strokeStyle="#7df3ff";ctx.lineWidth=2.5;
     rr(ctx,-24,-13,48,26,10);ctx.fill();ctx.stroke();
@@ -2199,6 +2262,7 @@ function drawWorld(){
     ctx.restore();
   }
   for(const s of P.strikes){
+    if(!inW(s.x,s.y))continue;
     ctx.save();ctx.strokeStyle="rgba(255,92,92,0.9)";ctx.lineWidth=3;ctx.setLineDash([8,7]);
     ctx.beginPath();ctx.arc(s.x,s.y,92+Math.sin(state.time*12)*8,0,Math.PI*2);ctx.stroke();
     ctx.setLineDash([]);ctx.font="900 13px system-ui";ctx.textAlign="center";ctx.fillStyle="#ff8a5c";
@@ -2215,7 +2279,7 @@ function drawWorld(){
   }
   for(const f of state.fighters){
     // espada é desenhada no rig, na mão do personagem (sem círculo solto)
-    if(f.abilityT>0&&f.alive){
+    if(f.abilityT>0&&f.alive&&inW(f.x,f.y)){
       ctx.save();ctx.globalAlpha=Math.min(0.75,f.abilityT*1.6);ctx.strokeStyle="#c4b5fd";ctx.lineWidth=3;
       ctx.beginPath();ctx.arc(f.x,f.y-8,52+(0.45-f.abilityT)*70,0,Math.PI*2);ctx.stroke();ctx.restore();
     }
@@ -2361,6 +2425,28 @@ function refreshLanDifficulty(){
     return true;
   }
   return false;
+}
+// Config de espada do convidado (automática + modelo da coleção):
+// ele declara, o anfitrião valida e aplica no lutador remoto dele.
+function applyRemoteSwordConfig(msg){
+  if(!msg)return;
+  if(typeof msg.autoSword==="boolean")P.lan.remoteAutoSword=msg.autoSword;
+  if(msg.swordModel)P.lan.remoteSwordModel=sanitizeSwordModel(msg.swordModel);
+  else if(msg.look&&msg.look.sword)P.lan.remoteSwordModel=sanitizeSwordModel(msg.look.sword);
+  const r=state.fighters.find(f=>f.remote);
+  if(r){
+    if(P.lan.remoteAutoSword!=null)r.autoSword=P.lan.remoteAutoSword;
+    if(P.lan.remoteSwordModel){
+      r.swordModel=P.lan.remoteSwordModel;
+      if(r.look)r.look.sword=P.lan.remoteSwordModel;
+    }
+  }
+}
+function onSwordConfigChanged(){
+  if(player){player.autoSword=settings.autoSword;player.swordModel=settings.custom.sword;}
+  if(P.lan.role==="guest"&&P.lan.connected)
+    sendLan({type:"assist",aimAssist:settings.aimAssist,difficulty:settings.difficulty,
+      autoSword:settings.autoSword,swordModel:settings.custom.sword});
 }
 function onAimAssistChanged(){
   if(P.lan.role==="guest"&&P.lan.connected)
@@ -2571,7 +2657,7 @@ function joinLan(room){
 function closeLan(notifyPeer){
   if(P.lan.role&&notifyPeer)sendLan({type:"bye"});
   try{if(lanBridge()&&lanBridge().lanClose)lanBridge().lanClose();}catch(e){}
-  P.lan.role=null;P.lan.connected=false;P.lan.remoteName="";P.lan.remoteAimAssist=null;P.lan.remoteDifficulty=null;P.lan.effectiveDifficulty=null;P.lan.lastInput=null;P.lan.guestStarted=false;
+  P.lan.role=null;P.lan.connected=false;P.lan.remoteName="";P.lan.remoteAimAssist=null;P.lan.remoteDifficulty=null;P.lan.remoteAutoSword=null;P.lan.remoteSwordModel=null;P.lan.effectiveDifficulty=null;P.lan.lastInput=null;P.lan.guestStarted=false;
   P.lan.code="";P.lan.hostIp="";P.lan.soloConfirm=false;P.lan.phase="idle";P.lan.statusTitle="";P.lan.statusDetail="";
   for(const f of state.fighters)if(f.remote){f.remote=false;f.remoteInput=null;f.name=f._botName||f.name;}
 }
@@ -2599,11 +2685,15 @@ function setupLanMatch(){
     if(P.lan.remoteLook)remote.look=sanitizeCustom(P.lan.remoteLook);
     remote.character=remote.look.character;remote.skin=remote.look.skin;
     remote.body=remote.look.primary;remote.accent=remote.look.detail;remote.visor=remote.look.visor;
+    remote.swordModel=P.lan.remoteSwordModel||remote.look.sword;
+    remote.autoSword=P.lan.remoteAutoSword!=null?P.lan.remoteAutoSword:true;
+    applyHumanSpawn(remote); // nasceu como bot: vira humano (100/3s)
     remote.remoteInput={move:0,aim:Math.PI,firing:false,jump:false};
   }
   syncLanRoomInfo();P.lan.effectiveDifficulty=lanEffectiveDifficulty();state.matchDifficulty=P.lan.effectiveDifficulty;
   sendLan({type:"start",map:currentMap.id,mode:state.matchMode,hostName:"Gabriel",hostLook:settings.custom,
-    aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty});
+    aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty,
+    autoSword:settings.autoSword,swordModel:settings.custom.sword});
   notice("Multiplayer local iniciado · bots completam as vagas","#51ff8a",3.5);
 }
 function applyRemoteInput(dt){
@@ -2626,7 +2716,13 @@ function applyRemoteInput(dt){
 }
 function fighterSnap(f){
   return {name:f.name,look:f.look,x:Math.round(f.x),y:Math.round(f.y),vx:Math.round(f.vx),vy:Math.round(f.vy),
-    hp:Math.ceil(f.hp),hpMax:f.hpMax||100,shield:Math.ceil(f.shield),alive:f.alive,facing:f.facing,aim:+f.aim.toFixed(3),
+    hp:Math.round(f.hp*10)/10,hpMax:f.hpMax||100,shield:Math.round(f.shield*10)/10,alive:f.alive,facing:f.facing,aim:+f.aim.toFixed(3),
+    spawnProtectT:Math.round((f.spawnProtectT||0)*100)/100,
+    shieldRegenT:Math.round((f.shieldRegenT||0)*100)/100,
+    meleeT:Math.round((f.meleeT||0)*1000)/1000,meleeDur:f.meleeDur||0.46,
+    meleeCd:Math.round((f.meleeCd||0)*100)/100,
+    swordModel:swordModelFor(f),
+    autoSword:isHumanFighter(f)?autoSwordEnabledFor(f):null,
     weapon:f.weapon,kills:f.kills,deaths:f.deaths,team:f.team,remote:!!f.remote,isBoss:!!f.isBoss,
     bossKind:f.bossKind,featureScale:f.featureScale||1,invisibleT:f.invisibleT||0,streak:f.streak||0,turretId:f.turretId||null,vehicleId:f.vehicleId||null,
     inv:Object.fromEntries(Object.entries(f.inv).map(([id,v])=>[id,{mag:v.mag,reserve:v.reserve===Infinity?9999:v.reserve,dur:v.dur,rarity:v.rarity||"common"}]))};
@@ -2665,8 +2761,24 @@ function ensureGuestMatch(msg){
   startGame(msg.map,msg.mode);
   if(P.lan.effectiveDifficulty)state.matchDifficulty=P.lan.effectiveDifficulty;
   const host=state.fighters.find(f=>!f.isPlayer);
-  if(host){host.remote=true;host.name=msg.hostName||"Anfitrião";if(msg.hostLook)host.look=sanitizeCustom(msg.hostLook);}
+  if(host){host.remote=true;host.name=msg.hostName||"Anfitrião";if(msg.hostLook)host.look=sanitizeCustom(msg.hostLook);
+    host.character=host.look.character;host.skin=host.look.skin;
+    host.body=host.look.primary;host.accent=host.look.detail;host.visor=host.look.visor;
+    host.swordModel=msg.swordModel?sanitizeSwordModel(msg.swordModel):host.look.sword;
+    if(typeof msg.autoSword==="boolean")host.autoSword=msg.autoSword;
+    applyHumanSpawn(host); // nasceu como bot: vira humano (100/3s)
+  }
   notice("Conectado ao anfitrião · partida local","#51ff8a",3.5);
+}
+function applySnapSword(f,sf){
+  if(sf.spawnProtectT!=null)f.spawnProtectT=sf.spawnProtectT;
+  if(sf.shieldRegenT!=null)f.shieldRegenT=sf.shieldRegenT;
+  if(sf.meleeDur!=null)f.meleeDur=sf.meleeDur;
+  if(sf.meleeT!=null)f.meleeT=sf.meleeT;
+  if(sf.meleeCd!=null)f.meleeCd=sf.meleeCd;
+  if("swordModel" in sf)
+    f.swordModel=(sf.swordModel&&SWORD_IDS.includes(sf.swordModel))?sf.swordModel:null;
+  if(typeof sf.autoSword==="boolean")f.autoSword=sf.autoSword;
 }
 function applySnapshot(msg){
   ensureGuestMatch(msg);
@@ -2688,6 +2800,7 @@ function applySnapshot(msg){
       if(Math.hypot(dx,dy)>260){f.x=sf.x;f.y=sf.y;}
       else{f.x+=dx*0.28;f.y+=dy*0.28;}
       f.hp=sf.hp;f.shield=sf.shield;f.alive=sf.alive;f.kills=sf.kills;f.deaths=sf.deaths;
+      applySnapSword(f,sf);
       f.turretId=sf.turretId||null;f.vehicleId=sf.vehicleId||null;
       f.inv=sf.inv;for(const id of Object.keys(f.inv))if(f.inv[id].reserve>=9999)f.inv[id].reserve=Infinity;
       if(f.inv[sf.weapon])f.weapon=sf.weapon;
@@ -2695,6 +2808,7 @@ function applySnapshot(msg){
     }
     f.name=sf.name;f.look=sanitizeCustom(sf.look||f.look);f.x=sf.x;f.y=sf.y;f.vx=sf.vx;f.vy=sf.vy;
     f.hp=sf.hp;f.hpMax=sf.hpMax;f.shield=sf.shield;f.alive=sf.alive;f.facing=sf.facing;f.aim=sf.aim;
+    applySnapSword(f,sf);
     f.weapon=sf.weapon;f.kills=sf.kills;f.deaths=sf.deaths;f.team=sf.team;f.isBoss=sf.isBoss;
     f.featureScale=sf.featureScale||1;f.invisibleT=sf.invisibleT||0;f.streak=sf.streak||0;
     if(sf.isBoss&&!f.bossDef)f.bossDef=bossDef(sf.bossKind);
@@ -2750,9 +2864,11 @@ function handleLanMessage(msg){
     P.lan.connected=true;P.lan.remoteName=msg.name||"Jogador 2";P.lan.remoteLook=msg.look||null;
     P.lan.remoteAimAssist=AIM_ASSIST_LEVELS[msg.aimAssist]?msg.aimAssist:null;
     P.lan.remoteDifficulty=DIFFICULTY[msg.difficulty]?msg.difficulty:null;
+    applyRemoteSwordConfig(msg);
     P.lan.effectiveDifficulty=lanEffectiveDifficulty();
     sendLan({type:"welcome",name:"Gabriel",look:settings.custom,map:P.lan.map,mode:P.lan.mode,players:2,
-      aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty});
+      aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty,
+      autoSword:settings.autoSword,swordModel:settings.custom.sword});
     syncLanRoomInfo();
     setLanStatus("connected","Jogador 2 conectado ✓","Sala pronta: "+lanSelectedMap().name+" · "+lanSelectedMode().name+". Toque em INICIAR COM JOGADOR 2.");
     if(state.mode==="localMulti")renderLocal();
@@ -2761,6 +2877,8 @@ function handleLanMessage(msg){
     P.lan.connected=true;P.lan.remoteName=msg.name||"Anfitrião";P.lan.remoteLook=msg.look||null;
     P.lan.remoteAimAssist=AIM_ASSIST_LEVELS[msg.aimAssist]?msg.aimAssist:null;
     P.lan.remoteDifficulty=DIFFICULTY[msg.difficulty]?msg.difficulty:null;
+    if(typeof msg.autoSword==="boolean")P.lan.remoteAutoSword=msg.autoSword;
+    if(msg.swordModel)P.lan.remoteSwordModel=sanitizeSwordModel(msg.swordModel);
     if(DIFFICULTY[msg.effectiveDifficulty])P.lan.effectiveDifficulty=msg.effectiveDifficulty;
     if(msg.map)P.lan.map=msg.map;if(msg.mode)P.lan.mode=msg.mode;
     setLanStatus("connected","Conectado ao anfitrião ✓","Aguardando o anfitrião iniciar: "+lanSelectedMap().name+" · "+lanSelectedMode().name+".");
@@ -2771,6 +2889,7 @@ function handleLanMessage(msg){
   }else if(msg.type==="assist"&&P.lan.role==="host"){
     P.lan.remoteAimAssist=AIM_ASSIST_LEVELS[msg.aimAssist]?msg.aimAssist:null;
     P.lan.remoteDifficulty=DIFFICULTY[msg.difficulty]?msg.difficulty:null;
+    applyRemoteSwordConfig(msg);
     refreshLanDifficulty();
     if(state.mode==="localMulti")renderLocal();
   }else if(msg.type==="difficulty"&&P.lan.role==="guest"){
@@ -2783,6 +2902,7 @@ function handleLanMessage(msg){
     const f=state.fighters.find(x=>x.remote);
     if(f)f.remoteInput=Object.assign({},f.remoteInput||{},msg.input||{});
     P.lan.lastInput=msg.input;
+    applyRemoteSwordConfig(msg);
   }else if(msg.type==="start"&&P.lan.role==="guest"){
     ensureGuestMatch(msg);
   }else if(msg.type==="snap"&&P.lan.role==="guest"){
@@ -2818,7 +2938,8 @@ function pollLan(){
     }else if(ev.type==="connected"){
       if(P.lan.role==="guest"){
         setLanStatus("connecting","Anfitrião encontrado — confirmando código…","Quase lá: validando a entrada na sala.");
-        sendLan({type:"hello",name:"Jogador 2",look:settings.custom,aimAssist:settings.aimAssist,difficulty:settings.difficulty});
+        sendLan({type:"hello",name:"Jogador 2",look:settings.custom,aimAssist:settings.aimAssist,difficulty:settings.difficulty,
+          autoSword:settings.autoSword,swordModel:settings.custom.sword});
         if(state.mode==="localMulti")renderLocal();
       }
     }else if(ev.type==="peer_joined"){
@@ -2879,7 +3000,8 @@ function updateGuest(dt){
   pollLan();
   if(state.mode!=="playing")return true;
   P.lan.inputT-=dt;
-  if(P.lan.inputT<=0){sendLan({type:"input",input:guestInput()});P.lan.inputT=1/20;}
+  if(P.lan.inputT<=0){sendLan({type:"input",input:guestInput(),
+    autoSword:settings.autoSword,swordModel:settings.custom.sword});P.lan.inputT=1/20;}
   // previsão local do próprio personagem; bots/dano/objetivos vêm do host
   if(player&&player.alive){
     const move=playerMoveInput();
@@ -2897,8 +3019,17 @@ function updateGuest(dt){
     if(touch.aimJoy.active&&touch.aimJoy.mag>0.18){player.aim=touch.aimJoy.angle;player.facing=Math.cos(player.aim)>=0?1:-1;}
     if(aim.active)updateAimFromScreen(aim.x,aim.y);
     updateFighterTimers(player,dt);
+    if(player.meleeT>0)player.meleeT=Math.max(0,player.meleeT-dt);
+    if(player.meleeCd>0)player.meleeCd-=dt;
   }
-  for(const f of state.fighters)if(f!==player&&f.alive){f.x+=f.vx*dt;f.y+=f.vy*dt;advanceRunPhase(f,dt);}
+  for(const f of state.fighters)if(f!==player&&f.alive){f.x+=f.vx*dt;f.y+=f.vy*dt;advanceRunPhase(f,dt);
+    // imunidade/espera/espada descem entre snapshots; vida/escudo só
+    // mudam pelo snapshot do anfitrião (autoritaivo, sem regen local)
+    if(f.spawnProtectT>0)f.spawnProtectT-=dt;
+    if(f.shieldRegenT>0)f.shieldRegenT-=dt;
+    if(f.meleeT>0)f.meleeT=Math.max(0,f.meleeT-dt);
+    if(f.meleeCd>0)f.meleeCd-=dt;
+  }
   for(const b of state.bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;}
   for(const n of P.notices)n.t-=dt;
   P.notices=P.notices.filter(n=>n.t>0);
@@ -2962,6 +3093,8 @@ window.SaltoFeatures={
   adjustDamage,beforeKill,afterKill,afterPickup,bulletHitSolid,bulletHitEntity,explosionHit,damageCover,
   updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,handleBack,showMissionBriefing,onAimAssistChanged,refreshLanDifficulty,lanEffectiveDifficulty,lanDifficultyNote,useButtonShouldShow,updateUseButton,
   lanAvailable,hostLan,joinLan,closeLan,startLanMatch,startSoloFromLan,openLanPicker,closeLanPicker,startLanDiscovery,stopLanDiscovery,snapshot,applySnapshot,handleLanMessage,pollLan,
+  AUTO_SWORD,OFFENSIVE_ABILITIES,meleeStats,autoSwordEnabledFor,autoSwordTarget,tryAutoSword,doMelee,
+  onSwordConfigChanged,applyRemoteSwordConfig,fighterSnap,setupLanMatch,ensureGuestMatch,
   setupPrivateWorld,nearestUsable,nearestEquipment,interactPromptState,equipmentHudState,drawEquipmentHud,drawInteractPrompt,equipmentDistance,equipmentRadius,TURRET_USE_RADIUS,MECHA_USE_RADIUS,abilityFor,onStartGame,onEndMatch,turretCardHTML,drawTurret,exitTurret,updateTurrets,fireTurret,
   mechaCardHTML,drawVehicle,drawMecha:drawVehicle,updateVehicles,fireMecha,enterMecha,exitMecha,mechaCannon,mechaLegPose,
   TURRET_USE_TIME,TURRET_RECHARGE_TIME,TURRET_HP,TURRET_RESPAWN_TIME,TURRET_DAMAGE,TURRET_FIRE_CD,

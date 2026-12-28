@@ -1,16 +1,23 @@
-# SALTO ZERO — v0.9.1-beta.1 (beta na i3-Store)
+# SALTO ZERO — v0.9.2-beta.1 (beta na i3-Store)
 
-Novidades da v0.9.1: Configurações sem palavras cortadas; voltar do
-Android (gesto/botão) pausa em partida, volta de tela fora dela e pede
-confirmação para sair no menu; botão USAR só aparece no raio de
-mecha/torreta (fantasma tracejado no editor); assistência de mira
-configurável Desligada/Leve/Normal/Forte/Muito forte com magnetismo,
-cone, fricção, acompanhamento, alvo estável e sinal no "+"; nova
-dificuldade Muito difícil com trava justa (Forte só Difícil/Muito
-difícil perguntando qual jogar, Muito forte só Muito difícil mudando
-sozinho, baixar assistência destrava). No LAN cada um usa a própria
-assistência e os bots usam a maior dificuldade exigida pelos dois,
-mostrada no lobby. Save v0.9 migra com assistência Normal.
+Novidades da v0.9.2: Assistência Preditiva 2.0 (previsão balística real
+do ponto de interceptação, trava suave no peito segurando a mira,
+magnetismo limitado do projétil, cone dinâmico, tiro estável, acerto
+por raspão só do jogador e alvo por chance real; régua subida — Leve ≈
+Normal antiga, Normal ≈ Forte antiga + previsão — mantendo as travas de
+dificuldade da v0.9.1) e fim do círculo verde ao redor do inimigo (fica
+só o "+" verde). Bots humanizados (erro mínimo obrigatório por rajada,
+menos previsão, giro/reação/pausas mais humanos, teto de foco no humano
+e pequeno desconto de dano bot→humano no Difícil/Muito difícil);
+pistola/rifle derretem o escudo de bot mais rápido; modo Qualidade mais
+leve (resolução interna limitada e qualidade dinâmica rápida). Humanos
+(local e LAN) nascem/renascem com escudo 100 e imunidade de 3s com aura
+laranja segunda pele, regenerando escudo/vida após 5s sem dano. Espada
+automática configurável (ligada por padrão; ligada some o botão ESPADA,
+desligada ele volta, fantasma no editor) e coleção de 12 espadas/foices
+chunky na Personalização (mesmo dano/alcance/recarga, lâmina rígida).
+Save da v0.9.1 preservado: espada automática entra ligada e a espada
+começa na Básica Aurora.
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
@@ -23,8 +30,9 @@ na popa), com 12 salas separadas por paredes de
 verdade, portas planas 2D que abrem para cima com sensor
 vermelho/amarelo/verde, elevadores, câmaras de descompressão e gravidade
 baixa fora do casco. A aura só aparece ao coletar kit médico (verde,
-regenerando), ao coletar escudo (azul) e quando o escudo absorve dano no
-impacto — nunca permanente — seguindo o corpo como uma segunda pele. Os
+regenerando), ao coletar escudo (azul), quando o escudo absorve dano no
+impacto e na imunidade de nascimento do humano (laranja, 3s) — nunca
+permanente — seguindo o corpo como uma segunda pele. Os
 eventos de cada mapa têm efeito inconfundível no mapa, mas o aviso virou
 uma pílula bem pequena no canto esquerdo (ícone, nome curto, segundos e
 barrinha), sem cobrir a ação. Não há teleportes/portais em nenhum mapa:
@@ -37,7 +45,7 @@ ciborgue e ninja) foram reconstruídos como combatentes 2D de perfil,
 desenhados e animados por um rig articulado em código, com mira 360° de
 verdade; os bots são o elenco inteiro com personalidades próprias e dá
 para personalizar personagem, skin, cores, acessórios, padrões, rastro do
-propulsor e skins de armas. Personagens, armas e itens não dependem mais
+propulsor, skins de armas e a espada/foice da coleção de 12 modelos chunky. Personagens, armas e itens não dependem mais
 de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
 
 ## Arquitetura (e por quê)
