@@ -1,4 +1,16 @@
-# SALTO ZERO — v0.9.0-beta.1 (publicado na i3-Store em 2026-12-28)
+# SALTO ZERO — v0.9.1-beta.1 (beta na i3-Store)
+
+Novidades da v0.9.1: Configurações sem palavras cortadas; voltar do
+Android (gesto/botão) pausa em partida, volta de tela fora dela e pede
+confirmação para sair no menu; botão USAR só aparece no raio de
+mecha/torreta (fantasma tracejado no editor); assistência de mira
+configurável Desligada/Leve/Normal/Forte/Muito forte com magnetismo,
+cone, fricção, acompanhamento, alvo estável e sinal no "+"; nova
+dificuldade Muito difícil com trava justa (Forte só Difícil/Muito
+difícil perguntando qual jogar, Muito forte só Muito difícil mudando
+sozinho, baixar assistência destrava). No LAN cada um usa a própria
+assistência e os bots usam a maior dificuldade exigida pelos dois,
+mostrada no lobby. Save v0.9 migra com assistência Normal.
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,

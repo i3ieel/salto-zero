@@ -15,6 +15,11 @@
 /* USAR aceso perto de equipamento livre ou dentro dele (sair) */
 #btnUse.use-ready,#btnUse.use-exit{border-color:#51ff8a;color:#eafff0;background:radial-gradient(circle at 35% 30%,rgba(81,255,138,.55),rgba(10,80,40,.72));box-shadow:0 0 0 2px rgba(81,255,138,.75),0 0 18px rgba(81,255,138,.65);opacity:1;animation:usePulse 1.15s ease-in-out infinite}
 #btnUse.use-blocked{border-color:rgba(255,138,92,.8);filter:grayscale(.35);opacity:.62!important}
+/* USAR só quando precisa: fora do raio some suavemente e não recebe
+   toque; dentro do raio/dentro do equipamento aparece. No editor de
+   controles vira fantasma tracejado/translúcido, ainda arrastável. */
+#btnUse.use-hidden{opacity:0!important;transform:translate(-50%,-50%) scale(.72);pointer-events:none!important}
+#touchUI.editing #btnUse.use-hidden{opacity:.42!important;transform:translate(-50%,-50%) scale(1);pointer-events:auto!important;outline:2px dashed rgba(81,255,138,.95);outline-offset:3px;background:radial-gradient(circle at 35% 30%,rgba(81,255,138,.28),rgba(10,80,40,.35))}
 @keyframes usePulse{50%{box-shadow:0 0 0 3px rgba(81,255,138,.95),0 0 26px rgba(81,255,138,.9)}}
 .action-btn.cooling{filter:grayscale(.65);opacity:.48!important}
 .wcard{position:relative}

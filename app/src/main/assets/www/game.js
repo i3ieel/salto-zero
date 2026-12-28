@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.0-beta.1 — arena shooter 2D original.
+/* SALTO ZERO v0.9.1-beta.1 — arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -118,7 +118,7 @@ const modeById=id=>MODES.find(m=>m.id===id)||MODES[0];
 let settings={volume:80,mute:false,music:true,musicVolume:55,camera:"normal",
   btnSize:100,btnOpacity:55,controlScheme:"arrows",aimMode:"joystick",
   mapChoice:"aurora",lastMap:"aurora",modeChoice:"arena",
-  quality:"quality",vibration:true,showFps:false,dmgNumbers:true,difficulty:"normal",
+  quality:"quality",vibration:true,showFps:false,dmgNumbers:true,difficulty:"normal",aimAssist:"normal",
   custom:Object.assign({},DEFAULT_CUSTOM),
   layout:JSON.parse(JSON.stringify(DEFAULT_LAYOUT))};
 let best=null;
@@ -136,7 +136,15 @@ if(!["quality","performance"].includes(settings.quality))settings.quality="quali
 if(typeof settings.vibration!=="boolean")settings.vibration=true;
 if(typeof settings.showFps!=="boolean")settings.showFps=false;
 if(typeof settings.dmgNumbers!=="boolean")settings.dmgNumbers=true;
-if(!["facil","normal","dificil"].includes(settings.difficulty))settings.difficulty="normal";
+if(!["facil","normal","dificil","muitoDificil"].includes(settings.difficulty))settings.difficulty="normal";
+if(!["desligada","leve","normal","forte","muitoForte"].includes(settings.aimAssist))settings.aimAssist="normal";
+// Migração v0.9 -> v0.9.1: save antigo não tinha aimAssist, então entra
+// "normal" (sem punir quem já jogava) e a dificuldade salva continua
+// válida. Combinação impossível vinda de save adulterado/corrompido:
+// baixa a assistência para Normal em vez de subir a dificuldade sozinho.
+if((settings.aimAssist==="forte"&&!["dificil","muitoDificil"].includes(settings.difficulty))||
+   (settings.aimAssist==="muitoForte"&&settings.difficulty!=="muitoDificil"))
+  settings.aimAssist="normal";
 settings.layout=settings.layout||{};
 const hadAimJoy=!!settings.layout.aimJoy;
 for(const k of Object.keys(DEFAULT_LAYOUT)){
@@ -221,11 +229,99 @@ const DIFFICULTY={
   dificil:{id:"dificil",label:"Difícil",reaction:[0.24,0.45],errorMul:0.78,pause:[0.32,0.68],burst:[0.60,1.25],
            leadMul:0.80,turnRate:4.6,extraSpreadMul:0.8,aggressionMul:1.08,accuracyMul:1.04,
            fireAngle:0.20,playerScoreMul:1.35,maxAttackersOnPlayer:3},
+  // Novo degrau acima do Difícil (v0.9.1): bots reagem/preveem um pouco
+  // melhor e pausam menos, mas com teto justo — sem vida/dano maiores,
+  // sem precisão perfeita e sem todo mundo focando só no jogador.
+  muitoDificil:{id:"muitoDificil",label:"Muito difícil",reaction:[0.18,0.36],errorMul:0.62,pause:[0.24,0.54],burst:[0.68,1.35],
+           leadMul:0.90,turnRate:5.0,extraSpreadMul:0.68,aggressionMul:1.14,accuracyMul:1.08,
+           fireAngle:0.21,playerScoreMul:1.20,maxAttackersOnPlayer:3},
 };
-function difficultyConfig(){return DIFFICULTY[settings.difficulty]||DIFFICULTY.normal;}
+const DIFFICULTY_ORDER=["facil","normal","dificil","muitoDificil"];
+const AIM_ASSIST_LEVELS={
+  desligada:{id:"desligada",label:"Desligada",strength:0,maxCorrection:0,coneBasePx:0,minCone:0,maxCone:0,
+             friction:0,tracking:0,stickyTime:0,minDifficulty:"facil"},
+  leve:{id:"leve",label:"Leve",strength:0.55,maxCorrection:0.045,coneBasePx:46,minCone:0.035,maxCone:0.10,
+        friction:0.25,tracking:0.20,stickyTime:0.35,minDifficulty:"facil"},
+  normal:{id:"normal",label:"Normal",strength:0.68,maxCorrection:0.065,coneBasePx:58,minCone:0.042,maxCone:0.125,
+          friction:0.45,tracking:0.38,stickyTime:0.55,minDifficulty:"facil"},
+  forte:{id:"forte",label:"Forte",strength:0.82,maxCorrection:0.088,coneBasePx:74,minCone:0.052,maxCone:0.155,
+         friction:0.68,tracking:0.58,stickyTime:0.80,minDifficulty:"dificil"},
+  muitoForte:{id:"muitoForte",label:"Muito forte",strength:0.92,maxCorrection:0.115,coneBasePx:92,minCone:0.062,maxCone:0.19,
+              friction:0.85,tracking:0.75,stickyTime:1.05,minDifficulty:"muitoDificil"},
+};
+function aimAssistConfig(){return AIM_ASSIST_LEVELS[settings.aimAssist]||AIM_ASSIST_LEVELS.normal;}
+function difficultyAllowedForAssist(difficulty,assist){
+  const cfg=AIM_ASSIST_LEVELS[assist]||AIM_ASSIST_LEVELS.normal;
+  return DIFFICULTY_ORDER.indexOf(difficulty)>=DIFFICULTY_ORDER.indexOf(cfg.minDifficulty);
+}
+function assistDifficultyComboValid(assist,difficulty){
+  return !!AIM_ASSIST_LEVELS[assist]&&!!DIFFICULTY[difficulty]&&
+    difficultyAllowedForAssist(difficulty,assist);
+}
+// Dificuldade efetiva da partida: normalmente a das Configurações; no LAN
+// o anfitrião pode elevar (state.matchDifficulty) para compensar a
+// assistência mais forte entre os dois jogadores — trava visível, sem
+// aumento escondido além da dificuldade mostrada.
+function effectiveDifficultyId(){
+  const v=(typeof state!=="undefined"&&state&&state.matchDifficulty)||settings.difficulty;
+  return DIFFICULTY[v]?v:"normal";
+}
+function difficultyConfig(){return DIFFICULTY[effectiveDifficultyId()]||DIFFICULTY.normal;}
+function refreshMatchDifficulty(){
+  if(typeof state==="undefined"||!state)return;
+  if(window.SaltoFeatures&&SaltoFeatures.refreshLanDifficulty&&SaltoFeatures.refreshLanDifficulty())return;
+  state.matchDifficulty=settings.difficulty;
+}
 function setDifficulty(v){
-  if(!DIFFICULTY[v])return;
-  settings.difficulty=v;save();syncDifficultyUI();
+  if(!DIFFICULTY[v])return false;
+  if(!difficultyAllowedForAssist(v,settings.aimAssist)){
+    showGameModal({title:"Dificuldade travada",
+      text:"Com a assistência "+aimAssistConfig().label+", a dificuldade "+DIFFICULTY[v].label+
+        " fica travada para manter o desafio justo. Reduza a assistência de mira para Normal, Leve ou Desligada para liberar esta dificuldade.",
+      buttons:[{label:"ENTENDI",primary:true}]});
+    syncDifficultyUI();syncAimAssistUI();
+    return false;
+  }
+  settings.difficulty=v;save();refreshMatchDifficulty();syncDifficultyUI();syncAimAssistUI();
+  return true;
+}
+function applyAimAssistChoice(assist,difficulty){
+  if(!assistDifficultyComboValid(assist,difficulty))return false;
+  settings.aimAssist=assist;settings.difficulty=difficulty;
+  aimAssistSticky={target:null,until:0};
+  save();refreshMatchDifficulty();syncDifficultyUI();syncAimAssistUI();
+  if(window.SaltoFeatures&&SaltoFeatures.onAimAssistChanged)SaltoFeatures.onAimAssistChanged();
+  return true;
+}
+// Escolha nas Configurações, com a mecânica exata do Gabriel:
+// Desligada-Normal em qualquer dificuldade; Forte só Difícil/Muito
+// difícil (pergunta qual); Muito forte só Muito difícil (muda sozinho).
+function requestAimAssist(v){
+  if(!AIM_ASSIST_LEVELS[v])return false;
+  if(v===settings.aimAssist){syncAimAssistUI();return true;}
+  if(v==="forte"){
+    showGameModal({title:"Assistência Forte",
+      text:"Sua mira vai receber mais ajuda. Para manter o desafio justo, a assistência Forte só funciona nas dificuldades Difícil ou Muito difícil — Fácil e Normal ficam travadas. Qual você quer jogar?",
+      buttons:[
+        {label:"DIFÍCIL",primary:settings.difficulty!=="muitoDificil",
+         onClick:()=>applyAimAssistChoice("forte","dificil")},
+        {label:"MUITO DIFÍCIL",primary:settings.difficulty==="muitoDificil",
+         onClick:()=>applyAimAssistChoice("forte","muitoDificil")},
+        {label:"CANCELAR",onClick:()=>syncAimAssistUI()},
+      ]});
+    return false;
+  }
+  if(v==="muitoForte"){
+    showGameModal({title:"Assistência Muito forte",
+      text:"Sua mira vai receber a ajuda máxima. Para manter o desafio justo, a assistência Muito forte só funciona na dificuldade Muito difícil. Ao confirmar, o jogo mudará a dificuldade automaticamente e travará as mais baixas.",
+      buttons:[
+        {label:"CANCELAR",onClick:()=>syncAimAssistUI()},
+        {label:"CONFIRMAR",primary:true,
+         onClick:()=>applyAimAssistChoice("muitoForte","muitoDificil")},
+      ]});
+    return false;
+  }
+  return applyAimAssistChoice(v,settings.difficulty);
 }
 
 // ---------------------------------------------------------------- câmera além dos limites
@@ -312,21 +408,18 @@ function updateCamera(dt){
 }
 
 // ---------------------------------------------------------------- mira equilibrada
-// Assistência leve, sem travar: só corrige parte de um erro pequeno, com
-// linha de visão livre e dentro do alcance da arma. Não muda a área de
-// acerto, não puxa através de parede e some se o jogador mirar para longe
-// do inimigo. Vale só para o jogador local de cada aparelho (no LAN os
-// dois têm a mesma assistência no próprio celular; o anfitrião não aplica
-// assistência extra no tiro do convidado remoto).
-const AIM_ASSIST={
-  strength:0.55,       // fração do erro angular corrigida
-  maxCorrection:0.045, // teto da correção (rad, ~2,6°)
-  coneBasePx:46,       // cone ~ tamanho angular do alvo nesta distância
-  minCone:0.035,maxCone:0.10, // limites do cone (rad)
-  minRange:70,
-  joyDeadzone:0.18,joyFireAt:0.38,
-};
-let aimAssistState={target:null,onTarget:false,correction:0,rawAngle:0};
+// Assistência configurável (v0.9.1), sem travar sozinha: magnetismo mais
+// forte, cone maior, fricção ao varrer o alvo, acompanhamento do
+// movimento e alvo estável, sempre com linha de visão livre e dentro do
+// alcance da arma. Não muda dano nem área de acerto, não puxa através de
+// parede e some se o jogador mirar para longe do inimigo. Vale só para o
+// jogador local de cada aparelho; no LAN cada um usa a sua no próprio
+// celular e a dificuldade efetiva dos bots compensa a mais forte.
+// Níveis: Desligada/Leve/Normal em qualquer dificuldade; Forte só em
+// Difícil/Muito difícil; Muito forte só em Muito difícil (trava visível).
+const AIM_ASSIST={minRange:70,joyDeadzone:0.18,joyFireAt:0.38};
+let aimAssistState={target:null,onTarget:false,onTargetFighter:null,correction:0,rawAngle:0,level:"normal",friction:0};
+let aimAssistSticky={target:null,until:0};
 // Curva do joystick de mira: perto do centro o ajuste é fino (curva
 // suave), empurrando até o fim a resposta é total.
 function aimJoyCurve(mag){
@@ -334,31 +427,49 @@ function aimJoyCurve(mag){
   return Math.pow(t,1.3);
 }
 function aimAssistCandidate(rawAngle){
-  if(!player||!player.alive)return null;
+  const cfg=aimAssistConfig();
+  if(!player||!player.alive||cfg.strength<=0)return null;
   const range=Math.min((WEAPONS[player.weapon]||{}).range||900,1050);
+  const now=(typeof state!=="undefined"&&state)?state.time||0:0;
   let best=null,bestScore=1e9;
   for(const o of state.fighters){
     if(o===player||!o.alive||o.invisibleT>0)continue;
     if(player.team!=null&&o.team===player.team)continue;
-    const dx=o.x-player.x,dy=(o.y-10)-(player.y-12);
+    // acompanhamento: mira um pouco à frente do movimento do alvo,
+    // proporcional ao nível (nunca previsão perfeita de bot)
+    const leadT=cfg.tracking*0.16;
+    const tx=o.x+(o.vx||0)*leadT,ty=(o.y-10)+(o.vy||0)*leadT*0.72;
+    const dx=tx-player.x,dy=ty-(player.y-12);
     const dist=Math.hypot(dx,dy);
     if(dist<AIM_ASSIST.minRange||dist>range)continue;
     const diff=angDiff(Math.atan2(dy,dx),rawAngle);
-    const cone=clamp(Math.atan2(AIM_ASSIST.coneBasePx,dist),AIM_ASSIST.minCone,AIM_ASSIST.maxCone);
-    if(Math.abs(diff)>cone)continue;
+    const cone=clamp(Math.atan2(cfg.coneBasePx,dist),cfg.minCone,cfg.maxCone);
+    // alvo estável: quem já estava sendo ajudado ganha cone um pouco
+    // maior por um instante, para a ajuda não pular entre dois inimigos
+    const sticky=aimAssistSticky.target===o&&now<aimAssistSticky.until;
+    if(Math.abs(diff)>cone*(sticky?1.22:1))continue;
     if(!lineOfSight(player.x,player.y-12,o.x,o.y-12))continue; // parede bloqueia
-    const score=Math.abs(diff)/cone+dist/range*0.15;
-    if(score<bestScore){bestScore=score;best={target:o,diff,cone,dist};}
+    let score=Math.abs(diff)/cone+dist/range*0.15;
+    if(sticky)score-=0.34; // preferência forte pelo alvo atual
+    if(score<bestScore){bestScore=score;best={target:o,diff,cone,dist,sticky};}
+  }
+  if(best){
+    aimAssistSticky={target:best.target,until:now+cfg.stickyTime};
+  }else if(now>=aimAssistSticky.until){
+    aimAssistSticky={target:null,until:0};
   }
   return best;
 }
 function applyAimAssist(rawAngle){
+  const cfg=aimAssistConfig();
   const c=aimAssistCandidate(rawAngle);
-  if(!c)return {angle:rawAngle,target:null,correction:0};
-  const fall=1-Math.abs(c.diff)/c.cone*0.35;
-  const correction=clamp(c.diff*AIM_ASSIST.strength*fall,
-    -AIM_ASSIST.maxCorrection,AIM_ASSIST.maxCorrection);
-  return {angle:rawAngle+correction,target:c.target,correction};
+  if(!c)return {angle:rawAngle,target:null,correction:0,friction:0,level:cfg.id};
+  const fall=1-Math.abs(c.diff)/c.cone*0.28;
+  const correction=clamp(c.diff*cfg.strength*fall,-cfg.maxCorrection,cfg.maxCorrection);
+  // fricção: quanto mais perto do centro do alvo, mais a varredura do
+  // joystick desacelera naquele ponto (não passa do boneco sem querer)
+  const friction=cfg.friction*(1-clamp(Math.abs(c.diff)/c.cone,0,1));
+  return {angle:rawAngle+correction,target:c.target,correction,friction,level:cfg.id};
 }
 // O "+" está sobre um inimigo? (raio da mira final, com LOS e alcance)
 function crosshairOnTarget(angle){
@@ -381,9 +492,9 @@ function crosshairOnTarget(angle){
   return best;
 }
 // Mira local por frame: suavização angular do joystick (ajuste fino perto
-// do centro, resposta rápida empurrando longe ou virando de uma vez) +
-// assistência leve. A mira "crua" fica em player._aimRaw; player.aim é a
-// mira final usada no tiro e no "+".
+// do centro, resposta rápida empurrando longe) + fricção perto do alvo +
+// assistência do nível escolhido. A mira "crua" fica em player._aimRaw;
+// player.aim é a mira final usada no tiro e no "+".
 function updateLocalAim(dt){
   if(!player||!player.alive)return aimAssistState;
   if(player._aimRaw==null)player._aimRaw=player.aim;
@@ -393,9 +504,11 @@ function updateLocalAim(dt){
     const target=joy.targetAngle==null?joy.angle:joy.targetAngle;
     const diff=angDiff(target,player._aimRaw);
     const curve=aimJoyCurve(joy.mag);
-    // virada grande = rápida; correção pequena = fina e estável
+    // virada grande = rápida; correção pequena = fina e estável;
+    // fricção da assistência segura a varredura ao passar pelo alvo
     const fine=0.55+0.45*Math.min(1,Math.abs(diff)/0.6);
-    const rate=(5+34*Math.pow(curve,1.6))*fine;
+    const friction=clamp(aimAssistState.friction||0,0,0.85);
+    const rate=(5+34*Math.pow(curve,1.6))*fine*(1-friction*0.62);
     player._aimRaw+=diff*(1-Math.exp(-rate*Math.max(0,Math.min(dt||0,0.1))));
     player._aimRaw=Math.atan2(Math.sin(player._aimRaw),Math.cos(player._aimRaw));
     joy.angle=player._aimRaw;
@@ -404,12 +517,13 @@ function updateLocalAim(dt){
   if(!aiming)player._aimRaw=player.aim; // sem entrada de mira, crua = atual
   const assisted=aiming&&!player.turretId
     ?applyAimAssist(player._aimRaw)
-    :{angle:player._aimRaw,target:null,correction:0};
+    :{angle:player._aimRaw,target:null,correction:0,friction:0,level:settings.aimAssist};
   player.aim=assisted.angle;
   player.facing=Math.cos(player.aim)>=0?1:-1;
   const on=crosshairOnTarget(player.aim);
   aimAssistState={target:assisted.target,onTarget:!!on,onTargetFighter:on,
-    correction:assisted.correction,rawAngle:player._aimRaw};
+    correction:assisted.correction,rawAngle:player._aimRaw,
+    level:assisted.level,friction:assisted.friction||0};
   return aimAssistState;
 }
 
@@ -2609,7 +2723,7 @@ function drawCharacterHero(c,look,x,feetY,height,fighter){
 }
 const MATCH={duration:300};
 const state={
-  mode:"splash", matchMode:"arena",
+  mode:"splash", matchMode:"arena", matchDifficulty:null,
   time:0, timeLeft:MATCH.duration, shake:0, hitmark:0, killmark:0, dmgDir:null, dmgT:0,
   fighters:[], bullets:[], particles:[], texts:[], pickups:[], feed:[], fx:[],
   cam:{x:WORLD.w/2,y:WORLD.h/2}, tie:false, winner:null, winnerTeam:null,
@@ -2826,7 +2940,8 @@ window.addEventListener("keydown",e=>{
     const num=parseInt(k,10);
     if(!isNaN(num))selectWeapon(player,ownedWeapons(player)[num===0?9:num-1]);
   }
-  if(k==="p"||k==="escape"){
+  if(k==="escape"){handleAndroidBack();}
+  else if(k==="p"){
     if(layoutEditing)closeLayoutEditor();
     else if(state.mode==="playing")pauseGame();
     else if(state.mode==="paused"&&!$("settings").classList.contains("hidden"))closeSettings();
@@ -2932,6 +3047,7 @@ function controlAtPoint(x,y){
     if(key==="joystick"||key==="aimJoy")continue;
     const el=$(CONTROL_ELS[key]);
     if(!el||el.style.display==="none")continue;
+    if(key==="use"&&el.classList.contains("use-hidden")&&!layoutEditing)continue;
     const r=el.getBoundingClientRect(),pad=12;
     if(x>=r.left-pad&&x<=r.right+pad&&y>=r.top-pad&&y<=r.bottom+pad)return key;
   }
@@ -3024,6 +3140,7 @@ function bindTouchControls(){
         return;
       }
       if(state.mode!=="playing")return;
+      if(key==="use"&&el.classList.contains("use-hidden"))return;
       if(key==="joystick"){
         activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:"joystick"});
         touch.joyPointerId=e.pointerId;
@@ -3061,6 +3178,86 @@ function show(id){
   ["menu","how","settings","pause","end","mapSelect","modeSelect","customize","campaign","profile","localMulti","dialogue"]
     .forEach(s=>{const el=$(s);if(el)el.classList.toggle("hidden",s!==id);});
 }
+// ---- card próprio do jogo (sair / assistência / avisos) ----
+let gameModalState=null;
+function showGameModal(opts){
+  const modal=$("gameModal");if(!modal)return false;
+  gameModalState=opts||{};
+  $("gameModalTitle").textContent=gameModalState.title||"";
+  $("gameModalText").textContent=gameModalState.text||"";
+  const host=$("gameModalButtons");host.innerHTML="";
+  if(Array.isArray(host.children))host.children.length=0;
+  for(const b of gameModalState.buttons||[{label:"OK",primary:true}]){
+    const btn=document.createElement("button");
+    btn.type="button";btn.className="btn"+(b.primary?" primary":"");
+    btn.textContent=b.label;
+    btn.addEventListener("click",()=>{
+      initAudio();closeGameModal();
+      if(b.onClick)b.onClick();
+      SFX.ui();
+    });
+    host.appendChild(btn);
+  }
+  modal.classList.remove("hidden");
+  return true;
+}
+function closeGameModal(){
+  const modal=$("gameModal");if(modal)modal.classList.add("hidden");
+  const was=gameModalState;gameModalState=null;
+  return was;
+}
+function gameModalOpen(){
+  const modal=$("gameModal");
+  return !!(modal&&!modal.classList.contains("hidden"));
+}
+let exitRequested=false;
+function exitGame(){
+  exitRequested=true;save();
+  try{
+    if(window.SaltoZeroAndroid&&SaltoZeroAndroid.exitApp){SaltoZeroAndroid.exitApp();return true;}
+  }catch(e){}
+  try{window.close();}catch(e){}
+  return true;
+}
+function confirmExitGame(){
+  showGameModal({title:"Sair do SALTO ZERO?",
+    text:"Você quer mesmo sair do jogo? Seu progresso, campanha, perfil e configurações ficam salvos neste aparelho.",
+    buttons:[
+      {label:"FICAR",primary:true},
+      {label:"SAIR",onClick:exitGame},
+    ]});
+}
+// ---- voltar do Android (gesto e botão) ----
+// Regra do Gabriel: em partida abre a pausa e não fecha; fora de partida
+// volta à tela anterior; na tela principal pergunta se quer mesmo sair.
+// Sempre retorna true (tratado) para o wrapper nunca fechar direto; sair
+// de verdade só pelo botão SAIR do card, via ponte nativa exitApp().
+function visibleScreenId(){
+  for(const id of ["dialogue","settings","pause","end","campaign","profile","localMulti","customize","mapSelect","modeSelect","how","menu"]){
+    const el=$(id);if(el&&!el.classList.contains("hidden"))return id;
+  }
+  return null;
+}
+function handleAndroidBack(){
+  initAudio();
+  if(gameModalOpen()){closeGameModal();syncDifficultyUI();syncAimAssistUI();return true;}
+  if(layoutEditing){closeLayoutEditor();return true;}
+  if(window.SaltoFeatures&&SaltoFeatures.handleBack&&SaltoFeatures.handleBack())return true;
+  const screen=visibleScreenId();
+  if(state.mode==="playing"){pauseGame();return true;}
+  if(screen==="settings"){closeSettings();return true;}
+  if(screen==="pause"||state.mode==="paused"){resumeGame();return true;}
+  if(screen==="mapSelect"||state.mode==="mapSelect"){openModeSelect();return true;}
+  if(screen==="modeSelect"||state.mode==="modeSelect"){goMenu();return true;}
+  if(screen==="customize"||state.mode==="customize"){save();goMenu();return true;}
+  if(screen==="how"){goMenu();return true;}
+  if(screen==="end"||state.mode==="ended"){goMenu();return true;}
+  if(screen==="campaign"||screen==="profile"||screen==="localMulti"||screen==="dialogue"){goMenu();return true;}
+  if(state.mode==="splash"){finishSplash();return true;}
+  if(screen==="menu"||state.mode==="menu"){confirmExitGame();return true;}
+  goMenu();return true;
+}
+window.__saltoZeroBack=handleAndroidBack;
 // ---- abertura profissional (tocar pula, some sozinha) ----
 let splashDone=false;
 function finishSplash(){
@@ -3228,6 +3425,7 @@ function startGame(mapId,modeId){
   loadMap(mapId||settings.lastMap||"aurora");
   if(settings.mapChoice!=="random")settings.mapChoice=currentMap.id;
   save();
+  state.matchDifficulty=settings.difficulty;
   resetMatch();
   layoutEditing=false;$("layoutEditor").classList.add("hidden");
   state.mode="playing";show(null);
@@ -3395,14 +3593,31 @@ function syncAimModeUI(){
     b.classList.toggle("active",b.dataset.aim===settings.aimMode));
 }
 function syncControlSchemeUI(){
-  document.querySelectorAll("#setAimMode button").forEach(b=>
-  b.addEventListener("click",()=>{initAudio();setAimMode(b.dataset.aim);SFX.ui();}));
-document.querySelectorAll("#setControlScheme button").forEach(b=>
+  document.querySelectorAll("#setControlScheme button").forEach(b=>
     b.classList.toggle("active",b.dataset.scheme===settings.controlScheme));
 }
 function syncDifficultyUI(){
-  document.querySelectorAll("#setDifficulty button").forEach(b=>
-    b.classList.toggle("active",b.dataset.difficulty===settings.difficulty));
+  document.querySelectorAll("#setDifficulty button").forEach(b=>{
+    const locked=!difficultyAllowedForAssist(b.dataset.difficulty,settings.aimAssist);
+    b.classList.toggle("active",b.dataset.difficulty===settings.difficulty);
+    b.classList.toggle("locked",locked);
+    b.setAttribute("aria-disabled",locked?"true":"false");
+    b.title=locked?"Travada com a assistência "+aimAssistConfig().label+
+      " — reduza a assistência para liberar":"";
+  });
+}
+function syncAimAssistUI(){
+  document.querySelectorAll("#setAimAssist button").forEach(b=>
+    b.classList.toggle("active",b.dataset.aimAssist===settings.aimAssist));
+  const note=$("assistLockNote");
+  if(note){
+    note.textContent=settings.aimAssist==="forte"
+      ?"🔒 Assistência Forte: Fácil e Normal travadas. Baixe a assistência para liberar."
+      :settings.aimAssist==="muitoForte"
+      ?"🔒 Assistência Muito forte: só Muito difícil. Baixe a assistência para liberar as outras dificuldades."
+      :"Forte só em Difícil/Muito difícil · Muito forte só em Muito difícil.";
+  }
+  syncDifficultyUI();
 }
 function syncQualityUI(){
   document.querySelectorAll("#setQuality button").forEach(b=>
@@ -3415,7 +3630,7 @@ function syncSettingsUI(){
   if($("setVibration"))$("setVibration").checked=settings.vibration;
   if($("setFps"))$("setFps").checked=settings.showFps;
   if($("setDmgNumbers"))$("setDmgNumbers").checked=settings.dmgNumbers;
-  syncCameraUI();syncControlSchemeUI();syncAimModeUI();syncQualityUI();syncDifficultyUI();
+  syncCameraUI();syncControlSchemeUI();syncAimModeUI();syncQualityUI();syncDifficultyUI();syncAimAssistUI();
 }
 $("setVolume").addEventListener("input",e=>{settings.volume=+e.target.value;settings.mute=false;$("setMute").checked=false;save();});
 $("setMute").addEventListener("change",e=>{settings.mute=e.target.checked;save();});
@@ -3423,12 +3638,16 @@ $("setMusic").addEventListener("change",e=>{settings.music=e.target.checked;save
 $("setMusicVolume").addEventListener("input",e=>{settings.musicVolume=+e.target.value;save();updateMusicGain();});
 document.querySelectorAll("#setControlScheme button").forEach(b=>
   b.addEventListener("click",()=>{initAudio();setControlScheme(b.dataset.scheme);SFX.ui();}));
+document.querySelectorAll("#setAimMode button").forEach(b=>
+  b.addEventListener("click",()=>{initAudio();setAimMode(b.dataset.aim);SFX.ui();}));
 $("setBtnSize").addEventListener("input",e=>{settings.btnSize=+e.target.value;save();});
 $("setBtnOpacity").addEventListener("input",e=>{settings.btnOpacity=+e.target.value;save();});
 document.querySelectorAll("#setCamera button").forEach(b=>
   b.addEventListener("click",()=>setCamera(b.dataset.cam)));
 document.querySelectorAll("#setDifficulty button").forEach(b=>
-  b.addEventListener("click",()=>{initAudio();setDifficulty(b.dataset.difficulty);SFX.ui();}));
+  b.addEventListener("click",()=>{initAudio();if(setDifficulty(b.dataset.difficulty))SFX.ui();}));
+document.querySelectorAll("#setAimAssist button").forEach(b=>
+  b.addEventListener("click",()=>{initAudio();requestAimAssist(b.dataset.aimAssist);SFX.ui();}));
 document.querySelectorAll("#setQuality button").forEach(b=>
   b.addEventListener("click",()=>{settings.quality=b.dataset.quality;save();syncQualityUI();resize();SFX.ui();}));
 $("setVibration").addEventListener("change",e=>{settings.vibration=e.target.checked;save();if(settings.vibration)vibrate(30);});
@@ -4692,9 +4911,9 @@ function updateBullets(dt){
 // state.event é 100% serializável (sem funções/ciclos): zones/decoys são
 // objetos simples, prontos para o snapshot LAN de features.js.
 const EVENT_WARN_DUR=4;
-const EVENT_INTENSITY={facil:0.65,easy:0.65,normal:1,dificil:1.3,hard:1.3};
+const EVENT_INTENSITY={facil:0.65,easy:0.65,normal:1,dificil:1.3,hard:1.3,muitoDificil:1.45};
 function eventIntensity(){
-  const v=EVENT_INTENSITY[settings.difficulty];
+  const v=EVENT_INTENSITY[effectiveDifficultyId()];
   return typeof v==="number"?v:1;
 }
 function _ev(id,icon,name,desc,color,rgb,dur,danger){
@@ -8203,6 +8422,15 @@ function render(){
       ctx.moveTo(cx,cy-9);ctx.lineTo(cx,cy+9);
       ctx.stroke();
     };
+    // contorno discreto no inimigo que a assistência está segurando
+    const assistTarget=aimAssistState.onTargetFighter||aimAssistState.target;
+    if(assistTarget&&assistTarget.alive&&aimAssistState.level!=="desligada"){
+      const zoom=cameraZoom();
+      const tx=VW/2+(assistTarget.x-state.cam.x)*zoom;
+      const ty=VH/2+(assistTarget.y-8-state.cam.y)*zoom;
+      ctx.strokeStyle="rgba(105,240,174,0.85)";ctx.lineWidth=2;
+      ctx.beginPath();ctx.ellipse(tx,ty,24*zoom,38*zoom,0,0,6.29);ctx.stroke();
+    }
     plus("rgba(6,3,18,0.82)",5.2);
     // sobre inimigo (LOS/alcance): "+" verde discreto com pontinho central
     if(aimAssistState.onTarget){
@@ -8278,7 +8506,13 @@ window.__SALTO__={
   FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,
   cameraZoom,setCamera,save,playerRank,totalAmmo,updateCards,touch,keys,aim,mouse,
   CAMERA_CFG,cameraBounds,cameraTarget,updateCamera,
-  DIFFICULTY,difficultyConfig,setDifficulty,
+  DIFFICULTY,DIFFICULTY_ORDER,difficultyConfig,effectiveDifficultyId,setDifficulty,
+  AIM_ASSIST_LEVELS,aimAssistConfig,difficultyAllowedForAssist,assistDifficultyComboValid,
+  requestAimAssist,applyAimAssistChoice,syncDifficultyUI,syncAimAssistUI,
+  showGameModal,closeGameModal,gameModalOpen,confirmExitGame,exitGame,handleAndroidBack,visibleScreenId,
+  goMenu,openSettings,closeSettings,openLayoutEditor,closeLayoutEditor,pauseGame,resumeGame,
+  get layoutEditing(){return layoutEditing;},
+  get exitRequested(){return exitRequested;},get gameModal(){return gameModalState;},
   AIM_ASSIST,aimJoyCurve,aimAssistCandidate,applyAimAssist,crosshairOnTarget,updateLocalAim,botThink,
   get aimAssist(){return aimAssistState;},
   get camSmooth(){return camSmooth;},
@@ -8291,6 +8525,6 @@ window.__SALTO__={
     musicGain:musicGain?musicGain.gain.value:0};},
   get player(){return player;},
   get features(){return window.SaltoFeatures||null;},
-  version:"0.9.0-beta.1",
+  version:"0.9.1-beta.1",
 };
 if(new URLSearchParams(location.search).get("autostart")==="1"){finishSplash();startGame();}

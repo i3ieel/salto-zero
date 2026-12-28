@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.0-beta.1";
+const VERSION="0.9.1-beta.1";
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -142,7 +142,7 @@ const P={
   covers:[],turrets:[],vehicles:[],drones:[],strikes:[],notices:[],matchId:0,recordedMatchId:-1,
   lan:{role:null,connected:false,code:"",joinCode:"",host:"",hostIp:"",port:47821,map:null,mode:null,phase:"idle",
     statusTitle:"",statusDetail:"",picker:null,rooms:[],discovering:false,soloConfirm:false,
-    remoteName:"",remoteLook:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[]},
+    remoteName:"",remoteLook:null,remoteAimAssist:null,remoteDifficulty:null,effectiveDifficulty:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[]},
   dialogue:null,originalCustom:null,matchStartedAt:0,weaponKillsAtStart:{},pickupsCollected:0,panelsActivated:0,
 };
 
@@ -529,15 +529,26 @@ function updateActionButtons(){
   setBtn($("btnDash"),"≫<span>"+(player.dashCd>0.05?player.dashCd.toFixed(1):"DASH")+"</span>");
   setBtn($("btnMelee"),'<svg class="sword-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l2.2-.6L18.7 6.9c.8-1.7 1.1-3.4 1.1-4.9-1.5 0-3.2.3-4.9 1.1L3.4 15.6 2.8 17.8 4 20zm13.8-15.2l1.4 1.4-1.1 2-1.7-1.7 1.4-1.7zM6.2 14.8l3 3-2.1 2.1-3-3 2.1-2.1z"/></svg><span>'+(player.meleeCd>0.05?player.meleeCd.toFixed(1):"ESPADA")+"</span>");
 }
-/* Botão USAR aceso só quando dá para usar (perto e livre) ou para sair
-   (dentro do equipamento); perto mas indisponível fica apagado. */
+/* Botão USAR só quando precisa (v0.9.1): em partida fica oculto fora do
+   raio, aparece suavemente ao entrar no raio de equipamento livre que dá
+   para usar, e continua visível dentro dele para sair. Perto de
+   equipamento ocupado/recarregando/destruído o prompt curto aparece,
+   mas o botão não — apertar não faria nada. No editor de controles ele
+   vira fantasma tracejado/translúcido (CSS .editing) para posicionar. */
+function useButtonShouldShow(prompt){
+  return !!(prompt&&(prompt.usable||prompt.occupied));
+}
 function updateUseButton(){
-  if(!player)return;
-  const prompt=interactPromptState(player),useBtn=$("btnUse");
+  const useBtn=$("btnUse");
   if(!useBtn)return;
-  useBtn.classList.toggle("use-ready",!!prompt.usable);
-  useBtn.classList.toggle("use-exit",!!prompt.occupied);
-  useBtn.classList.toggle("use-blocked",!!(prompt.visible&&!prompt.usable));
+  const prompt=player?interactPromptState(player):null;
+  const show=useButtonShouldShow(prompt);
+  useBtn.classList.toggle("use-hidden",!show);
+  useBtn.classList.toggle("use-ready",!!(prompt&&prompt.usable));
+  useBtn.classList.toggle("use-exit",!!(prompt&&prompt.occupied));
+  useBtn.classList.toggle("use-blocked",!!(prompt&&prompt.visible&&!prompt.usable));
+  useBtn.setAttribute("aria-hidden",show?"false":"true");
+  return show;
 }
 function botActions(f,target,distT,los,dt){
   if(!f.alive||f.isPlayer||f.remote)return;
@@ -797,9 +808,20 @@ function equipmentRadius(type){
 function nearestUsable(f){
   if(f.vehicleId)return {type:"vehicle",obj:P.vehicles.find(v=>v.id===f.vehicleId)};
   if(f.turretId)return {type:"turret",obj:P.turrets.find(t=>t.id===f.turretId)};
-  let best=null,bd=TURRET_USE_RADIUS;
-  for(const t of P.turrets)if(t.active&&!t.mini&&!t.occupant&&(t.rechargeT||0)<=0&&(t.useT==null||t.useT>0)){const d=equipmentDistance(f,"turret",t);if(d<bd){bd=d;best={type:"turret",obj:t};}}
-  for(const v of P.vehicles)if(v.active&&!v.occupant){const d=equipmentDistance(f,"vehicle",v);if(d<bd+24){bd=d;best={type:"vehicle",obj:v};}}
+  // mesmo raio e mesma escolha do prompt: o mais perto utilizável,
+  // borda incluída (prompt diz USAR = toque funciona)
+  let best=null;
+  const consider=(type,obj)=>{
+    const d=equipmentDistance(f,type,obj);
+    if(d<=equipmentRadius(type)&&(!best||d<best.distance))
+      best={type,obj,distance:d};
+  };
+  for(const t of P.turrets)
+    if(t.active&&!t.mini&&!t.occupant&&(t.rechargeT||0)<=0&&(t.useT==null||t.useT>0))
+      consider("turret",t);
+  for(const v of P.vehicles)
+    if(v.active&&!v.occupant&&(v.rechargeT||0)<=0&&(v.useT==null||v.useT>0))
+      consider("vehicle",v);
   return best;
 }
 /* Equipamento mais perto dentro do raio real de uso, em qualquer
@@ -827,7 +849,10 @@ function interactPromptState(f){
   if(f.vehicleId||f.turretId)
     return {visible:false,usable:false,highlight:true,occupied:true,status:"inside",
       kind:f.vehicleId?"mecha":"turret",label:null};
-  const near=nearestEquipment(f);
+  const usableNear=nearestUsable(f);
+  const near=usableNear?{type:usableNear.type,obj:usableNear.obj,distance:usableNear.distance,
+      radius:equipmentRadius(usableNear.type),inside:true}
+    :nearestEquipment(f);
   if(!near)return off;
   const o=near.obj,kind=near.type==="turret"?"turret":"mecha",
     name=kind==="turret"?"TORRETA":"MECHA";
@@ -2308,6 +2333,49 @@ function setLanStatus(phase,title,detail){
   P.lan.error=phase==="error"?title:"";
 }
 function lanPlayersCount(){return P.lan.connected?2:(P.lan.role?1:0);}
+/* LAN justo (v0.9.1): cada jogador usa a própria assistência no seu
+   celular; a dificuldade efetiva dos bots é a maior entre a dificuldade
+   do anfitrião e o mínimo exigido pela assistência mais forte dos dois.
+   Ex.: convidado com Muito forte eleva os bots a Muito difícil mesmo se
+   o anfitrião estiver no Normal — trava visível no lobby, sem aumento
+   escondido além da dificuldade mostrada. */
+function lanEffectiveDifficulty(){
+  let idx=DIFFICULTY_ORDER.indexOf(settings.difficulty);
+  for(const assist of [settings.aimAssist,P.lan.remoteAimAssist]){
+    const cfg=AIM_ASSIST_LEVELS[assist];
+    if(cfg)idx=Math.max(idx,DIFFICULTY_ORDER.indexOf(cfg.minDifficulty));
+  }
+  return DIFFICULTY_ORDER[clamp(idx,0,DIFFICULTY_ORDER.length-1)];
+}
+function refreshLanDifficulty(){
+  if(P.lan.role==="host"&&P.lan.connected){
+    const eff=lanEffectiveDifficulty();
+    P.lan.effectiveDifficulty=eff;
+    state.matchDifficulty=eff;
+    sendLan({type:"difficulty",difficulty:eff,
+      hostAimAssist:settings.aimAssist,hostDifficulty:settings.difficulty});
+    return true;
+  }
+  if(P.lan.role==="guest"&&P.lan.effectiveDifficulty){
+    state.matchDifficulty=P.lan.effectiveDifficulty;
+    return true;
+  }
+  return false;
+}
+function onAimAssistChanged(){
+  if(P.lan.role==="guest"&&P.lan.connected)
+    sendLan({type:"assist",aimAssist:settings.aimAssist,difficulty:settings.difficulty});
+  refreshLanDifficulty();
+  if(state.mode==="localMulti")renderLocal();
+}
+function lanDifficultyNote(){
+  const eff=P.lan.role?lanEffectiveDifficulty():settings.difficulty;
+  const mine=AIM_ASSIST_LEVELS[settings.aimAssist],theirs=AIM_ASSIST_LEVELS[P.lan.remoteAimAssist];
+  return "Dificuldade dos bots: "+DIFFICULTY[eff].label+
+    " · sua assistência: "+(mine?mine.label:settings.aimAssist)+
+    (theirs?" · assistência do outro jogador: "+theirs.label:"")+
+    (eff!==settings.difficulty?" (elevada pela assistência mais forte, para manter justo)":"");
+}
 function syncLanRoomInfo(){
   const b=lanBridge();
   if(b&&b.lanSetRoomInfo&&P.lan.role==="host"){
@@ -2408,6 +2476,7 @@ function renderLocal(status){
     "<button id='btnLanJoin' class='btn primary' "+(available&&!P.lan.connected&&P.lan.phase!=="connecting"?"":"disabled")+">"+
       (P.lan.phase==="connecting"?"CONECTANDO…":P.lan.role==="guest"&&P.lan.connected?"CONECTADO ✓":"ENTRAR NA SALA")+"</button>"+
     "<button id='btnLanClose' class='btn' "+(P.lan.role?"":"disabled")+">ENCERRAR CONEXÃO</button></div></div>"+
+    "<p class='feature-sub'>"+esc(lanDifficultyNote())+"</p>"+
     "<p class='feature-sub'>Sem servidor na internet e sem conta. Se o roteador isolar os aparelhos (isolamento de cliente), a descoberta/conexão pode falhar mesmo no mesmo Wi-Fi; nesse caso, use o hotspot de um dos celulares.</p>"+
     "<div id='lanPickerHost'></div>";
   const on=(id,fn)=>{const el=$(id);if(el)el.addEventListener("click",fn);};
@@ -2502,7 +2571,7 @@ function joinLan(room){
 function closeLan(notifyPeer){
   if(P.lan.role&&notifyPeer)sendLan({type:"bye"});
   try{if(lanBridge()&&lanBridge().lanClose)lanBridge().lanClose();}catch(e){}
-  P.lan.role=null;P.lan.connected=false;P.lan.remoteName="";P.lan.lastInput=null;P.lan.guestStarted=false;
+  P.lan.role=null;P.lan.connected=false;P.lan.remoteName="";P.lan.remoteAimAssist=null;P.lan.remoteDifficulty=null;P.lan.effectiveDifficulty=null;P.lan.lastInput=null;P.lan.guestStarted=false;
   P.lan.code="";P.lan.hostIp="";P.lan.soloConfirm=false;P.lan.phase="idle";P.lan.statusTitle="";P.lan.statusDetail="";
   for(const f of state.fighters)if(f.remote){f.remote=false;f.remoteInput=null;f.name=f._botName||f.name;}
 }
@@ -2532,7 +2601,9 @@ function setupLanMatch(){
     remote.body=remote.look.primary;remote.accent=remote.look.detail;remote.visor=remote.look.visor;
     remote.remoteInput={move:0,aim:Math.PI,firing:false,jump:false};
   }
-  syncLanRoomInfo();sendLan({type:"start",map:currentMap.id,mode:state.matchMode,hostName:"Gabriel",hostLook:settings.custom});
+  syncLanRoomInfo();P.lan.effectiveDifficulty=lanEffectiveDifficulty();state.matchDifficulty=P.lan.effectiveDifficulty;
+  sendLan({type:"start",map:currentMap.id,mode:state.matchMode,hostName:"Gabriel",hostLook:settings.custom,
+    aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty});
   notice("Multiplayer local iniciado · bots completam as vagas","#51ff8a",3.5);
 }
 function applyRemoteInput(dt){
@@ -2563,7 +2634,7 @@ function fighterSnap(f){
 function snapshot(){
   const ordered=state.fighters.length>1?[state.fighters[1],state.fighters[0],...state.fighters.slice(2)]:state.fighters;
   const remap=i=>i===0?1:i===1?0:i;
-  return {type:"snap",seq:++P.lan.seq,map:currentMap.id,mode:state.matchMode,timeLeft:state.timeLeft,
+  return {type:"snap",seq:++P.lan.seq,map:currentMap.id,mode:state.matchMode,timeLeft:state.timeLeft,effectiveDifficulty:effectiveDifficultyId(),
     teamScore:state.teamScore,fighters:ordered.map(fighterSnap),
     bullets:state.bullets.slice(0,90).map(b=>({x:Math.round(b.x),y:Math.round(b.y),vx:Math.round(b.vx),vy:Math.round(b.vy),
       weapon:b.weapon,color:b.color,r:b.r})),
@@ -2583,16 +2654,26 @@ function snapshot(){
     defendZone:state.defendZone,wave:state.wave,event:state.event?JSON.parse(JSON.stringify(state.event)):null};
 }
 function ensureGuestMatch(msg){
-  if(P.lan.guestStarted&&currentMap.id===msg.map&&state.matchMode===msg.mode)return;
+  if(DIFFICULTY[msg.effectiveDifficulty])P.lan.effectiveDifficulty=msg.effectiveDifficulty;
+  if(AIM_ASSIST_LEVELS[msg.aimAssist])P.lan.remoteAimAssist=msg.aimAssist;
+  if(P.lan.guestStarted&&currentMap.id===msg.map&&state.matchMode===msg.mode){
+    if(P.lan.effectiveDifficulty)state.matchDifficulty=P.lan.effectiveDifficulty;
+    return;
+  }
   P.lan.guestStarted=true;P.mission=null;P.missionState=null;
   P.lan.map=msg.map;P.lan.mode=msg.mode;
   startGame(msg.map,msg.mode);
+  if(P.lan.effectiveDifficulty)state.matchDifficulty=P.lan.effectiveDifficulty;
   const host=state.fighters.find(f=>!f.isPlayer);
   if(host){host.remote=true;host.name=msg.hostName||"Anfitrião";if(msg.hostLook)host.look=sanitizeCustom(msg.hostLook);}
   notice("Conectado ao anfitrião · partida local","#51ff8a",3.5);
 }
 function applySnapshot(msg){
   ensureGuestMatch(msg);
+  if(DIFFICULTY[msg.effectiveDifficulty]){
+    P.lan.effectiveDifficulty=msg.effectiveDifficulty;
+    state.matchDifficulty=msg.effectiveDifficulty;
+  }
   P.lan.lastSnapshotAt=performance.now();
   state.timeLeft=msg.timeLeft;state.teamScore=msg.teamScore||[0,0];
   msg.fighters.forEach((sf,i)=>{
@@ -2667,18 +2748,36 @@ function handleLanMessage(msg){
   if(!msg||typeof msg!=="object")return;
   if(msg.type==="hello"){
     P.lan.connected=true;P.lan.remoteName=msg.name||"Jogador 2";P.lan.remoteLook=msg.look||null;
-    sendLan({type:"welcome",name:"Gabriel",look:settings.custom,map:P.lan.map,mode:P.lan.mode,players:2});
+    P.lan.remoteAimAssist=AIM_ASSIST_LEVELS[msg.aimAssist]?msg.aimAssist:null;
+    P.lan.remoteDifficulty=DIFFICULTY[msg.difficulty]?msg.difficulty:null;
+    P.lan.effectiveDifficulty=lanEffectiveDifficulty();
+    sendLan({type:"welcome",name:"Gabriel",look:settings.custom,map:P.lan.map,mode:P.lan.mode,players:2,
+      aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty});
     syncLanRoomInfo();
     setLanStatus("connected","Jogador 2 conectado ✓","Sala pronta: "+lanSelectedMap().name+" · "+lanSelectedMode().name+". Toque em INICIAR COM JOGADOR 2.");
     if(state.mode==="localMulti")renderLocal();
     notice("Jogador local conectado","#51ff8a",3);
   }else if(msg.type==="welcome"){
     P.lan.connected=true;P.lan.remoteName=msg.name||"Anfitrião";P.lan.remoteLook=msg.look||null;
+    P.lan.remoteAimAssist=AIM_ASSIST_LEVELS[msg.aimAssist]?msg.aimAssist:null;
+    P.lan.remoteDifficulty=DIFFICULTY[msg.difficulty]?msg.difficulty:null;
+    if(DIFFICULTY[msg.effectiveDifficulty])P.lan.effectiveDifficulty=msg.effectiveDifficulty;
     if(msg.map)P.lan.map=msg.map;if(msg.mode)P.lan.mode=msg.mode;
     setLanStatus("connected","Conectado ao anfitrião ✓","Aguardando o anfitrião iniciar: "+lanSelectedMap().name+" · "+lanSelectedMode().name+".");
     if(state.mode==="localMulti")renderLocal();
   }else if(msg.type==="room"&&P.lan.role==="guest"){
     if(msg.map)P.lan.map=msg.map;if(msg.mode)P.lan.mode=msg.mode;
+    if(state.mode==="localMulti")renderLocal();
+  }else if(msg.type==="assist"&&P.lan.role==="host"){
+    P.lan.remoteAimAssist=AIM_ASSIST_LEVELS[msg.aimAssist]?msg.aimAssist:null;
+    P.lan.remoteDifficulty=DIFFICULTY[msg.difficulty]?msg.difficulty:null;
+    refreshLanDifficulty();
+    if(state.mode==="localMulti")renderLocal();
+  }else if(msg.type==="difficulty"&&P.lan.role==="guest"){
+    if(DIFFICULTY[msg.difficulty]){
+      P.lan.effectiveDifficulty=msg.difficulty;state.matchDifficulty=msg.difficulty;
+    }
+    if(AIM_ASSIST_LEVELS[msg.hostAimAssist])P.lan.remoteAimAssist=msg.hostAimAssist;
     if(state.mode==="localMulti")renderLocal();
   }else if(msg.type==="input"&&P.lan.role==="host"){
     const f=state.fighters.find(x=>x.remote);
@@ -2719,7 +2818,7 @@ function pollLan(){
     }else if(ev.type==="connected"){
       if(P.lan.role==="guest"){
         setLanStatus("connecting","Anfitrião encontrado — confirmando código…","Quase lá: validando a entrada na sala.");
-        sendLan({type:"hello",name:"Jogador 2",look:settings.custom});
+        sendLan({type:"hello",name:"Jogador 2",look:settings.custom,aimAssist:settings.aimAssist,difficulty:settings.difficulty});
         if(state.mode==="localMulti")renderLocal();
       }
     }else if(ev.type==="peer_joined"){
@@ -2811,6 +2910,24 @@ function updateGuest(dt){
 }
 
 /* ---------- inicialização / API ---------- */
+/* Voltar do Android nas telas v0.9: seletor LAN fecha primeiro, diálogo
+   volta pelo botão secundário, campanha/perfil/local voltam ao menu
+   (local encerra a sala). Retorna false fora dessas telas. */
+function handleBack(){
+  if(P.lan.picker){closeLanPicker();return true;}
+  const visible=id=>{const el=$(id);return el&&!el.classList.contains("hidden");};
+  if(visible("dialogue")||state.mode==="dialogue"){
+    const d=P.dialogue;
+    if(d&&d.onSecondary)d.onSecondary();else goMenu();
+    return true;
+  }
+  if(visible("localMulti")||state.mode==="localMulti"){
+    stopLanDiscovery();closeLanPicker();closeLan(true);goMenu();return true;
+  }
+  if(visible("campaign")||state.mode==="campaign"){goMenu();return true;}
+  if(visible("profile")||state.mode==="profile"){goMenu();return true;}
+  return false;
+}
 function bindPrivateUI(){
   const on=(id,fn)=>{const el=$(id);if(el)el.addEventListener("click",()=>{initAudio();safeSfx("ui");fn();});};
   on("btnCampaign",openCampaign);
@@ -2818,7 +2935,7 @@ function bindPrivateUI(){
   on("btnLocalMulti",openLocal);
   on("btnCampaignBack",goMenu);
   on("btnProfileBack",goMenu);
-  on("btnLocalBack",()=>{stopLanDiscovery();closeLanPicker();goMenu();});
+  on("btnLocalBack",()=>{stopLanDiscovery();closeLanPicker();closeLan(true);goMenu();});
   on("campaignTabMain",()=>{P.campaignTab="main";P.selectedMission=null;renderCampaign();});
   on("campaignTabEnemy",()=>{P.campaignTab="enemy";P.selectedMission=null;renderCampaign();});
   on("btnDialoguePrimary",()=>{const d=P.dialogue;if(d&&d.onPrimary)d.onPrimary();});
@@ -2843,7 +2960,7 @@ window.SaltoFeatures={
   preparePickup,upgradeRarity,applyBuffPickup,damageMultiplier,rateMultiplier,reloadMultiplier,magCapacity,
   wearMultiplier,speedMultiplier,bulletColor,rarityColor,rarityLabel,raritySuffix,rollRarity,
   adjustDamage,beforeKill,afterKill,afterPickup,bulletHitSolid,bulletHitEntity,explosionHit,damageCover,
-  updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,
+  updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,handleBack,showMissionBriefing,onAimAssistChanged,refreshLanDifficulty,lanEffectiveDifficulty,lanDifficultyNote,useButtonShouldShow,updateUseButton,
   lanAvailable,hostLan,joinLan,closeLan,startLanMatch,startSoloFromLan,openLanPicker,closeLanPicker,startLanDiscovery,stopLanDiscovery,snapshot,applySnapshot,handleLanMessage,pollLan,
   setupPrivateWorld,nearestUsable,nearestEquipment,interactPromptState,equipmentHudState,drawEquipmentHud,drawInteractPrompt,equipmentDistance,equipmentRadius,TURRET_USE_RADIUS,MECHA_USE_RADIUS,abilityFor,onStartGame,onEndMatch,turretCardHTML,drawTurret,exitTurret,updateTurrets,fireTurret,
   mechaCardHTML,drawVehicle,drawMecha:drawVehicle,updateVehicles,fireMecha,enterMecha,exitMecha,mechaCannon,mechaLegPose,

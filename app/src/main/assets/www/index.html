@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.9.0-beta.1</title>
+<title>SALTO ZERO v0.9.1-beta.1</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="features.css">
 </head>
@@ -59,7 +59,7 @@
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.9.0-beta.1 · beta</p>
+      <p class="version">v0.9.1-beta.1 · beta</p>
     </div>
   </section>
 
@@ -117,7 +117,9 @@
             <li><b>Personalizar:</b> escolha entre os <b>8 personagens</b> (humano, humana, alienígena, robô, zumbi, mutante, ciborgue e ninja), skins do personagem, cores, acessórios, padrão, rastro do propulsor e skins de armas no menu. Os bots também são do elenco, cada um com sua personalidade.</li>
             <li><b>Objetos:</b> barris ⚡ explodem, painéis ⚙ abrem atalhos e plataformas com setas lançam você.</li>
             <li><b>Novidades da v0.9:</b> campanha com chefes, dash, <b>espada sacada</b> (botão ESPADA: o personagem tira a lâmina das costas, corta de perto com dano e empurrão e guarda de novo), habilidade por personagem, sequência de abates, armas raras, melhorias temporárias, torretas balanceadas (20s de uso, recarga de 25s, sem arma pessoal na mão), mecha de combate (30s de uso, recarga de 25s, piloto sem arma pessoal), coberturas destrutíveis, perfil com XP e multiplayer local.</li>
-            <li><b>Mecha e torreta:</b> chegue perto e o aviso pequeno <b>“USAR · MECHA/TORRETA”</b> aparece junto do equipamento, com o botão <b>USAR aceso</b> — longe, nenhum aviso flutua na tela. Dentro, o marcador “VOCÊ” some (não cobre o nome do equipamento) e o tempo fica numa <b>pílula pequena no canto esquerdo</b>, abaixo da vida/escudo; nos últimos segundos ou com vida baixa ela avisa ali mesmo. Para sair, toque em <b>USAR</b> aceso de novo. Em uso/recarregando/destruído, o estado curto só aparece quando você está perto.</li>
+            <li><b>Assistência de mira e dificuldade:</b> nas Configurações dá para escolher assistência <b>Desligada, Leve, Normal, Forte ou Muito forte</b>. Desligada até Normal funcionam em qualquer dificuldade. <b>Forte</b> só funciona em <b>Difícil ou Muito difícil</b> (o jogo pergunta qual você quer e trava Fácil/Normal). <b>Muito forte</b> só funciona em <b>Muito difícil</b> e muda a dificuldade sozinha ao confirmar. É para manter o desafio justo: mais ajuda na mira, bots mais espertos. Baixar a assistência destrava as dificuldades.</li>
+            <li><b>Voltar do Android:</b> em partida abre a pausa; fora da partida volta à tela anterior; no menu principal pergunta se quer mesmo sair.</li>
+            <li><b>Mecha e torreta:</b> chegue perto e o aviso pequeno <b>“USAR · MECHA/TORRETA”</b> aparece junto do equipamento, e o botão verde <b>USAR aparece só nesse raio</b> — longe, ele some para não poluir a tela. Dentro, o marcador “VOCÊ” some (não cobre o nome do equipamento) e o tempo fica numa <b>pílula pequena no canto esquerdo</b>, abaixo da vida/escudo; nos últimos segundos ou com vida baixa ela avisa ali mesmo. Para sair, toque em <b>USAR</b> de novo (dentro do equipamento ele continua visível). Em uso/recarregando/destruído, o estado curto só aparece quando você está perto.</li>
           </ul>
         </div>
         <div>
@@ -147,34 +149,45 @@
           <label class="check">Mudo <input id="setMute" type="checkbox"></label>
           <label class="check">Música <input id="setMusic" type="checkbox"></label>
         </div>
-        <div class="row">Câmera
+        <div class="row"><span class="row-label">Câmera</span>
           <span class="seg" id="setCamera">
             <button type="button" data-cam="perto">Perto</button>
             <button type="button" data-cam="normal">Normal</button>
             <button type="button" data-cam="longe">Longe</button>
           </span>
         </div>
-        <div class="row">Dificuldade dos bots
+        <div class="row settings-full"><span class="row-label">Dificuldade dos bots</span>
           <span class="seg" id="setDifficulty">
             <button type="button" data-difficulty="facil">Fácil</button>
             <button type="button" data-difficulty="normal">Normal</button>
             <button type="button" data-difficulty="dificil">Difícil</button>
+            <button type="button" data-difficulty="muitoDificil">Muito difícil</button>
           </span>
         </div>
-        <div class="row control-scheme-row">Tipo de controle
+        <div class="row settings-full"><span class="row-label">Assistência de mira</span>
+          <span class="seg" id="setAimAssist">
+            <button type="button" data-aim-assist="desligada">Desligada</button>
+            <button type="button" data-aim-assist="leve">Leve</button>
+            <button type="button" data-aim-assist="normal">Normal</button>
+            <button type="button" data-aim-assist="forte">Forte</button>
+            <button type="button" data-aim-assist="muitoForte">Muito forte</button>
+          </span>
+        </div>
+        <p id="assistLockNote" class="assist-lock-note settings-full" aria-live="polite"></p>
+        <div class="row control-scheme-row"><span class="row-label">Tipo de controle</span>
           <span class="seg seg-wrap" id="setControlScheme">
             <button type="button" data-scheme="joystick">Só joystick</button>
             <button type="button" data-scheme="joystickJump">Joystick + pular</button>
             <button type="button" data-scheme="arrows">Setas + pular</button>
           </span>
         </div>
-        <div class="row control-scheme-row">Jeito de atirar
+        <div class="row control-scheme-row"><span class="row-label">Jeito de atirar</span>
           <span class="seg seg-wrap" id="setAimMode">
             <button type="button" data-aim="joystick">Joystick direito</button>
             <button type="button" data-aim="touch">Toque na tela</button>
           </span>
         </div>
-        <div class="row">Qualidade gráfica
+        <div class="row"><span class="row-label">Qualidade gráfica</span>
           <span class="seg" id="setQuality">
             <button type="button" data-quality="performance">Desempenho</button>
             <button type="button" data-quality="quality">Qualidade</button>
@@ -280,6 +293,15 @@
       <div id="dialogueLines" class="dialogue-lines"></div>
       <button id="btnDialoguePrimary" class="btn primary">CONTINUAR</button>
       <button id="btnDialogueSecondary" class="btn">VOLTAR</button>
+    </div>
+  </section>
+
+  <!-- Card próprio do jogo: sair, assistência Forte/Muito forte e avisos -->
+  <section id="gameModal" class="panel-screen dim hidden" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
+    <div class="card narrow game-modal-card">
+      <h2 id="gameModalTitle"></h2>
+      <p id="gameModalText" class="note"></p>
+      <div id="gameModalButtons" class="game-modal-buttons"></div>
     </div>
   </section>
 

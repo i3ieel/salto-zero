@@ -13,6 +13,8 @@ import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.HapticFeedbackConstants;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -70,7 +72,7 @@ import org.json.JSONObject;
 /**
  * SALTO ZERO — versão oficial beta.
  *
- * Wrapper Android mínimo (WebView) instalável ao lado do SALTO ZERO público:
+ * Wrapper Android mínimo (WebView) do SALTO ZERO oficial:
  * applicationId com.gabriel.saltozero. O jogo é HTML5 Canvas/JS em
  * assets/www, servido por interceptação em https://appassets.androidplatform.net/
  * (origem local, sem rede) para módulos ES, fetch local e localStorage
@@ -132,7 +134,7 @@ public class MainActivity extends Activity {
     private static final int MIN_PORT = 1024;
     private static final int MAX_PORT = 65535;
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private static final String VERSION_NAME = "0.9.0-beta.1";
+    private static final String VERSION_NAME = "0.9.1-beta.1";
 
     // ---- Descoberta automática de salas (UDP broadcast na LAN) ----
     private static final int DISCOVERY_UDP_PORT = 47811;
@@ -143,6 +145,8 @@ public class MainActivity extends Activity {
     private static final int MAX_DISCOVERY_EVENTS_PER_SECOND = 10;
 
     private WebView webView;
+    private OnBackInvokedCallback backCallback;
+    private long lastBackAtMs;
 
     // ---- Estado LAN (tudo sob lanLock, exceto filas próprias) ----
     private final Object lanLock = new Object();
@@ -228,6 +232,7 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new LocalAssetClient());
         webView.addJavascriptInterface(new Bridge(), "SaltoZeroAndroid");
+        registerBackCallback();
 
         if (savedInstanceState == null) {
             webView.loadUrl(START_URL);
@@ -288,6 +293,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterBackCallback();
         closeLan("destroy");
         if (webView != null) {
             webView.destroy();
@@ -296,20 +302,42 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    // Voltar do Android (gesto e botão): NUNCA fecha direto. O jogo trata
+    // em window.__saltoZeroBack() — partida abre pausa, fora volta à tela
+    // anterior, menu principal abre card perguntando se quer sair. Sair
+    // de verdade só pelo botão SAIR do card, que chama Bridge.exitApp().
+    // Se o JS ainda não carregou, o voltar é ignorado (não fecha).
+    private void handleBackFromSystem() {
+        if (webView == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastBackAtMs < 350) return; // voltar duplo não empilha
+        lastBackAtMs = now;
+        webView.evaluateJavascript(
+                "(()=>{try{return window.__saltoZeroBack&&window.__saltoZeroBack()===true"
+                        + "?'handled':'ignored'}catch(e){return 'handled'}})()",
+                value -> {
+                    // handled ou ignored: nos dois casos NÃO fecha o jogo.
+                });
+    }
+
+    private void registerBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        backCallback = this::handleBackFromSystem;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+    }
+
+    private void unregisterBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
+        }
+    }
+
     @Override
     public void onBackPressed() {
-        if (webView == null) {
-            super.onBackPressed();
-            return;
-        }
-        // O jogo pode tratar Voltar (pausa/menu) via __saltoZeroBack().
-        webView.evaluateJavascript(
-                "(window.__saltoZeroBack && window.__saltoZeroBack()) ? 'handled' : 'exit'",
-                value -> {
-                    if (value != null && value.contains("handled")) return;
-                    if (webView != null && webView.canGoBack()) webView.goBack();
-                    else finish();
-                });
+        handleBackFromSystem();
     }
 
     // =====================================================================

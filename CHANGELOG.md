@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.9.1-beta.1
+
+- Configurações sem palavras cortadas: "Difícil", "Qualidade" e todas
+  as opções novas aparecem inteiras no celular em paisagem, com botões
+  que se ajustam à largura da tela.
+- Botão/gesto voltar do Android de verdade: em partida abre o menu de
+  pausa (não fecha o jogo), fora de partida volta à tela anterior e na
+  tela principal pergunta se você quer mesmo sair, num card do próprio
+  jogo. Vale para configurações, editor de controles, campanha, perfil,
+  multiplayer local e seletores.
+- Botão verde USAR só quando precisa: some da tela longe de mecha e
+  torreta, aparece suavemente ao entrar no raio de uso e continua
+  visível dentro do equipamento para sair. No editor de controles ele
+  continua lá como fantasma tracejado para você posicionar.
+- Assistência de mira melhorada e configurável: Desligada, Leve,
+  Normal, Forte e Muito forte, com magnetismo mais forte, área de
+  ajuda maior, fricção ao passar pelo alvo, acompanhamento do
+  movimento do inimigo, alvo estável e sinal claro no "+" com contorno
+  no inimigo. Sem mudar dano nem área de acerto.
+- Nova dificuldade Muito difícil e regra justa da assistência: Forte só
+  pode ser usada em Difícil ou Muito difícil (o jogo pergunta qual você
+  quer jogar e trava Fácil/Normal com cadeado); Muito forte só em Muito
+  difícil (ao confirmar, o jogo muda a dificuldade sozinho e bloqueia
+  as mais baixas). Baixar a assistência destrava tudo. A compensação é
+  essa trava visível, sem aumento escondido.
+- Campanha e multiplayer local respeitam a regra: no LAN, cada jogador
+  usa a própria assistência no seu celular e a dificuldade dos bots é
+  a maior exigida pelas assistências dos dois, mostrada no lobby.
+- Quem já jogava não perde nada: save, campanha, perfil,
+  personalização, layout dos controles e dificuldade continuam; a
+  assistência começa em Normal.
+- Cruzador Aurora, personagens, aura segunda pele, portas que abrem
+  para cima, campanha/chefes, dash/espada/habilidades, torreta e mecha
+  balanceados, eventos, mapas/modos e multiplayer local preservados.
+
 ## v0.9.0-beta.1
 
 - Campanha com história: "Eco do Salto" com 10 missões, diálogos,
