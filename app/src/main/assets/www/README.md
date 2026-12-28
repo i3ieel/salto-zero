@@ -1,4 +1,4 @@
-# SALTO ZERO — v0.9.0-beta.1 (implementado local, aguardando publicação)
+# SALTO ZERO — v0.9.0-beta.1 (publicado na i3-Store em 2026-12-28)
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,

@@ -70,6 +70,16 @@ Contrato opcional com o jogo (nada obrigatório):
    (`vX.Y.Z` ou `vX.Y.Z-beta.N`, prerelease se beta). O `notify-store.yml`
    avisa a i3-Store, que atualiza o catálogo e notifica.
 
+## Estado
+
+v0.9.0-beta.1 publicada em 2026-12-28: prerelease
+https://github.com/i3ieel/salto-zero/releases/tag/v0.9.0-beta.1
+(build run 52328346973, 64 s, custo zero em repo público; APK
+990.593 bytes, versionCode 13, mesma assinatura da v0.8.3), catálogo
+da i3-Store (servidor v53/D1) nos dois endereços e push único pela
+rede de segurança do catálogo. Teste no POCO e LAN com dois celulares
+ainda pendentes.
+
 ## Assinatura
 
 Chave própria do jogo (PKCS12), só nos secrets do repositório, mesmos

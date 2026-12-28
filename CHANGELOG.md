@@ -44,6 +44,9 @@
   canto, sem teleportes, marcador VOCÊ, velocidades e seu visual/
   configurações salvas foram preservados.
 
+Publicada em 2026-12-28 como prerelease na i3-Store (build
+52328346973, APK 990.593 bytes, versionCode 13, mesma assinatura).
+
 ## v0.8.3-beta.1
 
 - A Estação Aurora agora é o Cruzador Aurora: o mapa inteiro virou uma
