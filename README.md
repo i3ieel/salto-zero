@@ -2,8 +2,11 @@
 
 Transforma o jogo HTML5 Canvas/JS puro (offline, sem CDN) em APK Android
 instalável: landscape travado, imersivo (sem barras), tela acesa, save em
-`localStorage`, sem permissão de internet e sem nenhuma dependência
-(sem npm, Expo, Capacitor ou Firebase).
+`localStorage` e sem nenhuma dependência (sem npm, Expo, Capacitor ou
+Firebase). A v0.9.0-beta.1 (versionCode 13) pede só 4 permissões:
+INTERNET + ACCESS_NETWORK_STATE + CHANGE_WIFI_MULTICAST_STATE para o
+multiplayer local Wi-Fi/LAN (sockets na rede local, descoberta automática
+de salas; a WebView continua sem rede externa) e VIBRATE.
 
 - Pacote: `com.gabriel.saltozero`
 - Repositório sugerido: `i3ieel/salto-zero` (público, como os outros apps)
@@ -18,7 +21,7 @@ instalável: landscape travado, imersivo (sem barras), tela acesa, save em
 settings.gradle / build.gradle / gradle.properties   Gradle (AGP 8.7.3)
 gradle/wrapper/gradle-wrapper.properties             Gradle 8.9 (jar via CI)
 app/build.gradle                                     versão + assinatura
-app/src/main/AndroidManifest.xml                     landscape, LAUNCHER, sem INTERNET
+app/src/main/AndroidManifest.xml                     landscape, LAUNCHER, LAN+VIBRATE
 app/src/main/java/com/gabriel/saltozero/MainActivity.java
 app/src/main/res/                                    nome, tema, ícone adaptativo
 app/src/main/assets/www/                             O JOGO (index.html + arquivos)
@@ -33,7 +36,8 @@ CHANGELOG.md                                         1ª seção = notas da rele
 ## Como o jogo é servido
 
 `assets/www` é servido em `https://appassets.androidplatform.net/` por
-interceptação na WebView (não é rede: sem permissão INTERNET). Isso faz
+interceptação na WebView (não é rede externa; a permissão INTERNET é só
+para os sockets LAN da ponte nativa). Isso faz
 módulos ES (`<script type="module">`), `fetch()` de arquivos locais e
 `localStorage` funcionarem; `file://` bloquearia módulos por CORS.
 Navegação para fora é bloqueada/aberta no navegador, nunca dentro do jogo.
@@ -44,6 +48,10 @@ Contrato opcional com o jogo (nada obrigatório):
   sem isso, Voltar volta no histórico ou sai do jogo.
 - `window.SaltoZeroAndroid.vibrate(ms)` / `.haptic()` / `.exitApp()` /
   `.isAndroid()` — só existe dentro do APK; na web, testar antes de chamar.
+- Ponte LAN: `lanHost/lanJoin/lanSend/lanPoll/lanClose/lanInfo/
+  lanSetRoomInfo/lanDiscoverStart/lanDiscoverStop` (JSON string, nunca
+  lança para o JS; host autoritativo, só IP privado, código de 6
+  caracteres, descoberta UDP broadcast na mesma Wi-Fi).
 - Pausar em `visibilitychange` (hidden), como na web.
 - Viewport com `viewport-fit=cover` e controles respeitando a área segura
   (notch) — o wrapper usa a tela inteira, incluindo sob o recorte.

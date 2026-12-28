@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.8.3-beta.1</title>
+<title>SALTO ZERO v0.9.0-beta.1</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="features.css">
 </head>
 <body>
 <div id="wrap">
@@ -34,6 +35,10 @@
     <div id="btnJump" class="tbtn" data-control="jump" aria-label="Pular">⬆<span>PULAR</span></div>
     <div id="btnReload" class="tbtn reload" data-control="reload" aria-label="Recarregar">↻<span>RECARREGAR</span></div>
     <div id="aimJoystick" class="tbtn joystick aim-joy" data-control="aimJoy" aria-label="Joystick de mira e tiro"><div id="aimKnob"></div><span class="aim-label">MIRA</span></div>
+    <div id="btnDash" class="tbtn action-btn" data-control="dash" aria-label="Dash rápido">≫<span>DASH</span></div>
+    <div id="btnMelee" class="tbtn action-btn" data-control="melee" aria-label="Sacar espada e cortar"><svg class="sword-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l2.2-.6L18.7 6.9c.8-1.7 1.1-3.4 1.1-4.9-1.5 0-3.2.3-4.9 1.1L3.4 15.6 2.8 17.8 4 20zm13.8-15.2l1.4 1.4-1.1 2-1.7-1.7 1.4-1.7zM6.2 14.8l3 3-2.1 2.1-3-3 2.1-2.1z"/></svg><span>ESPADA</span></div>
+    <div id="btnAbility" class="tbtn action-btn" data-control="ability" aria-label="Habilidade especial">◆<span>HAB.</span></div>
+    <div id="btnUse" class="tbtn action-btn" data-control="use" aria-label="Usar torreta ou veículo">⬢<span>USAR</span></div>
   </div>
 
   <!-- Menu principal -->
@@ -43,13 +48,18 @@
       <h1>SALTO<span>ZERO</span></h1>
       <p class="tagline">Pulo duplo · Joystick de mira · <b>8 mapas</b> · <b>5 modos</b></p>
       <button id="btnPlay" class="btn primary">▶&nbsp; JOGAR</button>
+      <div class="btn-row feature-menu-row">
+        <button id="btnCampaign" class="btn campaign-btn">◆ CAMPANHA</button>
+        <button id="btnProfile" class="btn profile-btn">★ PERFIL</button>
+        <button id="btnLocalMulti" class="btn local-btn">⌁ LOCAL</button>
+      </div>
       <button id="btnCustomize" class="btn customize-btn">🎨&nbsp; PERSONALIZAR</button>
       <div class="btn-row">
         <button id="btnHow" class="btn">COMO JOGAR</button>
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.8.3-beta.1</p>
+      <p class="version">v0.9.0-beta.1 · beta</p>
     </div>
   </section>
 
@@ -106,6 +116,8 @@
             <li><b>Estação Aurora é a nave inteira:</b> o próprio mapa tem formato de nave, com salas separadas por paredes, portas planas que abrem para cima (sensor vermelho/amarelo/verde), elevadores e câmaras de descompressão. Fora da nave a gravidade é baixa — saltos longos e flutuação! Paredes servem de cobertura: tiros e explosões não atravessam.</li>
             <li><b>Personalizar:</b> escolha entre os <b>8 personagens</b> (humano, humana, alienígena, robô, zumbi, mutante, ciborgue e ninja), skins do personagem, cores, acessórios, padrão, rastro do propulsor e skins de armas no menu. Os bots também são do elenco, cada um com sua personalidade.</li>
             <li><b>Objetos:</b> barris ⚡ explodem, painéis ⚙ abrem atalhos e plataformas com setas lançam você.</li>
+            <li><b>Novidades da v0.9:</b> campanha com chefes, dash, <b>espada sacada</b> (botão ESPADA: o personagem tira a lâmina das costas, corta de perto com dano e empurrão e guarda de novo), habilidade por personagem, sequência de abates, armas raras, melhorias temporárias, torretas balanceadas (20s de uso, recarga de 25s, sem arma pessoal na mão), mecha de combate (30s de uso, recarga de 25s, piloto sem arma pessoal), coberturas destrutíveis, perfil com XP e multiplayer local.</li>
+            <li><b>Mecha e torreta:</b> chegue perto e o aviso pequeno <b>“USAR · MECHA/TORRETA”</b> aparece junto do equipamento, com o botão <b>USAR aceso</b> — longe, nenhum aviso flutua na tela. Dentro, o marcador “VOCÊ” some (não cobre o nome do equipamento) e o tempo fica numa <b>pílula pequena no canto esquerdo</b>, abaixo da vida/escudo; nos últimos segundos ou com vida baixa ela avisa ali mesmo. Para sair, toque em <b>USAR</b> aceso de novo. Em uso/recarregando/destruído, o estado curto só aparece quando você está perto.</li>
           </ul>
         </div>
         <div>
@@ -114,11 +126,12 @@
             <li><b>A/D ou ←/→:</b> correr · <b>W/Espaço:</b> pular (2× = propulsor)</li>
             <li><b>Mouse:</b> aponte e segure o clique para atirar naquela direção</li>
             <li><b>Q/E, roda do mouse ou clique no card:</b> trocar de arma · <b>R:</b> recarregar</li>
+            <li><b>Shift:</b> dash · <b>V:</b> sacar espada e cortar · <b>G:</b> habilidade · <b>H:</b> usar/sair de torreta ou veículo</li>
             <li><b>P ou Esc:</b> pausar (dá para abrir as configurações na pausa)</li>
           </ul>
         </div>
       </div>
-      <p class="note"><b>5 modos</b>: Arena Livre (5 min, mais abates vence), Equipe x Equipe (5x5), Capturar o Núcleo, Defender a Área e Sobrevivência em ondas — em <b>8 mapas</b> à escolha. Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use plataformas, paredes de cobertura, portas e elevadores — sem teleportes, ninguém muda de lugar de repente no combate. Você é o personagem com <b>seta laranja, nome “VOCÊ” e anel nos pés</b>. Fique de olho nos <b>eventos</b> de cada mapa: aviso pequeno no canto com contagem e efeito bem visível no mapa (tempestade solar, sobrecarga, apagão neon, ressonância, nevasca, tempestade de areia, correnteza e pulso EMP).</p>
+      <p class="note"><b>5 modos</b>: Arena Livre (5 min, mais abates vence), Equipe x Equipe (5x5), Capturar o Núcleo, Defender a Área e Sobrevivência em ondas — em <b>8 mapas</b> à escolha. Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use plataformas, paredes de cobertura, portas e elevadores — sem teleportes, ninguém muda de lugar de repente no combate. Você é o personagem com <b>seta laranja, nome “VOCÊ” e anel nos pés</b> (dentro do mecha/torreta o marcador some e volta ao sair). Fique de olho nos <b>eventos</b>: cada mapa tem <b>3 eventos</b> sorteados sem repetir o anterior, com aviso pequeno no canto por <b>4 segundos</b> para você se abrigar e efeito de 15 a 20 segundos (a intensidade muda com a dificuldade). <b>Aurora:</b> tempestade solar (escudo drena fora da nave), falha de gravidade (todo mundo flutua) e chuva de destroços (saia das zonas marcadas no casco). <b>Hangar:</b> sobrecarga (tiros/recarga rápidos), vazamento de plasma (poças que queimam e lentificam) e magnetismo (puxa lutadores e tiros metálicos). <b>Neon:</b> apagão (visão curta), chuva neon (rápido e escorregadio) e hologramas (cópias falsas sem dano). <b>Gruta:</b> ressonância (gravidade leve), cristais instáveis (explodem ao atirar/perto — atire de longe) e eco sônico (ondas empurram do centro; parede e agachar protegem). <b>Gelo:</b> nevasca (vento), gelo quebradiço (racha se parar no mesmo lugar) e aurora polar (escudo regenera em área aberta). <b>Deserto:</b> tempestade de areia, onda de calor (mira oscila no sol; sombra protege) e miragem (silhuetas falsas). <b>Submersa:</b> correnteza, pressão profunda (escudo drena fora de proteção) e criatura gigante (a onda arrasta embaixo; suba). <b>Cidade:</b> pulso EMP (gravidade/habilidades instáveis), chuva tóxica (cobertura protege) e desabamento (escombros nas zonas marcadas). Os bots também procuram abrigo — e o ícone ao lado do personagem mostra quem está sendo afetado.</p>
       <button class="btn primary backBtn">VOLTAR</button>
     </div>
   </section>
@@ -139,6 +152,13 @@
             <button type="button" data-cam="perto">Perto</button>
             <button type="button" data-cam="normal">Normal</button>
             <button type="button" data-cam="longe">Longe</button>
+          </span>
+        </div>
+        <div class="row">Dificuldade dos bots
+          <span class="seg" id="setDifficulty">
+            <button type="button" data-difficulty="facil">Fácil</button>
+            <button type="button" data-difficulty="normal">Normal</button>
+            <button type="button" data-difficulty="dificil">Difícil</button>
           </span>
         </div>
         <div class="row control-scheme-row">Tipo de controle
@@ -220,8 +240,53 @@
     </div>
   </section>
 
+
+  <!-- Telas v0.9: campanha, perfil e multiplayer local -->
+  <section id="campaign" class="panel-screen hidden">
+    <div class="card feature-card campaign-card">
+      <div class="feature-head"><div><h2>◆ Campanha</h2><p id="campaignProgress" class="feature-sub"></p></div><span class="feature-badge">BETA</span></div>
+      <div class="feature-tabs" role="tablist">
+        <button id="campaignTabMain" class="feature-tab sel">Principal</button>
+        <button id="campaignTabEnemy" class="feature-tab">Lado inimigo</button>
+      </div>
+      <div class="campaign-layout">
+        <div id="missionGrid" class="mission-grid" aria-label="Missões"></div>
+        <article id="missionDetail" class="mission-detail"></article>
+      </div>
+      <button class="btn" id="btnCampaignBack">VOLTAR</button>
+    </div>
+  </section>
+
+  <section id="profile" class="panel-screen hidden">
+    <div class="card feature-card profile-card">
+      <div class="feature-head"><div><h2>★ Perfil do jogador</h2><p class="feature-sub">Progressão salva neste aparelho</p></div><span class="feature-badge">BETA</span></div>
+      <div id="profileContent" class="profile-content"></div>
+      <button class="btn primary" id="btnProfileBack">VOLTAR</button>
+    </div>
+  </section>
+
+  <section id="localMulti" class="panel-screen hidden">
+    <div class="card feature-card local-card">
+      <div class="feature-head"><div><h2>⌁ Multiplayer local</h2><p class="feature-sub">Dois celulares na mesma rede Wi-Fi, sem servidor na internet</p></div><span class="feature-badge">BETA</span></div>
+      <div id="localContent" class="local-content"></div>
+      <button class="btn" id="btnLocalBack">VOLTAR</button>
+    </div>
+  </section>
+
+  <section id="dialogue" class="panel-screen hidden dim">
+    <div class="card narrow dialogue-card">
+      <p id="dialogueKicker" class="dialogue-kicker"></p>
+      <h2 id="dialogueTitle"></h2>
+      <div id="dialogueLines" class="dialogue-lines"></div>
+      <button id="btnDialoguePrimary" class="btn primary">CONTINUAR</button>
+      <button id="btnDialogueSecondary" class="btn">VOLTAR</button>
+    </div>
+  </section>
+
   <div id="rotateHint" class="hidden">↻ Vire o celular deitado para jogar melhor</div>
 </div>
+<script src="campaign-data.js"></script>
 <script src="game.js"></script>
+<script src="features.js"></script>
 </body>
 </html>

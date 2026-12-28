@@ -1,8 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Jogo 100% offline: sem permissão de internet, de propósito.
-         Só vibração (opcional, via ponte JS). -->
+    <!-- SALTO ZERO oficial beta.
+         INTERNET: só para os sockets TCP do multiplayer local Wi-Fi/LAN
+         (a WebView continua sem rede: navegação externa é bloqueada e
+         qualquer host fora dos assets locais recebe 404 na interceptação).
+         ACCESS_NETWORK_STATE: só para informar o tipo da rede ativa em
+         lanInfo() (wifi/ethernet/celular/vpn), sem ler SSID.
+         ACCESS_WIFI_STATE NÃO é pedido: IPs locais vêm das interfaces
+         de rede e nenhum dado de Wi-Fi (SSID/BSSID) é lido.
+         CHANGE_WIFI_MULTICAST_STATE: só para o MulticastLock durante a
+         descoberta automática de salas por UDP broadcast na LAN (alguns
+         aparelhos só entregam broadcast ao app com o lock ativo); o lock
+         é liberado ao parar a descoberta, fechar a sala ou destruir a tela.
+         VIBRATE: vibração opcional via ponte JS. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application

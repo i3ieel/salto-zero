@@ -46,8 +46,13 @@ jobs:
             exit 1
           fi
           grep -q "sensorLandscape" app/src/main/AndroidManifest.xml
-          if grep -q "android.permission.INTERNET" app/src/main/AndroidManifest.xml; then
-            echo "::error::permissão INTERNET no manifesto — jogo offline não precisa."
+          # v0.9: INTERNET só para sockets do multiplayer local LAN
+          # (WebView sem rede externa). Só as 4 permissões aprovadas:
+          PERMS=$(grep -o 'android.permission.[A-Z_]*' app/src/main/AndroidManifest.xml | sort -u)
+          echo "permissões:"; echo "$PERMS"
+          EXPECTED=$(printf 'android.permission.ACCESS_NETWORK_STATE\nandroid.permission.CHANGE_WIFI_MULTICAST_STATE\nandroid.permission.INTERNET\nandroid.permission.VIBRATE')
+          if [ "$PERMS" != "$EXPECTED" ]; then
+            echo "::error::permissões fora do aprovado (LAN + VIBRATE)."
             exit 1
           fi
           echo "assets ok:"; find app/src/main/assets/www -type f | wc -l

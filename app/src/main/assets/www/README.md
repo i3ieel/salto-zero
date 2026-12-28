@@ -1,4 +1,4 @@
-# SALTO ZERO — v0.8.3-beta.1
+# SALTO ZERO — v0.9.0-beta.1 (implementado local, aguardando publicação)
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
@@ -18,7 +18,8 @@ uma pílula bem pequena no canto esquerdo (ícone, nome curto, segundos e
 barrinha), sem cobrir a ação. Não há teleportes/portais em nenhum mapa:
 a circulação é andando/pulando, por portas, elevadores e plataformas. O
 jogador tem marcador permanente próprio (nome “VOCÊ”, seta laranja e anel
-nos pés) e a corrida ficou mais calma (jogador 398 → 330 px/s; base dos
+nos pés; dentro do mecha/torreta ele some inteiro e volta ao sair, para
+não cobrir o nome do equipamento) e a corrida ficou mais calma (jogador 398 → 330 px/s; base dos
 bots 338 → 280 px/s, com aceleração/frenagem e passada ajustadas). Os **8 personagens** (humano, humana, alienígena, robô, zumbi, mutante,
 ciborgue e ninja) foram reconstruídos como combatentes 2D de perfil,
 desenhados e animados por um rig articulado em código, com mira 360° de
@@ -53,7 +54,32 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
   gráfica, vibração, FPS, números de dano), personalização do personagem,
   modo/mapa escolhidos e melhor resultado. Saves de versões anteriores são
   migrados sem quebrar (padrão atual de visual para quem vem da v0.5).
-- Sem multiplayer, sem login, sem serviços externos ou pagos.
+- `campaign-data.js` + `features.js`/`features.css` — campanha principal
+  "Eco do Salto" (10 missões) e lado inimigo "A Voz do Vazio" (7, após a
+  principal), 3 chefes, dash, espada sacada, habilidade por personagem,
+  sequência de abates, armas raras, melhorias temporárias, torreta
+  balanceada (20s/25s/260hp), mecha de combate novo (pernas articuladas,
+  cabine blindada, piloto sem arma pessoal, braço-canhão; 520hp, 30s de
+  uso, recarga 25s, respawn 30s), coberturas destrutíveis, perfil/XP e
+  multiplayer local LAN (dois celulares no mesmo Wi-Fi, descoberta
+  automática + código, anfitrião autoritativo, ponte nativa no wrapper).
+  HUD do equipamento compacto: tempo/vida do mecha/torreta só numa pílula
+  184×30 no canto esquerdo abaixo de vida/escudo (ícone + segundos +
+  barrinha; últimos 5s e vida baixa avisam ali), sem cards grandes nem
+  aviso longo; prompt pequeno “USAR · MECHA/TORRETA” junto do equipamento
+  só dentro do raio real de uso, botão USAR aceso perto/dentro e estado
+  curto (em uso/recarregando/destruído) só quando perto.
+- Câmera acompanha além dos limites do mapa (laterais e topo da Aurora ao
+  pular/flutuar) sem esconder o marcador atrás do HUD. Mira equilibrada:
+  assistência leve sem travar, joystick com ajuste fino, sinal no "+"
+  sobre inimigo, bots mais humanos e dificuldade Fácil/Normal/Difícil
+  persistida (Normal justo). Eventos expandidos: 3 por mapa (24 no
+  total), sorteio sem repetir seguido, aviso de 4s no canto, 15–20s,
+  efeitos reais nos personagens com proteção/counterplay, bots
+  procurando abrigo e intensidade conforme a dificuldade.
+- Sem login nem serviços externos/pagos; internet só para sockets da rede
+  local no multiplayer LAN. Save/settings/customização da v0.8.3 migram
+  na mesma chave; campanha/perfil começam novos no save oficial.
 
 ## Como rodar / testar
 
@@ -71,14 +97,16 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
     (masc/fem/cores/acessórios/rastro/skins), iluminação por qualidade,
     morte em partículas, marcador/números de dano, personalidades, eventos
     dos 8 mapas, interativos, os 5 modos completos, 8 mapas navegáveis por
-    bots, vibração/FPS. **233/233** na v0.8.3-beta.1 (rig/elenco/animações/mira/migração + aura nas curvas, armas próprias, sem teleportes, marcador do jogador, velocidades 330/280, aviso no canto e Cruzador Aurora: geometria/salas/portas/elevadores, spawns/itens em plataformas, objetivos dos 5 modos e bots circulando).
+    bots, vibração/FPS. **314/314** na v0.9.0-beta.1 (base v0.8.3 + campanha/chefes, dash/espada/habilidades, sequência, armas raras/buffs, torreta 20s/25s/260, mecha 520hp/30s/25s/30s, coberturas, perfil/XP, seletores, câmera nos limites, mira equilibrada + dificuldade, 24 eventos, HUD compacto do equipamento e migração do save v0.8.3).
+  - `node tests/campaign-data-test.mjs` — dados da campanha: **10/10**.
+  - `node tests/lan-two-process.mjs` — multiplayer local entre dois processos: **3/3**.
   - `node tests/headless-test.mjs [caminho-do-chrome]` — navegador headless via
-    CDP: menu v0.8.3-beta.1, personalizar/modos/mapas/configurações em 844×390,
+    CDP: menu v0.9.0-beta.1, campanha/perfil/seletores/modos/mapas/configurações em 844×390,
     jogar/mover/pular/atirar, semiautomática segurada, mira “+”, 5 cards,
     barrinha de recarga, nave/aura/gravidade, evento/modo núcleo, áudio+
     música, troca por card, pausa → configurações → voltar, fim/empate,
     mobile landscape com multitouch, esquemas de controle, zero erros de
-    console e screenshots em `screenshots/`. **80/80** na v0.8.3-beta.1, zero erros de console (rig sem atlas, elenco, mira 360°, personalização, aura nas curvas, armas próprias, aviso no canto, combate com marcador, Cruzador panorâmica/gameplay/proa/popa/seleção e screenshots v083-*).
+    console e screenshots em `screenshots/`. **104/104** na v0.9.0-beta.1, zero erros de console (base v0.8.3 + campanha/chefes, torreta/mecha com HUD compacto, perfil, seletores, lobby LAN e screenshots v09-*).
 
 ## O que a v0.8.3-beta.1 entrega
 

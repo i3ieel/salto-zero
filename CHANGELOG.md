@@ -1,5 +1,49 @@
 # Changelog
 
+## v0.9.0-beta.1
+
+- Campanha com história: "Eco do Salto" com 10 missões, diálogos,
+  objetivos variados e 3 chefes de fase; ao concluir, libera o lado
+  inimigo "A Voz do Vazio" com mais 7 missões. Progresso salvo.
+- Novos movimentos e combate: dash rápido, espada sacada das costas
+  (botão ESPADA), habilidade especial de cada personagem, recompensas
+  por sequência de abates, armas raras (incomum/rara/lendária),
+  melhorias temporárias e coberturas destrutíveis.
+- Torreta de verdade: design blindado com base giratória e cano pesado,
+  20 segundos de uso por carga, recarga de 25 segundos, vida 260,
+  piloto sem arma pessoal na mão e saída automática sem dano.
+- Mecha novo: robô de combate com pernas mecânicas articuladas andando,
+  cabine blindada com piloto visível sem arma pessoal, braço-canhão
+  seguindo a mira, luzes/sensor e dano progressivo. Balanceado: vida
+  520, 30 segundos de uso, recarga de 25 segundos e respawn de 30
+  segundos. Bots também usam.
+- HUD do mecha/torreta compacto: tempo e vida numa pílula pequena no
+  canto esquerdo, marcador "VOCÊ" some dentro do equipamento, aviso
+  pequeno "USAR" só quando você está perto e botão USAR aceso para
+  entrar/sair. Sem cards grandes cobrindo a ação.
+- Perfil do jogador com XP, nível, patente, estatísticas, recordes por
+  mapa e histórico recente.
+- Multiplayer local: dois celulares na mesma rede Wi-Fi, sala com
+  descoberta automática e código de 6 caracteres (ou IP + código),
+  bots completando a partida. Sem servidor na internet.
+- Câmera corrigida nos limites: acompanha o personagem nas laterais e
+  principalmente em cima da nave na Estação Aurora ao pular/flutuar,
+  sem esconder atrás do HUD, em todos os mapas e distâncias.
+- Mira equilibrada: assistência leve sem travar, joystick com ajuste
+  fino, sinal discreto no "+" sobre inimigo, bots mais humanos (reação
+  maior, erro persistente por rajada, menos previsão perfeita, pausas
+  maiores) e dificuldade Fácil/Normal/Difícil nas configurações.
+- Eventos expandidos: agora são 3 eventos por mapa (24 no total),
+  sorteados sem repetir o mesmo seguido, com aviso de 4 segundos no
+  canto, duração de 15 a 20 segundos e efeitos reais nos personagens
+  (dreno de escudo, flutuação, zonas de impacto, vento, hologramas,
+  miragens e mais), sempre com forma de se proteger e bots procurando
+  abrigo. Intensidade conforme a dificuldade.
+- Cruzador Aurora, personagens, aura segunda pele, portas que abrem
+  para cima, recarga no card, armas próprias, aviso de evento no
+  canto, sem teleportes, marcador VOCÊ, velocidades e seu visual/
+  configurações salvas foram preservados.
+
 ## v0.8.3-beta.1
 
 - A Estação Aurora agora é o Cruzador Aurora: o mapa inteiro virou uma

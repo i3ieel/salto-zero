@@ -35,8 +35,14 @@ if manifest:
     ]:
         if needle not in manifest:
             errors.append(msg)
-    if "android.permission.INTERNET" in manifest:
-        errors.append("permissão INTERNET presente (jogo é offline)")
+    for perm in ["android.permission.INTERNET",
+                 "android.permission.ACCESS_NETWORK_STATE",
+                 "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+                 "android.permission.VIBRATE"]:
+        if perm not in manifest:
+            errors.append(f"sem {perm} (multiplayer local LAN)")
+    if "android.permission.ACCESS_WIFI_STATE" in manifest:
+        errors.append("ACCESS_WIFI_STATE presente (não é necessário)")
 
 for rel in [
     "app/src/main/res/values/strings.xml",
@@ -58,7 +64,16 @@ for needle in ["com.gabriel.saltozero", "versionCode", "versionName",
 
 java = read("app/src/main/java/com/gabriel/saltozero/MainActivity.java")
 for needle in ["appassets.androidplatform.net", "FLAG_KEEP_SCREEN_ON",
-               "setDomStorageEnabled(true)", "SaltoZeroAndroid"]:
+               "setDomStorageEnabled(true)", "SaltoZeroAndroid",
+               "public String lanHost(int port, String code)",
+               "public String lanJoin(String host, int port, String code)",
+               "public String lanSend(String jsonString)",
+               "public String lanPoll()", "public String lanClose()",
+               "public String lanInfo()",
+               "public String lanSetRoomInfo(String map, String mode)",
+               "public String lanDiscoverStart()",
+               "public String lanDiscoverStop()", "DatagramSocket",
+               '"salto-zero"', '"room_found"', '"requiresCode"'] :
     if needle not in java:
         errors.append(f"MainActivity.java sem {needle!r}")
 if java.count("{") != java.count("}"):
@@ -78,10 +93,16 @@ if "i3ieel/salto-zero" not in notify:
 # v0.8: sem atlas/mascara/manifest - personagens sao rig em codigo.
 if (root / "app/src/main/assets/www/assets").exists():
     errors.append("assets antigos dentro do APK (peso morto da v0.7)")
-if "gameVersionCode = 12" not in gradle or '"0.8.3-beta.1"' not in gradle:
-    errors.append("versão do wrapper não é 12 / 0.8.3-beta.1")
+if "gameVersionCode = 13" not in gradle or '"0.9.0-beta.1"' not in gradle:
+    errors.append("versão do wrapper não é 13 / 0.9.0-beta.1")
 
+for rel in ["app/src/main/assets/www/campaign-data.js",
+            "app/src/main/assets/www/features.js",
+            "app/src/main/assets/www/features.css"]:
+    read(rel)
 index = read("app/src/main/assets/www/index.html")
+if index and "0.9.0-beta.1" not in index:
+    errors.append("assets/www/index.html sem a versão 0.9.0-beta.1 (copiar o jogo)")
 if "SALTO-ZERO-WRAPPER-PLACEHOLDER" in index:
     warnings.append("assets/www ainda é o PLACEHOLDER (jogo não copiado)")
 if re.search(r'(src|href)=["\']https?://', index):
