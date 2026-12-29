@@ -1,5 +1,59 @@
 # Changelog
 
+## v0.9.3-beta.1
+
+- Multiplayer local (LAN) corrigido: a sala encontrada fica
+  selecionada de verdade e o botão ENTRAR usa o IP dela — antes o
+  campo manual vazio apagava a seleção e o jogo dizia que faltava o
+  IP. Digitar o código de 6 caracteres não quebra mais o layout com o
+  teclado aberto, a sala não some da lista enquanto você digita e os
+  status explicam claramente o que está acontecendo (procurando,
+  sala selecionada, conectando, erro).
+- Sem caixas atrapalhando: as caixas/coberturas sólidas foram
+  removidas de todos os mapas, então dá para andar e correr sem
+  travar nelas. Plataformas, paredes, portas que abrem para cima e
+  elevadores continuam iguais. Partidas e saves antigos continuam
+  compatíveis.
+- Dez personalizações femininas novas na Personalização: Capitã
+  Aurora, Engenheira Solar, Piloto Neon, Guarda Prisma, Exploradora
+  do Deserto, Médica Orbital, Caçadora Lunar (ninja), Rainha do
+  Vazio (alienígena), Valquíria Cibernética e Embaixadora Nebulosa
+  (alienígena). Todas têm o mesmo tamanho, hitbox e atributos das
+  outras — muda só o visual. Os bots também usam algumas delas e a
+  sua escolha aparece para o outro jogador no multiplayer local.
+- Armadilhas dos mapas, sem exagero: 24 no total, só 3 por mapa, em
+  9 tipos diferentes combinando com cada cenário. Toda armadilha
+  avisa antes de ativar (sinal visual e sonoro), fica ativa por um
+  tempo, depois recarrega — dá para atravessar com timing. O dano é
+  justo, por tempo dentro da área, e os bots tentam desviar. No
+  multiplayer local elas são sincronizadas nos dois celulares e o
+  dano é decidido pelo anfitrião, igual para os dois.
+- Tutorial novo em duas partes, usando os dados reais do jogo (nada
+  de texto de atualização): fora da partida, o "Como jogar" explica
+  em 11 seções os menus, configurações, personalização, perfil,
+  campanha, modos, mapas e o multiplayer local. Dentro da partida,
+  pelo menu de pausa, o tutorial de mecânicas tem 15 passos que
+  destacam os botões reais do seu layout (mover, pular, mirar,
+  atirar, recarregar, usar torreta/mecha, espada, habilidade e
+  mais), com Anterior, Próximo, Pular e Voltar.
+- Com o tutorial aberto, a partida fica totalmente parada: bots,
+  projéteis, dano, cronômetros, eventos, armadilhas, regeneração,
+  imunidade de nascimento, torreta/mecha, buffs e nascimentos
+  congelam — você não morre enquanto lê. No multiplayer local a
+  pausa é compartilhada: quem abre o tutorial pausa os dois
+  celulares, o outro vê o aviso de pausa e não consegue retomar
+  sozinho; Pular mantém tudo parado e só volta ao jogo quando quem
+  abriu fechar o tutorial (se os dois abrirem, só retoma quando os
+  dois fecharem). Toques feitos durante a pausa são descartados, sem
+  acumular comandos para quando o jogo voltar.
+- Quem já jogava não perde nada: atualizar por cima da v0.9.2 mantém
+  save, campanha, perfil, personalização, layout e configurações.
+- Cruzador Aurora, personagens, aura segunda pele, portas que abrem
+  para cima, recarga no card, Assistência Preditiva 2.0, bots
+  humanizados, espada automática e as 12 espadas/foices, campanha/
+  chefes/dash/habilidades, torreta e mecha balanceados, 8 mapas,
+  5 modos e 24 eventos preservados. Sem teleportes.
+
 ## v0.9.2-beta.1
 
 - Assistência Preditiva 2.0: a mira agora prevê onde o inimigo vai

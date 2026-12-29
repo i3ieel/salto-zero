@@ -3,7 +3,7 @@
 Transforma o jogo HTML5 Canvas/JS puro (offline, sem CDN) em APK Android
 instalável: landscape travado, imersivo (sem barras), tela acesa, save em
 `localStorage` e sem nenhuma dependência (sem npm, Expo, Capacitor ou
-Firebase). A v0.9.2-beta.1 (versionCode 15) pede só 4 permissões:
+Firebase). A v0.9.3-beta.1 (versionCode 16) pede só 4 permissões:
 INTERNET + ACCESS_NETWORK_STATE + CHANGE_WIFI_MULTICAST_STATE para o
 multiplayer local Wi-Fi/LAN (sockets na rede local, descoberta automática
 de salas; a WebView continua sem rede externa) e VIBRATE.
@@ -72,13 +72,25 @@ Contrato opcional com o jogo (nada obrigatório):
 
 ## Estado
 
-v0.9.1-beta.1 publicada em 2026-12-28: prerelease
-https://github.com/i3ieel/salto-zero/releases/tag/v0.9.1-beta.1
-(build run 52346647974, 59 s, custo zero em repo público; APK
-997.921 bytes, versionCode 14, mesma assinatura da v0.9.0), catálogo
-da i3-Store (servidor v54/D1) nos dois endereços e push único aceito
-para 2 aparelhos. Teste no POCO e LAN com dois celulares ainda
-pendentes.
+v0.9.3-beta.1: LAN corrigido (sala selecionada/IP, código/teclado sem
+quebrar layout, sala não some), caixas/coberturas removidas, 10
+personalizações femininas novas, 24 armadilhas (3 por mapa, 9 tipos,
+aviso antes de ativar, bots desviam, LAN sincronizado), tutorial em
+duas partes (Como jogar 11 seções + overlay na pausa com 15 passos) e
+tutorial com a partida totalmente parada (solo/campanha congelam; LAN
+com pausa compartilhada). Prévias aprovadas por Gabriel e liberação
+dele ("Ótimo, pode fazer a versão então", 2026-12-28). Publicação:
+compilar no Actions, prerelease v0.9.3-beta.1, galeria/catálogo/push
+único na i3-Store — detalhes e links finais no documento
+`SALTO-ZERO-v0.9.3-beta.1.md` do objetivo. Teste no POCO e LAN com
+dois celulares reais ainda pendentes.
+
+Histórico: v0.9.2-beta.1 publicada em 2026-12-28 (prerelease
+https://github.com/i3ieel/salto-zero/releases/tag/v0.9.2-beta.1,
+commit d529c5dd7b, build run 52402505032 em 60 s, publish run
+52402744832, APK 1.017.725 bytes, versionCode 15, mesma assinatura da
+v0.9.1; galeria v9, servidor v55/D1, push único aceito para 2
+aparelhos).
 
 ## Assinatura
 

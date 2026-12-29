@@ -1,11 +1,11 @@
 "use strict";
 /* SALTO ZERO v0.9.0-beta.1
    Camada local de teste: campanha, chefes, dash, espada, habilidades,
-   sequências, raridades, melhorias, torretas/veículo, coberturas,
+   sequências, raridades, melhorias, torretas/veículo,
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.2-beta.1"; // beta oficial
+const VERSION="0.9.3-beta.1"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -142,7 +142,8 @@ const P={
   covers:[],turrets:[],vehicles:[],drones:[],strikes:[],notices:[],matchId:0,recordedMatchId:-1,
   lan:{role:null,connected:false,code:"",joinCode:"",host:"",hostIp:"",port:47821,map:null,mode:null,phase:"idle",
     statusTitle:"",statusDetail:"",picker:null,rooms:[],discovering:false,soloConfirm:false,
-    remoteName:"",remoteLook:null,remoteAimAssist:null,remoteDifficulty:null,remoteAutoSword:null,remoteSwordModel:null,effectiveDifficulty:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[]},
+    selectedRoom:null,manualHost:"",manualOpen:false,remoteName:"",remoteLook:null,remoteAimAssist:null,remoteDifficulty:null,remoteAutoSword:null,remoteSwordModel:null,effectiveDifficulty:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[],pending:{},tutorialPause:{local:false,remote:false,by:null,seq:0,pausedForRemote:false}},
+  tutorial:{open:false,index:0,steps:[],wasPlaying:false},
   dialogue:null,originalCustom:null,matchStartedAt:0,weaponKillsAtStart:{},pickupsCollected:0,panelsActivated:0,
 };
 
@@ -421,7 +422,6 @@ function doMelee(f,opts){
       hitX=v.x-f.facing*12;hitY=v.y-16;
     }
   }
-  if(!auto)for(const c of P.covers)if(c.active&&Math.abs(c.x+c.w/2-f.x)<range+24&&Math.abs(c.y+c.h/2-f.y)<70){damageCover(c,45,f);hit=true;hitX=c.x+c.w/2;hitY=c.y+c.h/2;}
   // faíscas só no ponto de impacto da lâmina (sem círculo/arco solto)
   if(hit)burst(hitX,hitY,20,"#ffd76a",320,0.30,3.2);
   try{sfxAt("sword",f.x,f.y,f.isPlayer?1:0.72);if(hit)sfxAt("swordHit",hitX,hitY,f.isPlayer?1:0.72);}catch(e){}
@@ -430,7 +430,7 @@ function doMelee(f,opts){
 }
 /* Espada automática (item 6, ligada por padrão nas Configurações):
    só humano, inimigo bem perto NA FRENTE e na direção da mira (nunca
-   gira para trás), recarga pronta, sem parede/porta/cobertura entre,
+   gira para trás), recarga pronta, sem parede/porta entre,
    e nunca contra quem está em torreta/mecha nem com o humano neles.
    No LAN o convidado declara a própria config e o anfitrião aplica
    na simulação dele (host autoritativo); no aparelho do convidado a
@@ -530,6 +530,7 @@ function doAbility(f){
   return true;
 }
 function queueGuestAction(name){
+  if(state.mode!=="playing"||P.tutorial.open||lanTutorialPauseActive())return;
   P.lan.pending=P.lan.pending||{};P.lan.pending[name]=true;
   sendLan({type:"input",input:Object.assign(guestInput(),P.lan.pending)});
   P.lan.pending={};
@@ -549,7 +550,7 @@ function keyAction(k){
   else if(k==="h")useInteract(player);
 }
 function touchAction(hit){
-  if(!player)return;
+  if(!player||state.mode!=="playing"||P.tutorial.open||lanTutorialPauseActive())return;
   if(P.lan.role==="guest"){queueGuestAction(hit);return;}
   if(hit==="dash")doDash(player);
   else if(hit==="melee")doMelee(player);
@@ -627,7 +628,7 @@ function botActions(f,target,distT,los,dt){
   if(f.vehicleId&&(!target||distT>860)&&r<0.18*dt)useInteract(f);
 }
 
-/* ---------- coberturas, torretas e veículo ---------- */
+/* ---------- torretas e veículo ---------- */
 function rebuildWallIndex(){state.wallIndex=buildWallIndex(state.walls);}
 function spotBlocked(x,y){
   const near=(px,py,dx,dy)=>Math.abs(px-x)<dx&&Math.abs(py-y)<dy;
@@ -641,52 +642,19 @@ function spotBlocked(x,y){
   if(state.bases&&state.bases.some(b=>near(b.x,b.y,190,160)))return true;
   return false;
 }
-function coverSpots(map){
-  const spots=[];
-  for(const p of map.platforms){
-    if(p.w<300||p.h>46||p.y<360)continue;
-    for(const fr of [0.18,0.38,0.62,0.82]){
-      const x=p.x+p.w*fr-37,y=p.y-48;
-      if(spotBlocked(x+37,y+24))continue;
-      if(spots.some(s=>Math.abs(s.x-x)<430&&Math.abs(s.y-y)<130))continue;
-      spots.push({x,y,w:74,h:48});
-      if(spots.length>=10)return spots;
-    }
-  }
-  return spots;
-}
-function setupCovers(map){
-  P.covers=coverSpots(map).map((s,i)=>Object.assign({},s,{id:"cover-"+i,hp:150,maxHp:150,active:true,respawnT:0,
-    kind:i%3===0?"barrier":i%3===1?"crate":"tank",solidRef:null}));
-  for(const c of P.covers){
-    c.solidRef={x:c.x,y:c.y,w:c.w,h:c.h,cover:c};
-    state.walls.push(c.solidRef);
-  }
-  rebuildWallIndex();
-}
-function damageCover(c,amount,attacker){
-  if(!c||!c.active)return false;
-  c.hp-=amount;
-  burst(c.x+c.w/2,c.y+c.h/2,8,"#ffb35c",220,0.35,3);
-  if(c.hp<=0){
-    c.active=false;c.respawnT=18;
-    const i=state.walls.indexOf(c.solidRef);if(i>=0)state.walls.splice(i,1);
-    rebuildWallIndex();
-    burst(c.x+c.w/2,c.y+c.h/2,38,"#ffb35c",430,0.7,4.5);
-    addText(c.x+c.w/2,c.y-12,"COBERTURA DESTRUÍDA","#ffb35c",12);
-    if(attacker&&attacker.isPlayer)notice("Cobertura destruída","#ffb35c",1.8);
-  }
-  return true;
-}
-function bulletHitSolid(solid,b){
-  if(solid&&solid.cover)damageCover(solid.cover,b.dmg,b.owner);
-}
+/* Caixas/coberturas/obstáculos sólidos removidos: setupCovers não cria
+   sólido nem desenho; P.covers fica sempre [] (compatível com snapshot
+   LAN antigo, que pode trazer covers e é ignorado). Plataformas,
+   paredes e portas do mapa continuam como estão. */
+function setupCovers(map){P.covers=[];return P.covers;}
+function damageCover(c,amount,attacker){return false;}
+function bulletHitSolid(solid,b){/* parede/porta do mapa: sem dano */}
 /* Torretas fixas: candidatos ao longo de TODAS as plataformas de combate
    (não só o centro das mais largas — era isso que jogava a torreta da
    Aurora na quilha e as dos outros mapas no ground). Regras duras:
    base apoiada no topo da plataforma (t.y = topo), folga nas bordas,
    nunca ground/teto/quilha/fora da nave, nunca dentro de parede, porta,
-   elevador, spawn, pickup, interativo ou cobertura. Preferência por
+   elevador, spawn, pickup ou interativo. Preferência por
    conveses/plataformas internas, convés inferior da nave e meio dos
    mapas abertos, com distância entre as duas torretas. Determinístico
    (sem sorteio) para host e convidado LAN derivarem os mesmos pontos. */
@@ -706,7 +674,6 @@ function turretBlockers(map){
     doors,elevators,
     spawns:map.spawns||[],weapons:map.weaponPoints||[],supplies:map.supplyPoints||[],
     walls:(typeof mapWalls==="function"?mapWalls(map):(map.walls||[])),
-    covers:P.covers||[], // coberturas já posicionadas por setupCovers
     interactives:isCurrent?(state.interactives||[]):[],
     core:isCurrent?state.core:null,
     bases:isCurrent?(state.bases||[]):[],
@@ -720,7 +687,6 @@ function turretSpotBlocked(x,floorY,B,relax){
   if(B.doors.some(d=>Math.abs(d.x-x)<150*m&&Math.abs(d.y-floorY)<60))return true;
   if(B.elevators.some(e=>x>e.x-82*m&&x<e.x+e.w+82*m))return true;
   if(B.interactives.some(it=>Math.abs(it.x-x)<118*m&&Math.abs(it.y-floorY)<110))return true;
-  if(B.covers.some(c=>Math.abs(c.x+c.w/2-x)<118*m&&Math.abs(c.y+c.h-floorY)<70))return true;
   if(B.core&&Math.abs(B.core.x-x)<170*m&&Math.abs(B.core.y-cy)<150*m)return true;
   if(B.bases.some(b=>Math.abs(b.x-x)<180*m&&Math.abs(b.y-cy)<150*m))return true;
   // corpo da torreta (x±46, do topo da plataforma até 98px acima) fora de parede
@@ -775,8 +741,6 @@ function turretCandidates(map,relax){
       let clearance=999;
       for(const pts of [B.spawns,B.weapons,B.supplies,B.interactives])
         for(const pt of pts)clearance=Math.min(clearance,dist(x,floorY-40,pt.x,pt.y));
-      for(const c of B.covers)
-        clearance=Math.min(clearance,dist(x,floorY-40,c.x+c.w/2,c.y+c.h/2));
       const edge=Math.min(x-p.x,p.x+p.w-x);
       let score=Math.min(p.w,1050)*0.035+Math.min(edge,280)*0.07
         +Math.min(clearance,300)*0.09
@@ -1370,21 +1334,8 @@ function bulletHitEntity(b){
   return false;
 }
 function explosionHit(x,y,owner,radius,dmg){
-  for(const c of P.covers)if(c.active&&dist(x,y,c.x+c.w/2,c.y+c.h/2)<radius+60)damageCover(c,dmg,owner);
   for(const t of P.turrets)if(t.active&&dist(x,y,t.x,t.y-54)<radius+58)damageEntity(t,dmg,owner,"TORRETA");
   for(const v of P.vehicles)if(v.active&&v.occupant!==owner&&dist(x,y,v.x,v.y-14)<radius+56)damageEntity(v,dmg,owner,"MECHA");
-}
-function updateCovers(dt){
-  for(const c of P.covers){
-    if(c.active)continue;
-    c.respawnT-=dt;
-    if(c.respawnT<=0){
-      const blocked=state.fighters.some(f=>f.alive&&f.x>c.x-24&&f.x<c.x+c.w+24&&f.y>c.y-40&&f.y<c.y+c.h+40);
-      if(!blocked){c.active=true;c.hp=c.maxHp;state.walls.push(c.solidRef);rebuildWallIndex();
-        burst(c.x+c.w/2,c.y+c.h/2,18,"#7df3ff",240,0.4,3);}
-      else c.respawnT=1;
-    }
-  }
 }
 function updatePlayerFeature(dt){
   const f=player;
@@ -1746,29 +1697,6 @@ function drawBuffPickup(p){
   const label="MELHORIA · "+b.label,w=ctx.measureText(label).width+18;
   ctx.fillStyle="rgba(5,3,18,0.78)";rr(ctx,p.x-w/2,p.y+38+bobY,w,20,10);ctx.fill();
   ctx.fillStyle=b.color;ctx.fillText(label,p.x,p.y+49+bobY);ctx.restore();
-}
-function drawCover(c){
-  if(!c.active)return;
-  const frac=c.hp/c.maxHp;
-  ctx.save();ctx.translate(c.x,c.y);
-  ctx.fillStyle="rgba(0,0,0,0.28)";ctx.beginPath();ctx.ellipse(c.w/2,c.h+4,c.w*0.55,7,0,0,Math.PI*2);ctx.fill();
-  const grad=ctx.createLinearGradient(0,0,0,c.h);
-  if(c.kind==="crate"){grad.addColorStop(0,"#8a5a2b");grad.addColorStop(1,"#4a2c12");}
-  else if(c.kind==="tank"){grad.addColorStop(0,"#3f6212");grad.addColorStop(1,"#1a2e05");}
-  else{grad.addColorStop(0,"#475569");grad.addColorStop(1,"#172033");}
-  ctx.fillStyle=grad;ctx.strokeStyle=c.kind==="barrier"?"#7df3ff":"#ffd76a";ctx.lineWidth=2;
-  rr(ctx,0,0,c.w,c.h,7);ctx.fill();ctx.stroke();
-  ctx.strokeStyle="rgba(255,255,255,0.24)";ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(5,5);ctx.lineTo(c.w-5,c.h-5);ctx.moveTo(c.w-5,5);ctx.lineTo(5,c.h-5);ctx.stroke();
-  if(frac<0.72){
-    ctx.strokeStyle="rgba(10,5,2,0.85)";ctx.lineWidth=2;ctx.beginPath();
-    ctx.moveTo(c.w*0.2,4);ctx.lineTo(c.w*0.42,c.h*0.42);ctx.lineTo(c.w*0.3,c.h*0.72);
-    if(frac<0.42){ctx.moveTo(c.w*0.78,2);ctx.lineTo(c.w*0.58,c.h*0.5);ctx.lineTo(c.w*0.82,c.h-4);}
-    ctx.stroke();
-  }
-  ctx.fillStyle="rgba(0,0,0,0.62)";rr(ctx,5,-13,c.w-10,7,4);ctx.fill();
-  ctx.fillStyle=frac>0.45?"#51ff8a":"#ff8a5c";rr(ctx,6,-12,(c.w-12)*frac,5,3);ctx.fill();
-  ctx.restore();
 }
 /* Sem card grande de tempo/vida embaixo: dentro do mecha/torreta os
    cards pessoais somem e quem informa é a pílula compacta do canto
@@ -2246,7 +2174,6 @@ function drawVehicle(v){
 function drawWorld(){
   const wView=viewRect(220);
   const inW=(x,y)=>x>=wView.l&&x<=wView.r&&y>=wView.t-80&&y<=wView.b+80;
-  for(const c of P.covers)if(inW(c.x+c.w/2,c.y))drawCover(c);
   for(const t of P.turrets)if(inW(t.x,t.y))drawTurret(t);
   for(const v of P.vehicles)if(inW(v.x,v.y))drawVehicle(v);
   drawInteractPrompt();
@@ -2349,11 +2276,11 @@ function drawScreen(){
 }
 function beforeUpdate(dt){
   pollLan();
-  if(P.lan.role==="host"&&P.lan.connected)applyRemoteInput(dt);
+  if(P.lan.role==="host"&&P.lan.connected&&!lanTutorialPauseActive())applyRemoteInput(dt);
 }
 function afterUpdate(dt){
   if(state.mode!=="playing")return;
-  trackPanels();updateCovers(dt);updateTurrets(dt);updateVehicles(dt);updateStreakEntities(dt);
+  trackPanels();updateTurrets(dt);updateVehicles(dt);updateStreakEntities(dt);
   for(const f of state.fighters){
     if(!isFinite(f.x))f.x=WORLD.w/2;
     if(!isFinite(f.y))f.y=WORLD.h/2;
@@ -2496,10 +2423,91 @@ function openLanPicker(kind){
     save();safeSfx("ui");closeLanPicker();syncLanRoomInfo();renderLocal();
   }));
 }
+/* Seleção de sala LAN robusta: tocar numa sala encontrada guarda a
+   sala inteira em P.lan.selectedRoom (IP/mapa/modo/jogadores) e esse
+   IP só sai ao entrar, cancelar a seleção ou sair da tela. O input
+   manual vazio NUNCA sobrescreve o IP selecionado (era o bug do
+   vídeo: captureLanInputs apagava P.lan.host a cada render do
+   polling e a sala "sumia" ao digitar o código). O código digitado
+   também persiste entre renders/polling/expiração da descoberta. */
+function lanRoomKey(r){return r?String(r.roomId||r.ip||""):"";}
+function selectLanRoom(room){
+  if(!room||!room.ip)return null;
+  P.lan.selectedRoom={ip:String(room.ip),port:room.port||P.lan.port,map:room.map||P.lan.map,
+    mode:room.mode||P.lan.mode,players:room.players||1,roomId:room.roomId||room.ip,
+    seenAt:room.seenAt||Date.now(),selectedAt:Date.now()};
+  P.lan.host=P.lan.selectedRoom.ip;
+  if(room.map)P.lan.map=room.map;
+  if(room.mode)P.lan.mode=room.mode;
+  return P.lan.selectedRoom;
+}
+function clearLanSelection(){
+  P.lan.selectedRoom=null;
+  P.lan.host=P.lan.manualHost||"";
+}
+function cancelLanSelection(){
+  const hadRole=!!P.lan.role,hadSel=!!P.lan.selectedRoom;
+  closeLan(true);clearLanSelection();P.lan.joinCode="";
+  const codeEl=$("lanCode");if(codeEl)codeEl.value=""; // senão o capture do render restaura
+  setLanStatus("idle",hadRole?"Conexão local encerrada.":hadSel?"Seleção cancelada.":"Conexão local encerrada.",
+    "Você pode criar uma sala ou entrar em outra.");
+  startLanDiscovery();renderLocal(null,{force:true});
+}
+function lanEffectiveHost(){
+  if(P.lan.selectedRoom&&P.lan.selectedRoom.ip)return P.lan.selectedRoom.ip;
+  return String(P.lan.manualHost||P.lan.host||"").trim();
+}
 function captureLanInputs(){
   const ip=$("lanHostIp"),code=$("lanCode");
-  if(ip)P.lan.host=String(ip.value||"").trim();
   if(code)P.lan.joinCode=String(code.value||"").trim().toUpperCase();
+  if(ip){
+    P.lan.manualHost=String(ip.value||"").trim();
+    const det=ip.closest?ip.closest("details"):null;
+    if(det)P.lan.manualOpen=!!det.open;
+  }
+  // com sala selecionada, o IP dela manda — manual vazio não apaga
+  P.lan.host=lanEffectiveHost();
+}
+function lanTyping(){
+  const a=typeof document!=="undefined"?document.activeElement:null;
+  return !!(a&&(a.id==="lanCode"||a.id==="lanHostIp"));
+}
+function lanVisibleRooms(){
+  const now=Date.now();
+  const rooms=(P.lan.rooms||[]).filter(r=>now-r.seenAt<6500&&!P.lan.localIps.includes(r.ip));
+  const sel=P.lan.selectedRoom;
+  if(sel&&!P.lan.localIps.includes(sel.ip)&&
+     !rooms.some(r=>lanRoomKey(r)===lanRoomKey(sel)||r.ip===sel.ip))
+    rooms.unshift(Object.assign({},sel,{stale:true})); // selecionada não some ao expirar
+  return rooms;
+}
+function lanSelectedHtml(){
+  const sel=P.lan.selectedRoom;
+  if(!sel)return "<div id='lanSelectedHost'></div>";
+  const rm=MAPS.find(m=>m.id===sel.map),rmode=MODES.find(m=>m.id===sel.mode);
+  const stale=Date.now()-(sel.seenAt||0)>=6500;
+  return "<div id='lanSelectedHost'><div class='lan-selected' role='status'>"+
+    "<span class='lan-selected-dot'></span><span class='lan-selected-main'><b>Sala selecionada · IP "+esc(sel.ip)+"</b>"+
+    "<small>"+esc((rm?rm.name:sel.map||"Mapa")+" · "+(rmode?rmode.name:sel.mode||"Modo")+
+      " · "+(sel.players||1)+"/2 jogadores")+
+    (P.lan.role==="guest"&&P.lan.connected?" · conectado ✓":
+     P.lan.phase==="connecting"?" · conectando…":
+     stale?" · aguardando o anúncio da sala de novo (IP guardado)":" · digite o código e toque em ENTRAR")+
+    "</small></span>"+
+    (P.lan.connected?"":"<button type='button' class='lan-selected-cancel' id='btnLanCancelSel'>CANCELAR</button>")+
+    "</div></div>";
+}
+function lanDiscoveryHtml(available,rooms){
+  if(P.lan.role==="guest"&&P.lan.connected)return "<div id='lanDiscoveryHost'></div>";
+  const sel=P.lan.selectedRoom;
+  return "<div id='lanDiscoveryHost'><div class='lan-discovery'><h4>📡 Salas encontradas nesta rede</h4>"+
+    (rooms.length?rooms.map((r,i)=>{
+      const rm=MAPS.find(m=>m.id===r.map),rmode=MODES.find(m=>m.id===r.mode);
+      const isSel=!!(sel&&(lanRoomKey(r)===lanRoomKey(sel)||r.ip===sel.ip));
+      return "<button class='lan-found"+(isSel?" sel":"")+"' data-room-index='"+i+"' aria-pressed='"+(isSel?"true":"false")+"'><span>⌁</span><span><b>Sala do SALTO ZERO"+(isSel?" · selecionada ✓":"")+"</b><small>"+
+        esc((rm?rm.name:r.map||"Mapa")+" · "+(rmode?rmode.name:r.mode||"Modo")+" · IP "+r.ip+" · "+(r.players||1)+"/2 jogadores"+(r.stale?" · IP guardado":""))+
+        "</small></span><span class='found-go'>"+(isSel?"SELECIONADA":"ENTRAR ›")+"</span></button>";}).join("")
+      :"<div class='lan-searching'>"+(available?"Procurando salas… o anfitrião precisa tocar em CRIAR SALA no outro celular, na mesma rede Wi-Fi.":"Descoberta disponível só no APK Android.")+"</div>")+"</div></div>";
 }
 function lanStatusHtml(available,ips){
   const phase=P.lan.phase||"idle";
@@ -2509,16 +2517,133 @@ function lanStatusHtml(available,ips){
     else if(P.lan.role==="host"&&P.lan.connected){title="Jogador 2 conectado ✓";detail="Sala pronta: "+lanSelectedMap().name+" · "+lanSelectedMode().name+". Toque em INICIAR COM JOGADOR 2.";}
     else if(P.lan.role==="host"){title="Sala criada — aguardando o outro celular";detail="No outro celular, abra LOCAL: a sala deve aparecer em “Salas encontradas”. Ele toca nela e digita o código abaixo.";}
     else if(P.lan.role==="guest"&&P.lan.connected){title="Conectado ao anfitrião ✓";detail="Aguardando o anfitrião iniciar: "+lanSelectedMap().name+" · "+lanSelectedMode().name+".";}
-    else if(P.lan.role==="guest"){title="Conectando…";detail="Procurando o anfitrião na mesma rede Wi-Fi.";}
+    else if(P.lan.role==="guest"||phase==="connecting"){title="Conectando ao anfitrião…";detail="IP "+lanEffectiveHost()+" · conferindo o código da sala.";}
+    else if(P.lan.selectedRoom){title="Sala selecionada: "+P.lan.selectedRoom.ip;detail="Digite o código de 6 caracteres mostrado no celular anfitrião e toque em ENTRAR NA SALA.";}
     else{title="Pronto para jogar em dois celulares";detail="Um celular cria a sala. O outro entra pela lista de salas encontradas e confirma com o código. Bots completam as vagas.";}
   }
-  const cls=phase==="error"?" error":P.lan.connected?" connected":P.lan.role?" waiting":"";
-  return "<div class='local-status"+cls+"'><span class='lan-dot'></span><div><b>"+esc(title)+"</b><small>"+esc(detail)+
-    ((ips.length&&!detail.includes(ips[0]))?" IP deste aparelho: "+ips.join(" · ")+".":ips.length?"":" Nenhum IP Wi-Fi encontrado — confira se o Wi-Fi está ligado.")+"</small></div></div>";
+  const cls=phase==="error"?" error":P.lan.connected?" connected":P.lan.role||phase==="connecting"?" waiting":"";
+  return "<div id='lanStatusHost'><div class='local-status"+cls+"' aria-live='polite'><span class='lan-dot'></span><div><b>"+esc(title)+"</b><small>"+esc(detail)+
+    ((ips.length&&!detail.includes(ips[0]))?" IP deste aparelho: "+ips.join(" · ")+".":ips.length?"":" Nenhum IP Wi-Fi encontrado — confira se o Wi-Fi está ligado.")+"</small></div></div></div>";
 }
-function renderLocal(status){
+/* Teclado virtual: visualViewport mede a área visível de verdade;
+   a classe keyboard-open encolhe o painel para a área acima do
+   teclado (rolável, sem pular/sobrepor) e os botões de ação ficam
+   acessíveis. Sem visualViewport, cai para o resize da janela. */
+function updateKeyboardViewport(){
+  if(typeof window==="undefined"||typeof document==="undefined")return false;
+  const vv=window.visualViewport||null;
+  const vh=vv?vv.height:(window.innerHeight||0);
+  // alguns WebViews encolhem o próprio innerHeight com o teclado:
+  // guarda a maior altura vista (por largura/orientação) como base
+  if(window._szVvWidth!==window.innerWidth){
+    window._szVvWidth=window.innerWidth;window._szVvBaseline=window.innerHeight||vh;
+  }
+  window._szVvBaseline=Math.max(window._szVvBaseline||0,window.innerHeight||vh);
+  const kb=vv?Math.max(0,(window.innerHeight||vh)-vv.height-(vv.offsetTop||0),
+    window._szVvBaseline-vv.height-(vv.offsetTop||0)):0;
+  const wasOpen=!!(document.documentElement&&document.documentElement.classList&&
+    document.documentElement.classList.contains("keyboard-open"));
+  const open=kb>120&&lanTyping();
+  const root=document.documentElement;
+  if(root&&root.style&&root.style.setProperty){
+    root.style.setProperty("--vv-height",Math.round(vh)+"px");
+    root.style.setProperty("--kb-height",Math.round(open?kb:0)+"px");
+  }
+  for(const el of [root,document.body,$("wrap"),$("localMulti")]){
+    if(el&&el.classList)el.classList.toggle("keyboard-open",open);
+  }
+  if(open&&!wasOpen&&document.activeElement&&document.activeElement.scrollIntoView){
+    const el=document.activeElement;
+    setTimeout(()=>{try{el.scrollIntoView({block:"center",behavior:"smooth"});}catch(e){}},80);
+  }
+  return open;
+}
+function lanScrollInputIntoView(el){
+  updateKeyboardViewport();
+  if(el&&el.scrollIntoView){
+    try{el.scrollIntoView({block:"center",behavior:"smooth"});}catch(e){try{el.scrollIntoView();}catch(_){}}
+  }
+}
+function bindLanInputs(){
+  const code=$("lanCode"),ip=$("lanHostIp");
+  if(code&&!code._lanBound){
+    code._lanBound=true;
+    code.addEventListener("input",()=>{
+      const pos=code.selectionStart;
+      P.lan.joinCode=String(code.value||"").trim().toUpperCase();
+      const up=P.lan.joinCode;
+      if(code.value!==up){code.value=up;
+        try{code.setSelectionRange(pos,pos);}catch(e){}}
+    });
+    code.addEventListener("focus",()=>setTimeout(()=>lanScrollInputIntoView(code),60));
+    code.addEventListener("blur",()=>setTimeout(updateKeyboardViewport,60));
+  }
+  if(ip&&!ip._lanBound){
+    ip._lanBound=true;
+    ip.addEventListener("input",()=>{
+      P.lan.manualHost=String(ip.value||"").trim();
+      // digitar um IP manual diferente é trocar de sala de propósito
+      if(P.lan.selectedRoom&&P.lan.manualHost&&P.lan.manualHost!==P.lan.selectedRoom.ip){
+        P.lan.selectedRoom=null;
+        setLanStatus("idle","IP manual: "+P.lan.manualHost,"Confira o código do anfitrião e toque em ENTRAR NA SALA.");
+        updateLocalDynamic();
+      }
+      P.lan.host=lanEffectiveHost();
+    });
+    ip.addEventListener("focus",()=>setTimeout(()=>lanScrollInputIntoView(ip),60));
+    ip.addEventListener("blur",()=>setTimeout(updateKeyboardViewport,60));
+  }
+  const det=ip&&ip.closest?ip.closest("details"):null;
+  if(det&&!det._lanBound){det._lanBound=true;
+    det.addEventListener("toggle",()=>{P.lan.manualOpen=!!det.open;});}
+}
+function bindLanRoomButtons(rooms){
+  if(typeof document==="undefined"||!document.querySelectorAll)return;
+  document.querySelectorAll("[data-room-index]").forEach(btn=>{if(btn._lanRoomBound)return;btn._lanRoomBound=true;
+    btn.addEventListener("click",()=>{
+    const room=rooms[Number(btn.dataset.roomIndex)];if(!room)return;
+    selectLanRoom(room);
+    setLanStatus("idle","Sala selecionada: "+room.ip,"Agora digite o código de 6 caracteres mostrado no celular anfitrião e toque em ENTRAR NA SALA.");
+    renderLocal(null,{force:true});
+    const code=$("lanCode");if(code)code.focus();
+    });});
+  const cancel=$("btnLanCancelSel");
+  if(cancel&&!cancel._lanBound){cancel._lanBound=true;cancel.addEventListener("click",cancelLanSelection);}
+}
+/* Atualização parcial (polling/descoberta enquanto digita): troca só
+   status, sala selecionada, lista e botões — os inputs, o foco, a
+   seleção do cursor e a rolagem ficam intactos. */
+function updateLocalDynamic(){
+  const host=$("localContent");
+  if(!host||!$("lanCode"))return false;
+  const available=lanAvailable(),info=available?lanInfo():{};
+  const ips=(info.ips||info.addresses||[]).filter(Boolean);
+  if(ips.length)P.lan.localIps=ips;
+  const rooms=lanVisibleRooms();
+  const setHtml=(id,html)=>{const el=$(id);if(el&&el.outerHTML!==html)el.outerHTML=html;};
+  setHtml("lanStatusHost",lanStatusHtml(available,ips));
+  setHtml("lanSelectedHost",lanSelectedHtml());
+  setHtml("lanDiscoveryHost",lanDiscoveryHtml(available,rooms));
+  const join=$("btnLanJoin"),close=$("btnLanClose"),start=$("btnLanStart"),hostBtn=$("btnLanHost");
+  if(join){
+    join.disabled=!(available&&!P.lan.connected&&P.lan.phase!=="connecting");
+    join.textContent=P.lan.phase==="connecting"?"CONECTANDO…":P.lan.role==="guest"&&P.lan.connected?"CONECTADO ✓":"ENTRAR NA SALA";
+  }
+  if(close){
+    close.disabled=!(P.lan.role||P.lan.selectedRoom);
+    close.textContent=P.lan.role?"ENCERRAR CONEXÃO":P.lan.selectedRoom?"CANCELAR SELEÇÃO":"ENCERRAR CONEXÃO";
+  }
+  if(start)start.disabled=!(P.lan.role==="host"&&P.lan.connected);
+  if(hostBtn){hostBtn.disabled=!(available&&!P.lan.role);
+    hostBtn.textContent=P.lan.role==="host"?"SALA CRIADA ✓":"CRIAR SALA";}
+  bindLanRoomButtons(rooms);
+  return true;
+}
+function renderLocal(status,opts){
   captureLanInputs();
   if(typeof status==="string"&&status)setLanStatus(P.lan.connected?"connected":P.lan.role?"waiting":"idle",status,"");
+  // digitando: nunca reconstruir a tela (mataria foco/teclado/cursor)
+  if(!(opts&&opts.force)&&lanTyping()&&updateLocalDynamic())return;
   const available=lanAvailable(),info=available?lanInfo():{};
   const ips=(info.ips||info.addresses||[]).filter(Boolean);
   if(ips.length)P.lan.localIps=ips;
@@ -2526,22 +2651,20 @@ function renderLocal(status){
   if(!P.lan.mode)P.lan.mode=settings.modeChoice||"arena";
   const map=lanSelectedMap(),mode=lanSelectedMode();
   const hostIp=P.lan.role==="host"?(P.lan.hostIp||ips[0]||""):"";
-  const rooms=(P.lan.rooms||[]).filter(r=>Date.now()-r.seenAt<6500&&!P.lan.localIps.includes(r.ip));
+  const rooms=lanVisibleRooms();
   const step=!P.lan.role?1:P.lan.connected?3:2;
+  // preserva rolagem do card/painéis num render completo
+  const card=document.querySelector?document.querySelector("#localMulti .local-card"):null;
+  const scrolls=[];
+  if(card)scrolls.push([card,card.scrollTop]);
+  if(document.querySelectorAll)document.querySelectorAll("#localMulti .local-panel")
+    .forEach((el,i)=>scrolls.push([i,el.scrollTop]));
   const roomCard=P.lan.role==="host"?
     "<div class='lan-room-card'><div class='room-label'>Sala aberta · passe para o outro jogador</div>"+
     "<div class='lan-room-ip'>IP "+esc(hostIp||"procurando…")+"</div>"+
     "<div class='lan-room-code'>"+esc(P.lan.code||"------")+"</div>"+
     "<div>"+esc(map.name)+" · "+esc(mode.name)+"</div>"+
     "<div class='lan-players'><span class='on'>Jogadores: "+lanPlayersCount()+"/2 · você é o anfitrião</span><span class='"+(P.lan.connected?"on":"")+"'>"+(P.lan.connected?"● Jogador 2 conectado":"○ Aguardando jogador 2")+"</span></div></div>":"";
-  const discovery=P.lan.role==="guest"&&P.lan.connected?"":
-    "<div class='lan-discovery'><h4>📡 Salas encontradas nesta rede</h4>"+
-    (rooms.length?rooms.map((r,i)=>{
-      const rm=MAPS.find(m=>m.id===r.map),rmode=MODES.find(m=>m.id===r.mode);
-      return "<button class='lan-found' data-room-index='"+i+"'><span>⌁</span><span><b>Sala do SALTO ZERO</b><small>"+
-        esc((rm?rm.name:r.map||"Mapa")+" · "+(rmode?rmode.name:r.mode||"Modo")+" · IP "+r.ip+" · "+(r.players||1)+"/2 jogadores")+
-        "</small></span><span class='found-go'>ENTRAR ›</span></button>";}).join("")
-      :"<div class='lan-searching'>"+(available?"Procurando salas… o anfitrião precisa tocar em CRIAR SALA no outro celular, na mesma rede Wi-Fi.":"Descoberta disponível só no APK Android.")+"</div>")+"</div>";
   $("localContent").innerHTML=
     lanStatusHtml(available,ips)+
     "<div class='lan-steps'><span class='"+(step>=1?"on":"")+"'>1 · Criar ou encontrar</span><span class='"+(step>=2?"on":"")+"'>2 · Conectar</span><span class='"+(step>=3?"on":"")+"'>3 · Iniciar</span></div>"+
@@ -2555,13 +2678,15 @@ function renderLocal(status){
     "<button id='btnLanSolo' class='btn lan-solo'>"+(P.lan.soloConfirm?"CONFIRMAR: JOGAR SÓ COM BOTS":"JOGAR SÓ COM BOTS")+"</button></div>"+
     "<div class='local-panel'><h3>2 · Entrar de outro celular</h3>"+
     "<p>Toque numa sala encontrada e digite o código mostrado no celular anfitrião.</p>"+
-    discovery+
-    "<label>Código da sala</label><input id='lanCode' maxlength='6' autocapitalize='characters' autocomplete='off' placeholder='Digite o código do anfitrião' value='"+esc(P.lan.joinCode||"")+"'>"+
-    "<details class='lan-manual'"+(P.lan.host?" open":"")+"><summary>Não achou a sala? Digitar IP manualmente</summary>"+
-    "<label>IP do anfitrião</label><input id='lanHostIp' inputmode='decimal' autocomplete='off' placeholder='Ex.: 192.168.1.25' value='"+esc(P.lan.host||"")+"'></details>"+
-    "<button id='btnLanJoin' class='btn primary' "+(available&&!P.lan.connected&&P.lan.phase!=="connecting"?"":"disabled")+">"+
+    lanSelectedHtml()+
+    lanDiscoveryHtml(available,rooms)+
+    "<label>Código da sala</label><input id='lanCode' maxlength='6' autocapitalize='characters' autocomplete='off' enterkeyhint='go' placeholder='Digite o código do anfitrião' value='"+esc(P.lan.joinCode||"")+"'>"+
+    "<details class='lan-manual'"+(P.lan.manualOpen||(!P.lan.selectedRoom&&P.lan.manualHost)?" open":"")+"><summary>Não achou a sala? Digitar IP manualmente</summary>"+
+    "<label>IP do anfitrião</label><input id='lanHostIp' inputmode='decimal' autocomplete='off' enterkeyhint='go' placeholder='Ex.: 192.168.1.25' value='"+esc(P.lan.manualHost||"")+"'></details>"+
+    "<div class='lan-actions'><button id='btnLanJoin' class='btn primary' "+(available&&!P.lan.connected&&P.lan.phase!=="connecting"?"":"disabled")+">"+
       (P.lan.phase==="connecting"?"CONECTANDO…":P.lan.role==="guest"&&P.lan.connected?"CONECTADO ✓":"ENTRAR NA SALA")+"</button>"+
-    "<button id='btnLanClose' class='btn' "+(P.lan.role?"":"disabled")+">ENCERRAR CONEXÃO</button></div></div>"+
+    "<button id='btnLanClose' class='btn' "+(P.lan.role||P.lan.selectedRoom?"":"disabled")+">"+
+      (P.lan.role?"ENCERRAR CONEXÃO":P.lan.selectedRoom?"CANCELAR SELEÇÃO":"ENCERRAR CONEXÃO")+"</button></div></div></div>"+
     "<p class='feature-sub'>"+esc(lanDifficultyNote())+"</p>"+
     "<p class='feature-sub'>Sem servidor na internet e sem conta. Se o roteador isolar os aparelhos (isolamento de cliente), a descoberta/conexão pode falhar mesmo no mesmo Wi-Fi; nesse caso, use o hotspot de um dos celulares.</p>"+
     "<div id='lanPickerHost'></div>";
@@ -2572,15 +2697,17 @@ function renderLocal(status){
   on("btnLanJoin",()=>joinLan());
   on("btnLanStart",startLanMatch);
   on("btnLanSolo",startSoloFromLan);
-  on("btnLanClose",()=>{closeLan(true);setLanStatus("idle","Conexão local encerrada.","Você pode criar uma sala ou entrar em outra.");startLanDiscovery();renderLocal();});
-  document.querySelectorAll("[data-room-index]").forEach(btn=>btn.addEventListener("click",()=>{
-    const room=rooms[Number(btn.dataset.roomIndex)];if(!room)return;
-    P.lan.host=room.ip;P.lan.map=room.map||P.lan.map;P.lan.mode=room.mode||P.lan.mode;
-    setLanStatus("idle","Sala encontrada: "+room.ip,"Agora digite o código de 6 caracteres mostrado no celular anfitrião e toque em ENTRAR NA SALA.");
-    renderLocal();
-    const code=$("lanCode");if(code)code.focus();
-  }));
+  on("btnLanClose",cancelLanSelection);
+  bindLanInputs();
+  bindLanRoomButtons(rooms);
+  for(const [key,top] of scrolls){
+    if(typeof key==="number"){
+      const panels=document.querySelectorAll?document.querySelectorAll("#localMulti .local-panel"):[];
+      if(panels[key])panels[key].scrollTop=top;
+    }else if(key)key.scrollTop=top;
+  }
   if(P.lan.picker)openLanPicker(P.lan.picker);
+  updateKeyboardViewport();
 }
 function startLanDiscovery(){
   const b=lanBridge();
@@ -2600,7 +2727,7 @@ function openLocal(){
 }
 function hostLan(){
   if(!lanAvailable()||P.lan.role)return;
-  captureLanInputs();stopLanDiscovery();
+  captureLanInputs();stopLanDiscovery();clearLanSelection();
   P.lan.role="host";P.lan.code=makeRoomCode();P.lan.connected=false;P.lan.error="";P.lan.soloConfirm=false;
   setLanStatus("creating","Criando sala…","Abrindo a conexão local neste celular.");
   renderLocal();
@@ -2620,44 +2747,56 @@ function hostLan(){
   }
   renderLocal();
 }
+function lanErrorTitle(ev){
+  const code=ev&&(ev.error||ev.reason||ev.code);
+  return {auth_failed:"Código errado — confira o código da sala.",
+    room_full:"Sala cheia — já tem 2 jogadores.",
+    host_closed:"Anfitrião saiu — a sala foi encerrada.",
+    closed:"Anfitrião saiu — a sala foi encerrada.",
+    connect_timeout:"Não conectou a tempo — confira o mesmo Wi-Fi.",
+    connection_refused:"Ninguém respondeu nesse IP.",
+    host_unreachable:"Anfitrião não encontrado nesta rede."}[code]||"";
+}
 function joinLan(room){
   if(!lanAvailable())return;
   captureLanInputs();
-  const host=((room&&room.ip)||P.lan.host||"").trim();
+  if(room&&room.ip)selectLanRoom(room);
+  const host=lanEffectiveHost();
   const code=(P.lan.joinCode||"").trim().toUpperCase();
   if(P.lan.role==="host"){
     setLanStatus("error","Você já é o anfitrião desta sala.",
       "Não dá para entrar na própria sala no mesmo celular. O jogador 2 precisa abrir o jogo em outro aparelho, na mesma rede Wi-Fi, tocar na sala encontrada e digitar o código "+P.lan.code+".");
-    renderLocal();return;
+    renderLocal(null,{force:true});return;
   }
   if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)){
     setLanStatus("error","Falta o IP do anfitrião.","Toque numa sala encontrada ou abra “Digitar IP manualmente” e copie o IP mostrado no outro celular.");
-    renderLocal();return;
+    renderLocal(null,{force:true});return;
   }
   if(P.lan.localIps.includes(host)){
     setLanStatus("error","Esse IP é deste próprio celular.",
       "Entrar na própria sala não cria um segundo jogador. Use outro celular na mesma rede Wi-Fi para o jogador 2.");
-    renderLocal();return;
+    renderLocal(null,{force:true});return;
   }
   if(!/^[A-Z0-9]{6}$/.test(code)){
-    setLanStatus("error","Código incompleto.","Digite os 6 caracteres mostrados no celular anfitrião.");
+    setLanStatus("error","Código incompleto.","Digite os 6 caracteres mostrados no celular anfitrião. A sala selecionada continua guardada.");
     renderLocal();const el=$("lanCode");if(el)el.focus();return;
   }
   closeLan(false);stopLanDiscovery();
   P.lan.role="guest";P.lan.host=host;P.lan.joinCode=code;P.lan.connected=false;P.lan.error="";P.lan.guestStarted=false;
   setLanStatus("connecting","Conectando ao anfitrião…","IP "+host+" · conferindo o código da sala.");
-  renderLocal();
+  renderLocal(null,{force:true});
   const result=parseLanResult(lanBridge().lanJoin(host,P.lan.port,code));
   if(result.ok===false){
-    P.lan.role=null;
-    setLanStatus("error",result.message||"Não foi possível iniciar a conexão.","Confira IP, código e se os dois estão na mesma rede Wi-Fi.");
-    startLanDiscovery();renderLocal();
+    P.lan.role=null;P.lan.phase="error";
+    setLanStatus("error",lanErrorTitle(result)||result.message||"Não foi possível conectar.",
+      "A sala selecionada e o código continuam guardados: confira e toque em ENTRAR NA SALA de novo.");
+    startLanDiscovery();renderLocal(null,{force:true});
   }
 }
 function closeLan(notifyPeer){
   if(P.lan.role&&notifyPeer)sendLan({type:"bye"});
   try{if(lanBridge()&&lanBridge().lanClose)lanBridge().lanClose();}catch(e){}
-  P.lan.role=null;P.lan.connected=false;P.lan.remoteName="";P.lan.remoteAimAssist=null;P.lan.remoteDifficulty=null;P.lan.remoteAutoSword=null;P.lan.remoteSwordModel=null;P.lan.effectiveDifficulty=null;P.lan.lastInput=null;P.lan.guestStarted=false;
+  P.lan.tutorialPause={local:false,remote:false,by:null,seq:0,pausedForRemote:false};P.lan.pending={};P.lan.role=null;P.lan.connected=false;P.lan.remoteName="";P.lan.remoteAimAssist=null;P.lan.remoteDifficulty=null;P.lan.remoteAutoSword=null;P.lan.remoteSwordModel=null;P.lan.effectiveDifficulty=null;P.lan.lastInput=null;P.lan.guestStarted=false;
   P.lan.code="";P.lan.hostIp="";P.lan.soloConfirm=false;P.lan.phase="idle";P.lan.statusTitle="";P.lan.statusDetail="";
   for(const f of state.fighters)if(f.remote){f.remote=false;f.remoteInput=null;f.name=f._botName||f.name;}
 }
@@ -2668,7 +2807,7 @@ function startSoloFromLan(){
     renderLocal();return;
   }
   const map=P.lan.map||settings.lastMap||"aurora",mode=P.lan.mode||settings.modeChoice||"arena";
-  closeLan(true);stopLanDiscovery();P.mission=null;P.missionState=null;
+  closeLan(true);clearLanSelection();stopLanDiscovery();P.mission=null;P.missionState=null;
   startGame(map,mode);
   notice("Partida só com bots (sem jogador local)","#ffd76a",3.5);
 }
@@ -2730,14 +2869,14 @@ function fighterSnap(f){
 function snapshot(){
   const ordered=state.fighters.length>1?[state.fighters[1],state.fighters[0],...state.fighters.slice(2)]:state.fighters;
   const remap=i=>i===0?1:i===1?0:i;
-  return {type:"snap",seq:++P.lan.seq,map:currentMap.id,mode:state.matchMode,timeLeft:state.timeLeft,effectiveDifficulty:effectiveDifficultyId(),
+  return {type:"snap",seq:++P.lan.seq,map:currentMap.id,mode:state.matchMode,timeLeft:state.timeLeft,effectiveDifficulty:effectiveDifficultyId(),tutorialPause:lanTutorialPauseSnapshot(),
     teamScore:state.teamScore,fighters:ordered.map(fighterSnap),
     bullets:state.bullets.slice(0,90).map(b=>({x:Math.round(b.x),y:Math.round(b.y),vx:Math.round(b.vx),vy:Math.round(b.vy),
       weapon:b.weapon,color:b.color,r:b.r})),
     pickups:state.pickups.map(p=>({kind:p.kind,weapon:p.weapon,buff:p.buff,rarity:p.rarity,x:p.x,y:p.y,active:p.active})),
     doors:state.doors.map(d=>({open:d.open,sensor:d.sensor})),
     elevators:state.elevators.map(e=>({y:e.y,dy:e.dy})),
-    covers:P.covers.map(c=>({hp:c.hp,active:c.active})),
+    covers:[], // compat: versões antigas esperam o campo; sem coberturas
     turrets:P.turrets.filter(t=>!t.mini).map(t=>({hp:t.hp,maxHp:t.maxHp,active:t.active,angle:t.angle,useT:+(t.useT==null?TURRET_USE_TIME:t.useT).toFixed(2),rechargeT:+(t.rechargeT||0).toFixed(2),respawnT:+(t.respawnT||0).toFixed(2),occupant:t.occupant?remap(state.fighters.indexOf(t.occupant)):-1})),
     vehicles:P.vehicles.map(v=>({x:Math.round(v.x),y:Math.round(v.y),vx:Math.round(v.vx||0),vy:Math.round(v.vy||0),
       hp:v.hp,maxHp:v.maxHp,active:v.active,angle:+(v.angle||0).toFixed(3),facing:v.facing||1,
@@ -2787,6 +2926,7 @@ function applySnapshot(msg){
     state.matchDifficulty=msg.effectiveDifficulty;
   }
   P.lan.lastSnapshotAt=performance.now();
+  if(msg.tutorialPause)applyLanTutorialPauseSnapshot(msg.tutorialPause);
   state.timeLeft=msg.timeLeft;state.teamScore=msg.teamScore||[0,0];
   msg.fighters.forEach((sf,i)=>{
     let f=state.fighters[i];
@@ -2817,10 +2957,7 @@ function applySnapshot(msg){
   (msg.pickups||[]).forEach((sp,i)=>{const p=state.pickups[i];if(p)Object.assign(p,sp);});
   (msg.doors||[]).forEach((sd,i)=>{const d=state.doors[i];if(d)Object.assign(d,sd);});
   (msg.elevators||[]).forEach((se,i)=>{const e=state.elevators[i];if(e)Object.assign(e,se);});
-  (msg.covers||[]).forEach((sc,i)=>{const c=P.covers[i];if(!c)return;
-    if(c.active&&!sc.active){c.active=false;const ix=state.walls.indexOf(c.solidRef);if(ix>=0)state.walls.splice(ix,1);rebuildWallIndex();}
-    if(!c.active&&sc.active){c.active=true;state.walls.push(c.solidRef);rebuildWallIndex();}
-    c.hp=sc.hp;});
+  /* msg.covers de snapshot antigo é ignorado: não recria sólidos. */
   (msg.turrets||[]).forEach((st,i)=>{const t=P.turrets.filter(x=>!x.mini)[i];if(!t)return;
     const occ=(typeof st.occupant==="number"&&st.occupant>=0)?state.fighters[st.occupant]:null;
     Object.assign(t,{hp:st.hp,maxHp:st.maxHp||t.maxHp,active:st.active,angle:st.angle,
@@ -2871,7 +3008,7 @@ function handleLanMessage(msg){
       autoSword:settings.autoSword,swordModel:settings.custom.sword});
     syncLanRoomInfo();
     setLanStatus("connected","Jogador 2 conectado ✓","Sala pronta: "+lanSelectedMap().name+" · "+lanSelectedMode().name+". Toque em INICIAR COM JOGADOR 2.");
-    if(state.mode==="localMulti")renderLocal();
+    if(state.mode==="localMulti")renderLocal(null,{force:true});
     notice("Jogador local conectado","#51ff8a",3);
   }else if(msg.type==="welcome"){
     P.lan.connected=true;P.lan.remoteName=msg.name||"Anfitrião";P.lan.remoteLook=msg.look||null;
@@ -2882,7 +3019,7 @@ function handleLanMessage(msg){
     if(DIFFICULTY[msg.effectiveDifficulty])P.lan.effectiveDifficulty=msg.effectiveDifficulty;
     if(msg.map)P.lan.map=msg.map;if(msg.mode)P.lan.mode=msg.mode;
     setLanStatus("connected","Conectado ao anfitrião ✓","Aguardando o anfitrião iniciar: "+lanSelectedMap().name+" · "+lanSelectedMode().name+".");
-    if(state.mode==="localMulti")renderLocal();
+    if(state.mode==="localMulti")renderLocal(null,{force:true});
   }else if(msg.type==="room"&&P.lan.role==="guest"){
     if(msg.map)P.lan.map=msg.map;if(msg.mode)P.lan.mode=msg.mode;
     if(state.mode==="localMulti")renderLocal();
@@ -2898,7 +3035,10 @@ function handleLanMessage(msg){
     }
     if(AIM_ASSIST_LEVELS[msg.hostAimAssist])P.lan.remoteAimAssist=msg.hostAimAssist;
     if(state.mode==="localMulti")renderLocal();
+  }else if(msg.type==="tutorialPause"&&P.lan.role){
+    applyRemoteTutorialPause(msg);
   }else if(msg.type==="input"&&P.lan.role==="host"){
+    if(lanTutorialPauseActive()){clearQueuedLanInputs();return;}
     const f=state.fighters.find(x=>x.remote);
     if(f)f.remoteInput=Object.assign({},f.remoteInput||{},msg.input||{});
     P.lan.lastInput=msg.input;
@@ -2913,7 +3053,7 @@ function handleLanMessage(msg){
     const wasHost=P.lan.role==="host";
     P.lan.connected=false;notice("O outro celular saiu da sala local","#ff8a5c",4);
     if(wasHost){setLanStatus("waiting","Jogador 2 saiu — sala continua aberta","Aguardando outro celular entrar com o código "+P.lan.code+".");syncLanRoomInfo();}
-    else{closeLan(false);setLanStatus("error","O anfitrião encerrou a sala.","Crie uma sala neste celular ou entre em outra sala encontrada.");startLanDiscovery();}
+    else{closeLan(false);clearLanSelection();setLanStatus("error","Anfitrião saiu — a sala foi encerrada.","Crie uma sala neste celular ou entre em outra sala encontrada.");startLanDiscovery();}
     if(state.mode==="localMulti")renderLocal();
   }
 }
@@ -2932,6 +3072,12 @@ function pollLan(){
       const ix=P.lan.rooms.findIndex(r=>r.roomId===room.roomId||r.ip===room.ip);
       const before=ix>=0?JSON.stringify(P.lan.rooms[ix]):"";
       if(ix>=0)P.lan.rooms[ix]=room;else P.lan.rooms.push(room);
+      const sel=P.lan.selectedRoom;
+      if(sel&&(lanRoomKey(room)===lanRoomKey(sel)||room.ip===sel.ip)){
+        Object.assign(sel,{ip:room.ip,map:room.map||sel.map,mode:room.mode||sel.mode,
+          players:room.players||sel.players,seenAt:room.seenAt});
+        P.lan.host=sel.ip;
+      }
       if(state.mode==="localMulti"&&JSON.stringify(room)!==before)renderLocal();
     }else if(ev.type==="hosting"){
       if(ev.ip)P.lan.hostIp=ev.ip;syncLanRoomInfo();
@@ -2951,11 +3097,11 @@ function pollLan(){
       if(state.mode==="localMulti")renderLocal();
     }else if(ev.type==="closed"){
       if(P.lan.role==="guest"&&state.mode!=="playing"){
-        closeLan(false);
-        setLanStatus("error",ev.message||"O anfitrião fechou a sala.","Crie uma sala neste celular ou entre em outra sala encontrada.");
+        closeLan(false);clearLanSelection();
+        setLanStatus("error","Anfitrião saiu — a sala foi encerrada.","Crie uma sala neste celular ou entre em outra sala encontrada.");
         startLanDiscovery();
       }else if(P.lan.role==="guest"){
-        P.lan.connected=false;notice(ev.message||"O anfitrião fechou a sala","#ff8a5c",4);
+        P.lan.connected=false;notice("Anfitrião saiu — a sala foi encerrada","#ff8a5c",4);
       }
       if(state.mode==="localMulti")renderLocal();
     }else if(ev.type==="disconnected"||ev.type==="error"){
@@ -2970,11 +3116,14 @@ function pollLan(){
       if(wasGuest&&state.mode!=="playing"){closeLan(false);startLanDiscovery();}
       else P.lan.connected=false;
       if(wasHost&&ev.error==="peer_rejected"){
-        setLanStatus("waiting","Tentativa recusada — sala continua aberta",
+        setLanStatus("waiting",ev.reason==="auth_failed"?"Código errado — sala continua aberta":"Tentativa recusada — sala continua aberta",
           (ev.reason==="auth_failed"?"Alguém digitou o código errado. ":"")+"Aguardando o jogador 2 com o código "+P.lan.code+".");
       }else{
-        setLanStatus("error",ev.message||"Conexão local interrompida.",detail);
-        notice(ev.message||"Conexão local interrompida","#ff8a5c",4);
+        const title=lanErrorTitle(ev)||ev.message||"Conexão local interrompida.";
+        if(ev.error==="host_closed")clearLanSelection();
+        setLanStatus("error",title,detail+
+          (P.lan.selectedRoom?" A sala selecionada e o código continuam guardados para tentar de novo.":""));
+        notice(title,"#ff8a5c",4);
       }
       if(state.mode==="localMulti")renderLocal();
     }else if(ev.type==="discovery_unavailable"){
@@ -2985,7 +3134,7 @@ function pollLan(){
       let msg=ev.data;
       if(typeof msg==="string"){try{msg=JSON.parse(msg);}catch(e){continue;}}
       handleLanMessage(msg);
-    }else if(ev.type==="hello"||ev.type==="welcome"||ev.type==="input"||ev.type==="start"||ev.type==="snap"||ev.type==="bye"||ev.type==="end"){
+    }else if(ev.type==="hello"||ev.type==="welcome"||ev.type==="input"||ev.type==="start"||ev.type==="snap"||ev.type==="bye"||ev.type==="end"||ev.type==="tutorialPause"){
       handleLanMessage(ev);
     }
   }
@@ -2998,7 +3147,10 @@ function guestInput(){
 function updateGuest(dt){
   if(P.lan.role!=="guest")return false;
   pollLan();
-  if(state.mode!=="playing")return true;
+  // Tutorial aberto (local ou do anfitrião): nenhuma previsão, timer,
+  // projétil, dano ou câmera avança no convidado. Só o polling LAN
+  // continua, para receber a retomada/snapshot congelado.
+  if(state.mode!=="playing"||P.tutorial.open||lanTutorialPauseActive())return true;
   P.lan.inputT-=dt;
   if(P.lan.inputT<=0){sendLan({type:"input",input:guestInput(),
     autoSword:settings.autoSword,swordModel:settings.custom.sword});P.lan.inputT=1/20;}
@@ -3040,11 +3192,427 @@ function updateGuest(dt){
   return true;
 }
 
+
+
+/* ---------- congelamento do tutorial (solo + LAN compartilhado) ----------
+   Solo/campanha: openTutorial entra em state.mode="paused" e frame()
+   só chama update() em "playing"; bots, projéteis, dano, timers,
+   eventos, armadilhas, regen/imunidade, equipamentos, buffs e spawns
+   usam dt da simulação, então nada avança e a retomada não dá salto
+   (frame recalcula lastTs a cada quadro, inclusive pausado).
+   LAN: abrir o tutorial pausa a partida dos DOIS lados. Quem abre é
+   o dono da pausa; o outro celular entra na tela de pausa com aviso
+   claro e não retoma sozinho. "Pular" volta à pausa e mantém o
+   congelamento; só "Voltar à partida"/CONTINUAR do dono retoma.
+   Se os dois abrirem, retoma quando os dois fecharem. Inputs
+   enfileirados são descartados para nada disparar ao retomar. */
+function lanTutorialPauseState(){
+  if(!P.lan.tutorialPause)P.lan.tutorialPause={local:false,remote:false,by:null,seq:0,pausedForRemote:false};
+  return P.lan.tutorialPause;
+}
+function lanTutorialPauseActive(){
+  const t=lanTutorialPauseState();
+  return !!(P.lan.role&&P.lan.connected&&(t.local||t.remote));
+}
+function lanTutorialPauseSnapshot(){
+  const t=lanTutorialPauseState();
+  return {active:!!(t.local||t.remote),by:t.by||null,seq:t.seq||0};
+}
+function clearQueuedLanInputs(){
+  P.lan.pending={};P.lan.lastInput=null;
+  const f=state.fighters.find(x=>x.remote);
+  if(f)f.remoteInput={move:0,aim:f.aim||0,firing:false,jump:false,dash:false,melee:false,ability:false,use:false};
+  aim.active=false;aim.pointerId=null;mouse.down=false;
+  touch.left=touch.right=false;
+  if(typeof resetJoystick==="function")resetJoystick();
+  if(typeof resetAimJoystick==="function")resetAimJoystick();
+}
+function showLanTutorialPauseNotice(){
+  const t=lanTutorialPauseState();
+  if(t.remote&&!P.tutorial.open)
+    notice("🎓 O outro jogador abriu o tutorial — partida pausada para os dois","#ffd76a",4.5);
+}
+function freezeForRemoteTutorial(){
+  const t=lanTutorialPauseState();
+  clearQueuedLanInputs();
+  if(state.mode==="playing"){
+    t.pausedForRemote=true;
+    if(typeof pauseGame==="function")pauseGame();
+    if(state.mode!=="paused")state.mode="paused";
+  }
+  if(!P.tutorial.open&&state.mode==="paused"){
+    if(typeof renderScore==="function"&&$("pauseScore"))renderScore($("pauseScore"));
+    if(typeof show==="function")show("pause");
+    const bp=$("btnPause");if(bp)bp.classList.add("hidden");
+    if(typeof refreshTouchUI==="function")refreshTouchUI();
+  }
+  showLanTutorialPauseNotice();
+}
+function beginLanTutorialPause(){
+  if(!P.lan.role||!P.lan.connected)return false;
+  const t=lanTutorialPauseState();
+  if(t.local)return true;
+  t.local=true;t.by=P.lan.role;t.seq=(t.seq||0)+1;
+  clearQueuedLanInputs();
+  sendLan({type:"tutorialPause",paused:true,by:P.lan.role,seq:t.seq});
+  if(P.lan.role==="host")sendLan(snapshot());
+  return true;
+}
+function endLanTutorialPause(){
+  const t=lanTutorialPauseState();
+  if(!t.local)return !t.remote;
+  t.local=false;t.seq=(t.seq||0)+1;
+  if(!t.remote)t.by=null;
+  clearQueuedLanInputs();
+  if(P.lan.role&&P.lan.connected){
+    sendLan({type:"tutorialPause",paused:false,by:P.lan.role,seq:t.seq});
+    if(P.lan.role==="host")sendLan(snapshot());
+  }
+  return !t.remote;
+}
+function applyRemoteTutorialPause(msg){
+  if(!P.lan.role||!msg||msg.by===P.lan.role)return false;
+  const t=lanTutorialPauseState();
+  if(msg.seq&&t.seq&&msg.seq<t.seq)return false;
+  if(msg.seq)t.seq=msg.seq;
+  if(msg.paused){
+    const was=t.remote;
+    t.remote=true;t.by=msg.by||t.by;
+    freezeForRemoteTutorial();
+    if(P.lan.role==="host")sendLan(snapshot());
+    return !was;
+  }
+  t.remote=false;
+  if(!t.local)t.by=null;
+  clearQueuedLanInputs();
+  if(!t.local&&!P.tutorial.open&&t.pausedForRemote&&state.mode==="paused"){
+    t.pausedForRemote=false;
+    notice("▶ Tutorial fechado — partida retomada","#51ff8a",3);
+    if(typeof resumeGame==="function")resumeGame();
+  }else if(t.local){
+    notice("O outro jogador fechou o tutorial; o seu continua pausando a partida","#ffd76a",3.5);
+  }
+  return true;
+}
+function applyLanTutorialPauseSnapshot(snap){
+  if(P.lan.role!=="guest"||!snap)return false;
+  const t=lanTutorialPauseState();
+  if(snap.active&&snap.by==="host"){
+    if(!t.remote){t.remote=true;t.by="host";freezeForRemoteTutorial();}
+    return true;
+  }
+  if(!snap.active&&t.remote&&t.by==="host"){
+    return applyRemoteTutorialPause({paused:false,by:"host",seq:snap.seq});
+  }
+  return false;
+}
+function tutorialFreezeState(){
+  const t=lanTutorialPauseState();
+  return {tutorialOpen:!!P.tutorial.open,mode:state.mode,
+    lanRole:P.lan.role,lanConnected:!!P.lan.connected,
+    lanPauseActive:lanTutorialPauseActive(),localOwner:!!t.local,
+    remoteOwner:!!t.remote,by:t.by||null,seq:t.seq||0};
+}
+
+/* ---------- tutorial dentro da partida (sobre a pausa) ---------- */
+/* Passo a passo sobre a partida PAUSADA, destacando os botões reais
+   do layout atual (esquema de controle + espada automática). Nada
+   retoma até "Voltar à partida"; "Pular" volta para a tela de pausa.
+   API p/ testes/capturas: window.SaltoFeatures.tutorial. */
+function tutorialSteps(){
+  const scheme=settings.controlScheme||"arrows";
+  const aimJoy=settings.aimMode!=="touch";
+  const autoSword=settings.autoSword!==false;
+  const ab=player?abilityFor(player):ABILITIES.humano;
+  const moveTargets=scheme==="arrows"?["btnLeft","btnRight"]:["joystick"];
+  const jumpTargets=scheme==="joystick"?["joystick"]:["btnJump"];
+  const steps=[
+    {id:"mover",title:"Mover",targets:moveTargets,
+     text:scheme==="arrows"
+       ?"Segure ◀ ou ▶ para correr para cada lado. No computador: A/D ou ←/→."
+       :"Empurre o joystick esquerdo para o lado que quer correr; quanto mais empurrar, mais rápido. No computador: A/D ou ←/→."},
+    {id:"pular",title:"Pular e pulo duplo",targets:jumpTargets,
+     text:(scheme==="joystick"
+       ?"Empurre o joystick esquerdo para cima para pular. "
+       :"Toque em PULAR para pular. ")+
+       "No ar, pule de novo para usar o propulsor (pulo duplo) e alcançar plataformas altas. No computador: W ou Espaço, duas vezes para o propulsor."},
+    {id:"mirar-atirar",title:"Mirar e atirar",targets:aimJoy?["aimJoystick"]:[],
+     text:aimJoy
+       ?"Empurre e segure o joystick direito de mira (MIRA) na direção do alvo: você mira e atira sem cobrir a tela, com a mirinha “+”. Segurar continua atirando na cadência da arma. No computador: aponte com o mouse e segure o clique."
+       :"Você escolheu atirar tocando na tela: toque e segure onde quer atirar. Nas Configurações dá para trocar pelo joystick direito de mira. No computador: aponte com o mouse e segure o clique."},
+    {id:"dash",title:"Dash",targets:["btnDash"],
+     text:"Toque em DASH para um avanço rápido na direção que está correndo (ou para onde está virado). Serve para fugir, atravessar vãos e sair da mira. No computador: Shift."},
+    {id:"espada",title:"Espada",targets:autoSword?[]:["btnMelee"],
+     text:autoSword
+       ?"Sua espada automática está LIGADA (Configurações): com um inimigo bem perto, na sua frente e na direção da mira, ela corta sozinha — por isso o botão ESPADA não aparece. Recarga de 1,1s. Desligando nas Configurações, o botão ESPADA volta (recarga de 0,72s). No computador: V."
+       :"Toque em ESPADA de perto para sacar a lâmina das costas e cortar: dano e empurrão no inimigo, recarga de 0,72s. Nas Configurações dá para ligar a espada automática (corta sozinha de perto, recarga de 1,1s, e o botão some). No computador: V."},
+    {id:"habilidade",title:"Habilidade especial",targets:["btnAbility"],
+     text:"Toque em HAB. para usar a habilidade do seu personagem"+(ab?" — a sua agora é "+ab.icon+" "+ab.label+" ("+ab.desc+"), recarga de "+ab.cd+"s":"")+
+       ". Cada um dos 8 personagens tem a sua. No computador: G."},
+    {id:"trocar-arma",title:"Trocar de arma",targets:["weaponCards"],
+     text:"Toque num card embaixo para trocar de arma. Você carrega até 5 armas contando a pistola; arma que acaba a munição ou quebra troca sozinha para outra. Pegar uma repetida restaura munição e durabilidade. No computador: Q/E ou roda do mouse."},
+    {id:"recarregar",title:"Recarregar",targets:["btnReload"],
+     text:"Toque em RECARREGAR (↻) para recarregar antes de o pente acabar — recarregar no meio do tiroteio deixa você exposto, então escolha o momento. No computador: R."},
+    {id:"usar",title:"USAR: torreta e mecha",targets:["btnUse"],forceUse:true,
+     text:"Chegue perto de uma torreta ou do mecha e o botão verde USAR aparece (longe ele some para não poluir a tela). Toque para entrar e toque de novo para sair. Dentro, você não usa a arma pessoal: a torreta tem 20s de uso por carga e o mecha 30s, com recarga de 25s. No computador: H."},
+    {id:"portas-elevadores",title:"Portas e elevadores",targets:[],
+     text:"Na Estação Aurora, as portas são planas e abrem para cima quando você chega perto — o sensor muda de vermelho para amarelo e verde. Nos elevadores, fique parado na cabine e ela leva você entre os conveses. Paredes e plataformas protegem: tiros e explosões não atravessam parede."},
+    {id:"itens",title:"Itens do mapa",targets:[],
+     text:"Pegue armas novas, cura ✚, escudo e melhorias temporárias (dano, velocidade, recarga, propulsor e resistência) espalhados pelo mapa. Eles mudam de lugar a cada reaparecimento, então explore em vez de esperar no mesmo ponto."},
+    {id:"escudo-regen",title:"Escudo e regeneração",targets:[],rect:"hud",
+     text:"Você nasce e renasce com escudo cheio (100) e 3s de imunidade (aura laranja); atirar, usar a espada ou habilidade ofensiva encerra a imunidade. Depois de 5s sem tomar dano, o escudo regenera +8/s até 100 e a vida +3/s até 100 — tomar dano reinicia a espera. A aura só aparece ao pegar kit (verde), escudo (azul) ou quando o escudo absorve dano."},
+    {id:"eventos",title:"Eventos do mapa",targets:[],
+     text:"Cada mapa tem 3 eventos sorteados (tempestade, apagão, correnteza e outros): um aviso pequeno aparece no canto por 4 segundos e o efeito dura de 15 a 20 segundos. Leia o aviso, procure abrigo atrás de parede/plataforma e saia das zonas marcadas."},
+    {id:"armadilhas",title:"Armadilhas e objetos",targets:[],
+     text:"Fique de olho nos objetos do cenário: barris ⚡ explodem (atire de longe ou fuja do raio), painéis ⚙ abrem atalhos e plataformas com setas lançam você. Zonas marcadas no chão, poças e cristais instáveis também machucam — não fique parado neles."},
+    {id:"pausa",title:"Pausa",targets:["btnPause"],
+     text:"Toque em ❚❚ (ou P/Esc no computador) para pausar: dá para continuar, abrir as Configurações, rever este tutorial, reiniciar ou voltar ao menu. A partida fica congelada enquanto você lê."},
+  ];
+  return steps;
+}
+function ensureTutorialDom(){
+  let overlay=$("tutorialOverlay");
+  if(!overlay&&document.createElement&&document.body&&document.body.appendChild){
+    overlay=document.createElement("section");
+    overlay.id="tutorialOverlay";
+    overlay.className="tutorial-overlay hidden";
+    overlay.innerHTML=
+      "<div class='tutorial-highlight' id='tutorialHighlight'></div>"+
+      "<div class='tutorial-card' id='tutorialCard' role='dialog' aria-modal='true' aria-labelledby='tutorialTitle'>"+
+      "<p class='tutorial-kicker' id='tutorialKicker'></p>"+
+      "<h2 id='tutorialTitle'></h2><p id='tutorialText'></p>"+
+      "<div class='tutorial-dots' id='tutorialDots'></div>"+
+      "<div class='tutorial-actions'>"+
+      "<button type='button' class='btn' id='btnTutorialPrev'>Anterior</button>"+
+      "<button type='button' class='btn primary' id='btnTutorialNext'>Próximo</button>"+
+      "<button type='button' class='btn' id='btnTutorialSkip'>Pular</button>"+
+      "<button type='button' class='btn tutorial-back' id='btnTutorialBack'>Voltar à partida</button>"+
+      "</div></div>";
+    ($("wrap")||document.body).appendChild(overlay);
+  }
+  if(overlay&&!overlay._tutorialBound){
+    overlay._tutorialBound=true;
+    const on=(id,fn)=>{const el=$(id);if(el)el.addEventListener("click",fn);};
+    on("btnTutorialPrev",()=>tutorialPrev());
+    on("btnTutorialNext",()=>tutorialNext());
+    on("btnTutorialSkip",()=>tutorialSkip());
+    on("btnTutorialBack",()=>tutorialBackToMatch());
+  }
+  return overlay;
+}
+function ensurePauseTutorialButton(){
+  let btn=$("btnPauseTutorial");
+  if(!btn&&document.createElement){
+    const pauseCard=document.querySelector?document.querySelector("#pause .pause-card"):null;
+    if(pauseCard&&pauseCard.appendChild){
+      btn=document.createElement("button");
+      btn.id="btnPauseTutorial";btn.type="button";btn.className="btn";
+      btn.textContent="🎓 TUTORIAL";
+      pauseCard.appendChild(btn);
+    }
+  }
+  if(btn&&!btn._tutorialBound){
+    btn._tutorialBound=true;
+    btn.addEventListener("click",()=>{initAudio();safeSfx("ui");openTutorial();});
+  }
+  return btn;
+}
+function tutorialTargetRect(step){
+  const wrap=$("wrap");
+  const wrapRect=wrap&&wrap.getBoundingClientRect?wrap.getBoundingClientRect()
+    :{left:0,top:0,width:window.innerWidth||1280,height:window.innerHeight||720};
+  if(step.rect==="hud")
+    return {left:wrapRect.left+8,top:wrapRect.top+44,width:230,height:64,wrapRect};
+  let rect=null;
+  for(const id of step.targets||[]){
+    const el=$(id);
+    if(!el||!el.getBoundingClientRect)continue;
+    if(el.classList&&el.classList.contains("hidden"))continue;
+    if(el.style&&el.style.display==="none")continue;
+    const r=el.getBoundingClientRect();
+    if(!r||(!r.width&&!r.height))continue;
+    rect=rect?{left:Math.min(rect.left,r.left),top:Math.min(rect.top,r.top),
+      right:Math.max(rect.right,r.right),bottom:Math.max(rect.bottom,r.bottom)}
+      :{left:r.left,top:r.top,right:r.right,bottom:r.bottom};
+  }
+  if(!rect)return null;
+  return {left:rect.left,top:rect.top,width:rect.right-rect.left,
+    height:rect.bottom-rect.top,wrapRect};
+}
+function renderTutorialStep(){
+  const t=P.tutorial,step=t.steps[t.index];
+  if(!step)return null;
+  const overlay=ensureTutorialDom();
+  if(!overlay)return step;
+  overlay.classList.remove("hidden");
+  const kicker=$("tutorialKicker"),title=$("tutorialTitle"),text=$("tutorialText"),
+    dots=$("tutorialDots"),prev=$("btnTutorialPrev"),next=$("btnTutorialNext"),
+    hl=$("tutorialHighlight"),card=$("tutorialCard");
+  if(kicker)kicker.textContent="Tutorial · passo "+(t.index+1)+" de "+t.steps.length;
+  if(title)title.textContent=step.title;
+  if(text)text.textContent=step.text;
+  if(dots)dots.innerHTML=t.steps.map((s,i)=>
+    "<span class='"+(i===t.index?"on":i<t.index?"done":"")+"'></span>").join("");
+  if(prev)prev.disabled=t.index<=0;
+  if(next)next.textContent=t.index>=t.steps.length-1?"Concluir":"Próximo";
+  // USAR só existe perto de equipamento: força a exibição neste passo
+  // para destacar o botão real, na posição real do layout.
+  const useBtn=$("btnUse");
+  if(useBtn&&useBtn.classList){
+    useBtn.classList.toggle("tutorial-force",!!step.forceUse);
+    if(step.forceUse)useBtn.classList.remove("use-hidden");
+  }
+  const rect=tutorialTargetRect(step);
+  if(hl&&hl.style){
+    if(rect){
+      const pad=8;
+      hl.style.display="block";
+      hl.style.left=(rect.left-rect.wrapRect.left-pad)+"px";
+      hl.style.top=(rect.top-rect.wrapRect.top-pad)+"px";
+      hl.style.width=(rect.width+pad*2)+"px";
+      hl.style.height=(rect.height+pad*2)+"px";
+    }else hl.style.display="none";
+  }
+  if(card&&card.classList){
+    const vh=window.innerHeight||720;
+    const targetLow=rect&&(rect.top+rect.height/2)>vh*0.52;
+    card.classList.toggle("tutorial-card-top",!!targetLow);
+    card.classList.toggle("tutorial-card-bottom",!targetLow);
+  }
+  return step;
+}
+function openTutorial(index){
+  if(state.mode!=="playing"&&state.mode!=="paused")return false;
+  if(P.tutorial.open){renderTutorialStep();return true;}
+  if(state.mode==="playing"&&typeof pauseGame==="function")pauseGame();
+  if(state.mode!=="paused")state.mode="paused";
+  // Congela solo/campanha pela pausa e, no LAN, pausa os dois lados.
+  beginLanTutorialPause();
+  P.tutorial.open=true;
+  P.tutorial.steps=tutorialSteps();
+  P.tutorial.index=clamp(Number(index)||0,0,P.tutorial.steps.length-1);
+  ensureTutorialDom();ensurePauseTutorialButton();
+  const pause=$("pause");if(pause)pause.classList.add("hidden");
+  // botões reais visíveis atrás do overlay (sem receber toque)
+  for(const id of ["touchUI","weaponCards","btnPause"]){
+    const el=$(id);if(el)el.classList.remove("hidden");
+  }
+  const touchUI=$("touchUI");
+  if(touchUI)touchUI.classList.add("tutorial-locked");
+  if(typeof applyControlSettings==="function")applyControlSettings();
+  renderTutorialStep();
+  return true;
+}
+function closeTutorial(){
+  P.tutorial.open=false;
+  const overlay=$("tutorialOverlay");
+  if(overlay)overlay.classList.add("hidden");
+  const touchUI=$("touchUI");
+  if(touchUI)touchUI.classList.remove("tutorial-locked");
+  const useBtn=$("btnUse");
+  if(useBtn&&useBtn.classList)useBtn.classList.remove("tutorial-force");
+  if(typeof updateUseButton==="function")updateUseButton();
+}
+function tutorialSkip(){
+  if(!P.tutorial.open)return false;
+  closeTutorial();
+  // Pular volta para a pausa — a partida continua congelada (no LAN,
+  // continua pausada para os dois até o dono retomar).
+  if(state.mode==="paused"){
+    if(typeof renderScore==="function"&&$("pauseScore"))renderScore($("pauseScore"));
+    if(typeof show==="function")show("pause");
+    const bp=$("btnPause");if(bp)bp.classList.add("hidden");
+    if(typeof refreshTouchUI==="function")refreshTouchUI();
+  }
+  return true;
+}
+function tutorialBackToMatch(){
+  if(!P.tutorial.open)return false;
+  closeTutorial();
+  const canResume=endLanTutorialPause();
+  if(!canResume){
+    lanTutorialPauseState().pausedForRemote=true;
+    // O outro jogador também está no tutorial: segue congelado.
+    if(state.mode==="paused"){
+      if(typeof renderScore==="function"&&$("pauseScore"))renderScore($("pauseScore"));
+      if(typeof show==="function")show("pause");
+    }
+    notice("🎓 O outro jogador ainda está no tutorial — partida pausada","#ffd76a",4);
+    return true;
+  }
+  if(state.mode==="paused"&&typeof resumeGame==="function")resumeGame();
+  else if(state.mode==="paused"){state.mode="playing";if(typeof show==="function")show(null);}
+  return true;
+}
+function tutorialNext(){
+  if(!P.tutorial.open)return false;
+  if(P.tutorial.index>=P.tutorial.steps.length-1)return tutorialSkip();
+  P.tutorial.index++;renderTutorialStep();return true;
+}
+function tutorialPrev(){
+  if(!P.tutorial.open||P.tutorial.index<=0)return false;
+  P.tutorial.index--;renderTutorialStep();return true;
+}
+function tutorialGoTo(index){
+  if(!P.tutorial.open)return false;
+  P.tutorial.index=clamp(Number(index)||0,0,P.tutorial.steps.length-1);
+  renderTutorialStep();return true;
+}
+const tutorialApi={
+  open:openTutorial,close:tutorialSkip,skip:tutorialSkip,back:tutorialBackToMatch,
+  next:tutorialNext,prev:tutorialPrev,goTo:tutorialGoTo,
+  steps:()=>tutorialSteps(),
+  current:()=>P.tutorial.steps[P.tutorial.index]||null,
+  state:()=>({open:P.tutorial.open,index:P.tutorial.index,
+    total:P.tutorial.steps.length,
+    step:P.tutorial.steps[P.tutorial.index]||null,mode:state.mode,
+    freeze:tutorialFreezeState()}),
+};
+
+
+/* Retomar pela pausa respeita o dono do tutorial no LAN: quem não
+   abriu não despausa a partida do outro. Quem abriu e toca CONTINUAR
+   encerra a pausa compartilhada e avisa o outro celular. Sair para o
+   menu/reiniciar também encerra a pausa do dono (sem deixar o outro
+   congelado numa partida abandonada). */
+const originalResumeGame=resumeGame;
+resumeGame=function(){
+  if(P.tutorial.open)return;
+  const t=lanTutorialPauseState();
+  if(P.lan.role&&P.lan.connected&&t.remote&&!t.local){
+    notice("🎓 O outro jogador está no tutorial — aguardando ele voltar à partida","#ffd76a",4);
+    if(state.mode==="paused"&&typeof show==="function")show("pause");
+    return;
+  }
+  if(t.local&&!endLanTutorialPause()){
+    t.pausedForRemote=true;
+    notice("🎓 O outro jogador ainda está no tutorial — partida pausada","#ffd76a",4);
+    if(state.mode==="paused"&&typeof show==="function")show("pause");
+    return;
+  }
+  return originalResumeGame();
+};
+const originalGoMenu=goMenu;
+goMenu=function(){
+  if(P.tutorial.open)closeTutorial();
+  endLanTutorialPause();
+  return originalGoMenu();
+};
+const originalStartGame=startGame;
+startGame=function(mapId,modeId){
+  if(P.tutorial.open)closeTutorial();
+  endLanTutorialPause();
+  const t=lanTutorialPauseState();
+  t.remote=false;t.pausedForRemote=false;if(!t.local)t.by=null;
+  return originalStartGame(mapId,modeId);
+};
+
 /* ---------- inicialização / API ---------- */
 /* Voltar do Android nas telas v0.9: seletor LAN fecha primeiro, diálogo
    volta pelo botão secundário, campanha/perfil/local voltam ao menu
    (local encerra a sala). Retorna false fora dessas telas. */
 function handleBack(){
+  if(P.tutorial.open){tutorialSkip();return true;}
   if(P.lan.picker){closeLanPicker();return true;}
   const visible=id=>{const el=$(id);return el&&!el.classList.contains("hidden");};
   if(visible("dialogue")||state.mode==="dialogue"){
@@ -3053,7 +3621,7 @@ function handleBack(){
     return true;
   }
   if(visible("localMulti")||state.mode==="localMulti"){
-    stopLanDiscovery();closeLanPicker();closeLan(true);goMenu();return true;
+    stopLanDiscovery();closeLanPicker();closeLan(true);clearLanSelection();goMenu();return true;
   }
   if(visible("campaign")||state.mode==="campaign"){goMenu();return true;}
   if(visible("profile")||state.mode==="profile"){goMenu();return true;}
@@ -3061,28 +3629,38 @@ function handleBack(){
 }
 function bindPrivateUI(){
   const on=(id,fn)=>{const el=$(id);if(el)el.addEventListener("click",()=>{initAudio();safeSfx("ui");fn();});};
+  ensureTutorialDom();ensurePauseTutorialButton();
+  window.addEventListener("resize",()=>{if(P.tutorial.open)renderTutorialStep();});
   on("btnCampaign",openCampaign);
   on("btnProfile",openProfile);
   on("btnLocalMulti",openLocal);
   on("btnCampaignBack",goMenu);
   on("btnProfileBack",goMenu);
-  on("btnLocalBack",()=>{stopLanDiscovery();closeLanPicker();closeLan(true);goMenu();});
+  on("btnLocalBack",()=>{stopLanDiscovery();closeLanPicker();closeLan(true);clearLanSelection();goMenu();});
   on("campaignTabMain",()=>{P.campaignTab="main";P.selectedMission=null;renderCampaign();});
   on("campaignTabEnemy",()=>{P.campaignTab="enemy";P.selectedMission=null;renderCampaign();});
   on("btnDialoguePrimary",()=>{const d=P.dialogue;if(d&&d.onPrimary)d.onPrimary();});
   on("btnDialogueSecondary",()=>{const d=P.dialogue;if(d&&d.onSecondary)d.onSecondary();else goMenu();});
   window.addEventListener("beforeunload",()=>{try{closeLan(true);}catch(e){}});
+  window.addEventListener("resize",updateKeyboardViewport);
+  if(window.visualViewport&&window.visualViewport.addEventListener){
+    window.visualViewport.addEventListener("resize",updateKeyboardViewport);
+    window.visualViewport.addEventListener("scroll",updateKeyboardViewport);
+  }
   // O lobby também precisa processar eventos LAN (antes o polling só
   // rodava durante a partida e a conexão parecia nunca acontecer).
   setInterval(()=>{
     pollLan();
     const before=P.lan.rooms.length;
     P.lan.rooms=P.lan.rooms.filter(r=>Date.now()-r.seenAt<6500);
+    // expiração só atualiza a lista (parcial se digitando); a sala
+    // selecionada continua visível via lanVisibleRooms()
     if(state.mode==="localMulti"&&P.lan.rooms.length!==before)renderLocal();
   },150);
 }
 loadProfile();
 bindPrivateUI();
+if(window.__SALTO__){window.__SALTO__.resumeGame=resumeGame;window.__SALTO__.goMenu=goMenu;window.__SALTO__.startGame=startGame;}
 window.SaltoFeatures={
   version:VERSION,P,CAMPAIGN,RARITIES,BUFFS,ABILITIES,
   profile:()=>P.profile,levelInfo,addXp,notice,openCampaign,openProfile,openLocal,renderCampaign,renderProfile,renderLocal,
@@ -3093,6 +3671,8 @@ window.SaltoFeatures={
   adjustDamage,beforeKill,afterKill,afterPickup,bulletHitSolid,bulletHitEntity,explosionHit,damageCover,
   updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,handleBack,showMissionBriefing,onAimAssistChanged,refreshLanDifficulty,lanEffectiveDifficulty,lanDifficultyNote,useButtonShouldShow,updateUseButton,
   lanAvailable,hostLan,joinLan,closeLan,startLanMatch,startSoloFromLan,openLanPicker,closeLanPicker,startLanDiscovery,stopLanDiscovery,snapshot,applySnapshot,handleLanMessage,pollLan,
+  selectLanRoom,clearLanSelection,cancelLanSelection,lanEffectiveHost,lanVisibleRooms,captureLanInputs,updateLocalDynamic,updateKeyboardViewport,lanErrorTitle,setupCovers,
+  tutorial:tutorialApi,openTutorial,tutorialSteps,tutorialFreezeState,lanTutorialPauseActive,beginLanTutorialPause,endLanTutorialPause,applyRemoteTutorialPause,clearQueuedLanInputs,
   AUTO_SWORD,OFFENSIVE_ABILITIES,meleeStats,autoSwordEnabledFor,autoSwordTarget,tryAutoSword,doMelee,
   onSwordConfigChanged,applyRemoteSwordConfig,fighterSnap,setupLanMatch,ensureGuestMatch,
   setupPrivateWorld,nearestUsable,nearestEquipment,interactPromptState,equipmentHudState,drawEquipmentHud,drawInteractPrompt,equipmentDistance,equipmentRadius,TURRET_USE_RADIUS,MECHA_USE_RADIUS,abilityFor,onStartGame,onEndMatch,turretCardHTML,drawTurret,exitTurret,updateTurrets,fireTurret,

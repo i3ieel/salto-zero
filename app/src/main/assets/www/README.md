@@ -1,23 +1,36 @@
-# SALTO ZERO — v0.9.2-beta.1 (beta na i3-Store)
+# SALTO ZERO — v0.9.3-beta.1 (beta na i3-Store)
 
-Novidades da v0.9.2: Assistência Preditiva 2.0 (previsão balística real
-do ponto de interceptação, trava suave no peito segurando a mira,
-magnetismo limitado do projétil, cone dinâmico, tiro estável, acerto
-por raspão só do jogador e alvo por chance real; régua subida — Leve ≈
-Normal antiga, Normal ≈ Forte antiga + previsão — mantendo as travas de
-dificuldade da v0.9.1) e fim do círculo verde ao redor do inimigo (fica
-só o "+" verde). Bots humanizados (erro mínimo obrigatório por rajada,
-menos previsão, giro/reação/pausas mais humanos, teto de foco no humano
-e pequeno desconto de dano bot→humano no Difícil/Muito difícil);
-pistola/rifle derretem o escudo de bot mais rápido; modo Qualidade mais
-leve (resolução interna limitada e qualidade dinâmica rápida). Humanos
-(local e LAN) nascem/renascem com escudo 100 e imunidade de 3s com aura
-laranja segunda pele, regenerando escudo/vida após 5s sem dano. Espada
-automática configurável (ligada por padrão; ligada some o botão ESPADA,
-desligada ele volta, fantasma no editor) e coleção de 12 espadas/foices
-chunky na Personalização (mesmo dano/alcance/recarga, lâmina rígida).
-Save da v0.9.1 preservado: espada automática entra ligada e a espada
-começa na Básica Aurora.
+Novidades da v0.9.3: multiplayer local (LAN) corrigido — a sala
+encontrada fica selecionada de verdade (o IP dela não é apagado pelo
+campo manual vazio), o código de 6 caracteres e o teclado não quebram
+mais o layout nem fazem a sala sumir, e os status explicam o que está
+acontecendo. As caixas/coberturas sólidas que atrapalhavam andar foram
+removidas de todos os mapas (plataformas, paredes e portas ficam).
+Dez personalizações femininas novas e diversas na Personalização —
+Capitã Aurora, Engenheira Solar, Piloto Neon, Guarda Prisma,
+Exploradora do Deserto, Médica Orbital, Caçadora Lunar (ninja),
+Rainha do Vazio (alienígena), Valquíria Cibernética e Embaixadora
+Nebulosa (alienígena) — mesmo tamanho/hitbox/atributos, bots também
+usam algumas e o visual vale no LAN. Armadilhas dos mapas: 24 no
+total, só 3 por mapa, 9 tipos, com aviso visual e sonoro antes de
+ativar (ciclo parado → aviso → ativa → recarregando), dano justo por
+tempo dentro, bots desviando e sincronização determinística no LAN
+(dano decidido pelo anfitrião). Tutorial em duas partes com dados
+reais do jogo: "Como jogar" fora da partida (11 seções: menus,
+configurações, personalização, perfil, campanha, local/LAN etc.) e
+tutorial dentro da partida pelo menu de pausa (15 passos destacando
+os botões reais do seu layout, torretas, mecha, espada e mais, com
+Anterior/Próximo/Pular/Voltar). Com o tutorial aberto a partida fica
+totalmente parada — bots, projéteis, dano, timers, eventos,
+armadilhas, regeneração, imunidade, equipamentos, buffs e
+nascimentos congelam; no LAN a pausa é compartilhada (quem abre pausa
+os dois, o outro vê o aviso e não retoma sozinho, e só volta quando
+quem abriu fechar — se os dois abrirem, só retoma quando os dois
+fecharem). Save da v0.9.2 preservado.
+
+Histórico da v0.9.2: Assistência Preditiva 2.0, bots humanizados,
+sobrevivência humana com aura laranja, espada automática e coleção de
+12 espadas/foices chunky (detalhes no CHANGELOG do wrapper).
 
 Arena shooter 2D lateral original: pulo duplo com propulsor, joystick
 direito de mira/tiro, **8 mapas** e **5 modos** (Arena Livre de 5 minutos,
@@ -404,3 +417,19 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
 2. Campanha em missões curtas (dois lados), novas arenas/modos, personalização
    e conquistas.
 3. i3-Store somente com aprovação posterior dele.
+
+## Tutorial dentro da partida: jogo parado
+
+Ao abrir o tutorial pelo menu de pausa, a partida fica totalmente
+congelada para o jogador não morrer lendo: bots, projéteis, dano,
+timers da partida/campanha, eventos, armadilhas, regeneração/
+imunidade, torreta/mecha, buffs e spawns não avançam. A explosão em
+cadeia de barris usa timer da simulação, não relógio real. **Pular**
+volta à tela de pausa e mantém o congelamento; **Voltar à partida**
+retoma sem salto de tempo.
+
+No multiplayer local, a pausa do tutorial é compartilhada: quem abre
+pausa a partida dos dois celulares, o outro vê aviso e a tela de pausa
+e não retoma sozinho. Só quem abriu retoma (Voltar à partida ou
+CONTINUAR); se os dois abrirem, a partida só volta quando os dois
+fecharem. Inputs enfileirados durante a leitura são descartados.

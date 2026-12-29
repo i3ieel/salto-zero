@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.2-beta.1 — Assistência Preditiva 2.0 + combate justo/espadas (beta oficial). arena shooter 2D original.
+/* SALTO ZERO v0.9.3-beta.1 — LAN corrigido, sem caixas, personalizações femininas, armadilhas e tutorial parado (beta oficial). arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -85,7 +85,17 @@ const CHARACTER_LABELS={humano:"Humano (Soldado)",humana:"Humana (Soldada)",
   mutante:"Mutante (Aberração)",ciborgue:"Ciborgue (Cibernético)",ninja:"Ninja (Shadow)"};
 const SKIN_IDS=["humano-vermelho","humano-verde","humano-azul","ciborgue-branco",
   "humano-dourado","armadura-vermelha","armadura-verde","armadura-azul",
-  "armadura-branca","armadura-dourada"];
+  "armadura-branca","armadura-dourada",
+  // coleção feminina: humana + variantes femininas de ninja/alienígena/ciborgue
+  "capita-aurora","engenheira-solar","piloto-neon","guarda-prisma",
+  "exploradora-deserto","medica-orbital","cacadora-lunar","rainha-vazio",
+  "valquiria-cibernetica","embaixadora-nebulosa"];
+// Skins femininas: identidade desenhada no rig real (cabelo próprio,
+// acessório de cabeça, motivo no tronco/mochila, pele/tecido/calça/bota
+// próprios) — não é só recolorir. Mesmo hitbox/atributos de qualquer
+// skin: só o visual muda. A seleção sincroniza personagem+corpo+cores+
+// equipamentos padrão da skin (setCustom); no LAN basta o look existente
+// (skin viaja dentro dele e o outro aparelho desenha igual).
 const SKIN_DEFS={
   "humano-vermelho":{character:"humano",label:"Humano Vermelho (base)",color:"#c1272d"},
   "humano-verde":{character:"humano",label:"Humano Verde",color:"#57c91e"},
@@ -97,7 +107,70 @@ const SKIN_DEFS={
   "armadura-azul":{character:"robo",label:"Armadura Azul",color:"#1e6fd9"},
   "armadura-branca":{character:"robo",label:"Armadura Branca",color:"#e8ecf2"},
   "armadura-dourada":{character:"robo",label:"Armadura Dourada",color:"#d9a41e"},
+  "capita-aurora":{character:"humana",female:true,label:"Capitã Aurora",color:"#1d3a8f",
+    desc:"Azul-marinho e ouro · coque com diadema · capa de comando",
+    detail:"#d9a41e",visor:"#0b1e4b",lights:"#ffe9a3",skinTone:"#c98a5e",hair:"#241611",
+    hairStyle:"coque",cloth:"#24365e",pants:"#1a2440",boot:"#2c1e12",build:0.92,motif:"capita",
+    defaults:{helmet:"sem",antenna:"sem",backpack:"asa",shoulders:"grandes",gloves:"claras",
+      boots:"altas",belt:"padrao",emblem:"estrela",pattern:"listras"}},
+  "engenheira-solar":{character:"humana",female:true,label:"Engenheira Solar",color:"#e06a12",
+    desc:"Laranja solar · trança lateral · óculos de oficina e painel",
+    detail:"#7c2d12",visor:"#431407",lights:"#ffd76a",skinTone:"#8a5a34",hair:"#160d08",
+    hairStyle:"tranca",cloth:"#5c3a1e",pants:"#3d2c1c",boot:"#33200f",build:0.93,motif:"solar",
+    defaults:{helmet:"aberto",antenna:"curta",backpack:"tanque",shoulders:"padrao",gloves:"escuras",
+      boots:"altas",belt:"utilitario",emblem:"circulo",pattern:"listras"}},
+  "piloto-neon":{character:"humana",female:true,label:"Piloto Neon",color:"#c026d3",
+    desc:"Magenta neon · moicano lateral rosa · jaqueta de corrida",
+    detail:"#164e63",visor:"#2a0a3a",lights:"#67e8f9",skinTone:"#e8b48c",hair:"#ff4da6",
+    hairStyle:"moicano",cloth:"#2b1540",pants:"#1e1030",boot:"#1c0f2e",build:0.91,motif:"neon",
+    defaults:{helmet:"sem",antenna:"curta",backpack:"propulsor",shoulders:"padrao",gloves:"escuras",
+      boots:"leves",belt:"padrao",emblem:"raio",pattern:"raios"}},
+  "guarda-prisma":{character:"humana",female:true,label:"Guarda Prisma",color:"#0e7c86",
+    desc:"Verde-azulado prisma · chanel turquesa · cristal no peito",
+    detail:"#134e4a",visor:"#042f2e",lights:"#a5f3fc",skinTone:"#6e4426",hair:"#0f766e",
+    hairStyle:"chanel",cloth:"#173f3d",pants:"#12302e",boot:"#10201e",build:0.92,motif:"prisma",
+    defaults:{helmet:"sem",antenna:"sem",backpack:"asa",shoulders:"espinhos",gloves:"claras",
+      boots:"leves",belt:"padrao",emblem:"estrela",pattern:"carbono"}},
+  "exploradora-deserto":{character:"humana",female:true,label:"Exploradora do Deserto",color:"#b07a45",
+    desc:"Areia e terracota · cabelo longo ondulado · lenço e cantil",
+    detail:"#7a3d16",visor:"#3d2712",lights:"#ffd76a",skinTone:"#a06a3c",hair:"#2e1a0c",
+    hairStyle:"longo",cloth:"#6e4f2a",pants:"#54401f",boot:"#3d2712",build:0.92,motif:"deserto",
+    defaults:{helmet:"sem",antenna:"sem",backpack:"mochila",shoulders:"sem",gloves:"padrao",
+      boots:"altas",belt:"utilitario",emblem:"asa",pattern:"camuflado"}},
+  "medica-orbital":{character:"humana",female:true,label:"Médica Orbital",color:"#e8ecf2",
+    desc:"Branco clínico · rabo alto loiro · cruz médica e maleta",
+    detail:"#c1272d",visor:"#12304a",lights:"#51ff8a",skinTone:"#f0c09a",hair:"#d9a441",
+    hairStyle:"rabo-alto",cloth:"#c7d2e0",pants:"#5b7186",boot:"#374151",build:0.91,motif:"medica",
+    defaults:{helmet:"sem",antenna:"curta",backpack:"mochila",shoulders:"padrao",gloves:"claras",
+      boots:"leves",belt:"utilitario",emblem:"circulo",pattern:"sem"}},
+  "cacadora-lunar":{character:"ninja",female:true,label:"Caçadora Lunar (ninja)",color:"#4c3a8f",
+    desc:"Violeta lunar · trança prateada fora do capuz · lua crescente",
+    detail:"#1e1640",visor:"#c4b5fd",lights:"#e9d5ff",skinTone:"#d99a68",hair:"#c9d4e2",
+    hairStyle:"tranca-lunar",cloth:"#2c2154",pants:"#241a46",boot:"#17102e",build:0.90,motif:"lunar",
+    defaults:{helmet:"fechado",antenna:"sem",backpack:"asa",shoulders:"sem",gloves:"escuras",
+      boots:"leves",belt:"padrao",emblem:"estrela",pattern:"sem"}},
+  "rainha-vazio":{character:"alienigena",female:true,label:"Rainha do Vazio (alienígena)",color:"#3b1470",
+    desc:"Roxo do vazio · coroa de chifres e tentáculos · gema negra",
+    detail:"#17082e",visor:"#e879f9",lights:"#f0abfc",skinTone:"#5da244",hair:"#2e6b1e",
+    hairStyle:"coroa-vazio",cloth:"#2a1650",pants:"#221040",boot:"#17082e",build:0.92,motif:"vazio",
+    defaults:{helmet:"sem",antenna:"longa",backpack:"asa",shoulders:"espinhos",gloves:"claras",
+      boots:"leves",belt:"sem",emblem:"estrela",pattern:"raios"}},
+  "valquiria-cibernetica":{character:"ciborgue",female:true,label:"Valquíria Cibernética",color:"#8f1d3a",
+    desc:"Rubi e ouro rosé · rabo longo carmesim · asas-lâmina",
+    detail:"#d9a41e",visor:"#ff5c7a",lights:"#ffd7e0",skinTone:"#e0aa80",hair:"#c1274d",
+    hairStyle:"rabo-longo",cloth:"#3a2430",pants:"#2c1a24",boot:"#22121a",build:0.92,motif:"valquiria",
+    defaults:{helmet:"aberto",antenna:"curta",backpack:"asa",shoulders:"grandes",gloves:"claras",
+      boots:"altas",belt:"padrao",emblem:"asa",pattern:"carbono"}},
+  "embaixadora-nebulosa":{character:"alienigena",female:true,label:"Embaixadora Nebulosa (alienígena)",color:"#155e75",
+    desc:"Azul nebulosa · crista de tentáculos com gemas · orbes orbitais",
+    detail:"#0b3547",visor:"#a5f3fc",lights:"#67e8f9",skinTone:"#7ac74f",hair:"#155e3a",
+    hairStyle:"crista-nebulosa",cloth:"#173a4d",pants:"#122e3d",boot:"#0d2231",build:0.91,motif:"nebulosa",
+    defaults:{helmet:"sem",antenna:"dupla",backpack:"asa",shoulders:"padrao",gloves:"claras",
+      boots:"leves",belt:"padrao",emblem:"circulo",pattern:"raios"}},
 };
+const FEMALE_SKIN_IDS=SKIN_IDS.filter(id=>SKIN_DEFS[id].female);
+const FEMALE_SKIN_DEFS=Object.fromEntries(FEMALE_SKIN_IDS.map(id=>[id,SKIN_DEFS[id]]));
+function skinDefOf(id){return SKIN_DEFS[id]||null;}
 // Migração v0.6 -> v0.7 (manifest.customization.migrationFromV06)
 const PRIMARY_TO_SKIN={"#e8323e":"humano-vermelho","#37e08b":"humano-verde",
   "#2ec4ff":"humano-azul","#f4f6ff":"ciborgue-branco","#ffd76a":"humano-dourado"};
@@ -186,6 +259,8 @@ function sanitizeCustom(c){
   // bodyType acompanha humano/humana para o desenho vetorial de reserva.
   if(out.character==="humana")out.bodyType="f";
   else if(out.character==="humano")out.bodyType="m";
+  // variante feminina (ciborgue/ninja/alienígena): corpo acompanha a skin
+  if(out.skin!=="base"&&SKIN_DEFS[out.skin].female)out.bodyType="f";
   return out;
 }
 // ---- modos de partida (v0.6) ----
@@ -1056,6 +1131,11 @@ const SFX={
   alarm(){tone(740,0.18,"square",0.10,740);tone(740,0.18,"square",0.10,740,0.26);},
   core(){tone(660,0.14,"triangle",0.16);tone(990,0.2,"triangle",0.16,null,0.12);tone(1320,0.26,"triangle",0.14,null,0.26);},
   wave(){tone(392,0.22,"triangle",0.16);tone(523,0.22,"triangle",0.16,null,0.18);tone(784,0.34,"triangle",0.16,null,0.38);},
+  trapWarn(v,pan){v=v||1;tone(1180,0.09,"square",0.075*v,1180,0,null,pan);
+    tone(1180,0.09,"square",0.075*v,1180,0.17,null,pan);
+    noiseBurst(0.05,0.045*v,3600,0,{type:"bandpass",q:2.4,pan});},
+  trapActive(v,pan){v=v||1;noiseBurst(0.22,0.13*v,1500,0,{type:"bandpass",q:1.1,slideTo:420,pan});
+    tone(220,0.2,"sawtooth",0.07*v,96,0,null,pan);},
 };
 // Volume/pan pelo distância até o jogador (tiros dos bots longe soam longe)
 function vibrate(pattern){
@@ -1590,7 +1670,7 @@ const ROSTER=[
    look:{character:"humano",skin:"humano-azul",bodyType:"m",primary:"#2ec4ff",detail:"#0b5f8a",visor:"#062a3d",lights:"#bffcff",helmet:"crista",antenna:"curta",backpack:"propulsor",shoulders:"grandes",gloves:"escuras",boots:"altas",belt:"utilitario",emblem:"raio",pattern:"listras",trailColor:"#2ec4ff",trailShape:"faiscas",weaponColor:"#2ec4ff",weaponPattern:"neon"}},
   {name:"Rubi",   type:"human", body:"#ff4d6d",accent:"#8a1030",visor:"#3d0616",
    personality:{label:"Precisa",aggression:0.85,heal:0.6,accuracy:0.97,strafe:0.7,weaponPref:["sniper","rail","rifle"]},
-   look:{character:"humana",skin:"base",bodyType:"f",primary:"#ff4d6d",detail:"#8a1030",visor:"#3d0616",lights:"#ffd7e0",helmet:"padrao",antenna:"sem",backpack:"asa",shoulders:"padrao",gloves:"claras",boots:"leves",belt:"padrao",emblem:"estrela",pattern:"raios",trailColor:"#ff4d6d",trailShape:"aneis",weaponColor:"#ff4d6d",weaponPattern:"listras"}},
+   look:{character:"humana",skin:"piloto-neon",bodyType:"f",primary:"#c026d3",detail:"#164e63",visor:"#2a0a3a",lights:"#67e8f9",helmet:"sem",antenna:"curta",backpack:"propulsor",shoulders:"padrao",gloves:"escuras",boots:"leves",belt:"padrao",emblem:"raio",pattern:"raios",trailColor:"#ff4d6d",trailShape:"aneis",weaponColor:"#ff4d6d",weaponPattern:"listras"}},
   {name:"Toro",   type:"robot", body:"#9fb4c7",accent:"#ffb020",visor:"#ffcf3f",
    personality:{label:"Tanque",aggression:1.1,heal:0.35,accuracy:0.68,strafe:0.5,weaponPref:["heavy","rocket","grenade"]},
    look:{character:"robo",skin:"armadura-branca",bodyType:"m",primary:"#9fb4c7",detail:"#ffb020",visor:"#ffcf3f",lights:"#ffb020",helmet:"fechado",antenna:"dupla",backpack:"tanque",shoulders:"grandes",gloves:"escuras",boots:"altas",belt:"utilitario",emblem:"circulo",pattern:"carbono",trailColor:"#ffb020",trailShape:"chama",weaponColor:"#ffb020",weaponPattern:"carbono"}},
@@ -1599,7 +1679,7 @@ const ROSTER=[
    look:{character:"humano",skin:"humano-verde",bodyType:"m",primary:"#37e08b",detail:"#0c6b3c",visor:"#063d22",lights:"#d1ffe2",helmet:"aberto",antenna:"sem",backpack:"mochila",shoulders:"sem",gloves:"padrao",boots:"padrao",belt:"utilitario",emblem:"asa",pattern:"camuflado",trailColor:"#37e08b",trailShape:"bolhas",weaponColor:"#37e08b",weaponPattern:"camuflado"}},
   {name:"Zora",   type:"alien", body:"#b26bff",accent:"#5b21b6",visor:"#1e063d",
    personality:{label:"Imprevisível",aggression:0.95,heal:0.5,accuracy:0.85,strafe:1.7,weaponPref:["plasma","energy","rail"]},
-   look:{character:"alienigena",skin:"base",bodyType:"f",primary:"#b26bff",detail:"#5b21b6",visor:"#1e063d",lights:"#e9d5ff",helmet:"sem",antenna:"longa",backpack:"asa",shoulders:"espinhos",gloves:"claras",boots:"leves",belt:"sem",emblem:"estrela",pattern:"raios",trailColor:"#b26bff",trailShape:"aneis",weaponColor:"#b26bff",weaponPattern:"neon"}},
+   look:{character:"alienigena",skin:"rainha-vazio",bodyType:"f",primary:"#3b1470",detail:"#17082e",visor:"#e879f9",lights:"#f0abfc",helmet:"sem",antenna:"longa",backpack:"asa",shoulders:"espinhos",gloves:"claras",boots:"leves",belt:"sem",emblem:"estrela",pattern:"raios",trailColor:"#b26bff",trailShape:"aneis",weaponColor:"#b26bff",weaponPattern:"neon"}},
   // Elenco completo: os outros 4 personagens entram como
   // bots com personalidade própria, sem tirar os 5 que já existiam.
   {name:"Necro",  type:"human", body:"#8a7a68",accent:"#5c4a38",visor:"#2b1d12",
@@ -1610,10 +1690,10 @@ const ROSTER=[
    look:{character:"mutante",skin:"base",bodyType:"m",primary:"#7b3fd4",detail:"#3b1470",visor:"#ff5c5c",lights:"#ff8a5c",helmet:"sem",antenna:"sem",backpack:"tanque",shoulders:"espinhos",gloves:"escuras",boots:"altas",belt:"utilitario",emblem:"raio",pattern:"raios",trailColor:"#b26bff",trailShape:"chama",weaponColor:"#7b3fd4",weaponPattern:"neon"}},
   {name:"Vera",   type:"human", body:"#e8ecf2",accent:"#c1272d",visor:"#ff3b3b",
    personality:{label:"Calculista",aggression:0.9,heal:0.55,accuracy:0.95,strafe:1.1,weaponPref:["rail","sniper","energy"]},
-   look:{character:"ciborgue",skin:"ciborgue-branco",bodyType:"f",primary:"#e8ecf2",detail:"#c1272d",visor:"#ff3b3b",lights:"#ffb3b3",helmet:"aberto",antenna:"curta",backpack:"propulsor",shoulders:"padrao",gloves:"claras",boots:"leves",belt:"utilitario",emblem:"circulo",pattern:"carbono",trailColor:"#ff5c5c",trailShape:"faiscas",weaponColor:"#e8323e",weaponPattern:"carbono"}},
+   look:{character:"ciborgue",skin:"valquiria-cibernetica",bodyType:"f",primary:"#8f1d3a",detail:"#d9a41e",visor:"#ff5c7a",lights:"#ffd7e0",helmet:"aberto",antenna:"curta",backpack:"asa",shoulders:"grandes",gloves:"claras",boots:"altas",belt:"padrao",emblem:"asa",pattern:"carbono",trailColor:"#ff5c5c",trailShape:"faiscas",weaponColor:"#e8323e",weaponPattern:"carbono"}},
   {name:"Sombra", type:"human", body:"#3b2a6e",accent:"#17102e",visor:"#c4b5fd",
    personality:{label:"Furtiva",aggression:1.15,heal:0.45,accuracy:0.88,strafe:1.8,weaponPref:["smg","energy","plasma"]},
-   look:{character:"ninja",skin:"base",bodyType:"f",primary:"#3b2a6e",detail:"#17102e",visor:"#c4b5fd",lights:"#a78bfa",helmet:"fechado",antenna:"sem",backpack:"asa",shoulders:"sem",gloves:"escuras",boots:"leves",belt:"padrao",emblem:"estrela",pattern:"sem",trailColor:"#7c3aed",trailShape:"aneis",weaponColor:"#7c3aed",weaponPattern:"neon"}},
+   look:{character:"ninja",skin:"cacadora-lunar",bodyType:"f",primary:"#4c3a8f",detail:"#1e1640",visor:"#c4b5fd",lights:"#e9d5ff",helmet:"fechado",antenna:"sem",backpack:"asa",shoulders:"sem",gloves:"escuras",boots:"leves",belt:"padrao",emblem:"estrela",pattern:"sem",trailColor:"#7c3aed",trailShape:"aneis",weaponColor:"#7c3aed",weaponPattern:"neon"}},
 ];
 function makeFighter(def,i){
   const look=sanitizeCustom(def.isPlayer?settings.custom:(def.look||DEFAULT_CUSTOM));
@@ -1712,6 +1792,7 @@ const CHAR_DESIGN={
 function charPalette(f){
   const look=f.look||DEFAULT_CUSTOM;
   const character=characterOf(f), skin=skinOf(f);
+  const skinDef=skin!=="base"?SKIN_DEFS[skin]:null;
   const d=CHAR_DESIGN[character];
   const armor=skin!=="base"?SKIN_DEFS[skin].color:look.primary; // skin recolore o uniforme
   const accent=look.detail;
@@ -1720,15 +1801,25 @@ function charPalette(f){
   const glove=look.gloves==="claras"?"#c7cfdd":look.gloves==="escuras"?"#14141f":mixc("#2e3444",accent,0.30);
   const gloveDark=look.gloves==="claras"?"#8d99ad":look.gloves==="escuras"?"#05060a":mixc("#171b24",accent,0.22);
   const gloveLight=look.gloves==="claras"?"#eef2f8":look.gloves==="escuras"?"#343845":mixc("#596274",accent,0.30);
-  return {look,character,skin,design:d,kind:d.kind,build:d.build,
+  return {look,character,skin,skinDef,design:d,kind:d.kind,
+    build:skinDef&&skinDef.build?skinDef.build:d.build,
     armor,armorDark:shade(armor,0.62),armorLight:shade(armor,1.14),
     accent,accentDark:shade(accent,0.66),
     visor:look.visor,lights:look.lights,
-    skinTone:d.skin,skinDark:shade(d.skin,0.74),skinLight:shade(d.skin,1.13),
-    hair:d.hair,hairDark:shade(d.hair,0.7),
-    cloth:d.cloth,clothDark:shade(d.cloth,0.68),clothLight:shade(d.cloth,1.22),
-    pants:mixc(d.pants,accent,0.14),pantsDark:shade(d.pants,0.66),
-    boot:look.boots==="leves"?"#7d8aa0":d.boot,bootDark:shade(d.boot,0.62),
+    skinTone:(skinDef&&skinDef.skinTone)||d.skin,
+    skinDark:shade((skinDef&&skinDef.skinTone)||d.skin,0.74),
+    skinLight:shade((skinDef&&skinDef.skinTone)||d.skin,1.13),
+    hair:(skinDef&&skinDef.hair)||d.hair,
+    hairDark:shade((skinDef&&skinDef.hair)||d.hair,0.7),
+    hairStyle:skinDef?skinDef.hairStyle||null:null,
+    motif:skinDef?skinDef.motif||null:null,
+    cloth:(skinDef&&skinDef.cloth)||d.cloth,
+    clothDark:shade((skinDef&&skinDef.cloth)||d.cloth,0.68),
+    clothLight:shade((skinDef&&skinDef.cloth)||d.cloth,1.22),
+    pants:mixc((skinDef&&skinDef.pants)||d.pants,accent,0.14),
+    pantsDark:shade((skinDef&&skinDef.pants)||d.pants,0.66),
+    boot:look.boots==="leves"&&!(skinDef&&skinDef.female)?"#7d8aa0":((skinDef&&skinDef.boot)||d.boot),
+    bootDark:shade((skinDef&&skinDef.boot)||d.boot,0.62),
     glove,gloveDark,gloveLight,
     metal:"#aebdd2",metalDark:"#5d7186",bone:"#e8e0cc"};
 }
@@ -2213,6 +2304,11 @@ function drawLeg(c,f,pose,pal,i,detail){
     c.strokeStyle=pal.accent;c.lineWidth=1.3;
     c.beginPath();c.moveTo(knee[0]+dir*2,knee[1]+2);c.lineTo(ankle[0]+dir*1.6,ankle[1]-2);c.stroke();
   }
+  if(pal.motif&&detail){ // risca luminosa na canela da coleção feminina
+    c.strokeStyle=far?pal.accentDark:pal.lights;c.lineWidth=1.45;c.lineCap="round";
+    c.beginPath();c.moveTo(knee[0]+dir*2.2,knee[1]+3.2);
+    c.lineTo(ankle[0]+dir*1.9,ankle[1]-3.4);c.stroke();
+  }
   if(pal.kind==="mutant"||pal.kind==="alien"){
     // pé com garras/dedos longos no lugar da bota
     c.save();c.translate(ankle[0],ankle[1]);c.rotate(pose.footPitch[i]);
@@ -2262,6 +2358,12 @@ function drawArm(c,f,pose,pal,i,detail){
     const band=[lerp(el[0],hand[0],0.90),lerp(el[1],hand[1],0.90)];
     c.strokeStyle=far?pal.accentDark:pal.accent;c.lineWidth=1.15;
     c.beginPath();c.moveTo(band[0]-1.5,band[1]-1.5);c.lineTo(band[0]+1.5,band[1]+1.5);c.stroke();
+  }
+  if(pal.motif&&detail){ // faixa de braço da coleção feminina
+    const bx=lerp(sh[0],el[0],0.38),by=lerp(sh[1],el[1],0.38);
+    c.strokeStyle=far?pal.accentDark:pal.accent;c.lineWidth=2.3;c.lineCap="round";
+    c.beginPath();c.moveTo(bx-2.3,by-2.1);c.lineTo(bx+2.3,by+2.1);c.stroke();
+    c.fillStyle=pal.lights;c.beginPath();c.arc(bx,by,0.95,0,6.29);c.fill();
   }
   // cotoveleira pequena e alongada
   if(pal.kind==="human"||pal.kind==="cyborg"){
@@ -2341,6 +2443,325 @@ function drawHand(c,pose,pal,i,detail){
   }
   c.restore();
 }
+
+// ---- coleção feminina: desenho no rig real ----
+// Cabelo atrás da cabeça (cada estilo é uma silhueta própria, balança
+// com pose.sway/corrida/ar como o rabo original). Devolve true quando
+// assumiu o cabelo (suprime o rabo genérico do personagem).
+function drawFemaleHairBack(c,f,pose,pal){
+  const style=pal.hairStyle;if(!style)return false;
+  const dir=pose.dir,HC=pose.headC;
+  const sway=pose.sway*1.5+(pose.air?2.2:0);
+  c.lineCap="round";
+  const strand=(x0,y0,x1,y1,x2,y2,w,col)=>{
+    c.strokeStyle=col;c.lineWidth=w;c.beginPath();
+    c.moveTo(x0,y0);c.quadraticCurveTo(x1,y1,x2,y2);c.stroke();};
+  if(style==="coque"){ // coque alto de capitã + mecha solta
+    c.fillStyle=pal.hairDark;
+    c.beginPath();c.arc(HC[0]-dir*4.6,HC[1]-6.4,3.9,0,6.29);c.fill();
+    c.fillStyle=pal.hair;
+    c.beginPath();c.arc(HC[0]-dir*5.0,HC[1]-7.0,3.2,0,6.29);c.fill();
+    c.strokeStyle=pal.accent;c.lineWidth=1.5;
+    c.beginPath();c.arc(HC[0]-dir*4.8,HC[1]-6.6,3.55,0.4,2.6);c.stroke();
+    strand(HC[0]-dir*5.2,HC[1]-3.6,HC[0]-dir*8.6,HC[1]+2+sway*0.3,
+      HC[0]-dir*7.6,HC[1]+9+sway,2.6,pal.hair);
+  }else if(style==="tranca"||style==="tranca-lunar"){ // trança segmentada
+    const len=style==="tranca-lunar"?30:23;
+    for(let i=0;i<7;i++){
+      const t=i/6;
+      const bx=HC[0]-dir*(4.2+Math.sin(t*2.6)*1.7+t*3.4);
+      const by=HC[1]-3.4+t*len+sway*t;
+      c.fillStyle=i%2?pal.hairDark:pal.hair;
+      c.beginPath();c.ellipse(bx,by,2.9-t*1.15,2.35-t*0.8,dir*0.5,0,6.29);c.fill();
+      c.strokeStyle=OUTLINE;c.lineWidth=0.7;c.stroke();
+    }
+    const tx=HC[0]-dir*7.6,ty=HC[1]-3.4+len+sway;
+    c.fillStyle=pal.accent;c.beginPath();c.arc(tx,ty+1.4,1.65,0,6.29);c.fill();
+    strand(tx,ty+2.6,tx-dir*1.4,ty+6.4,tx-dir*0.4,ty+9.2,2.0,pal.hair);
+  }else if(style==="chanel"){ // chanel reto até o queixo
+    fillPoly(c,[[HC[0]-dir*1.5,HC[1]-7.6],[HC[0]-dir*6.4,HC[1]-5.2],
+      [HC[0]-dir*7.0,HC[1]+1.5],[HC[0]-dir*6.2,HC[1]+6.8+sway*0.3],
+      [HC[0]-dir*3.4,HC[1]+6.2],[HC[0]-dir*4.6,HC[1]-1.0]],pal.hair,true);
+    c.strokeStyle=pal.lights;c.lineWidth=1.25;
+    c.beginPath();c.moveTo(HC[0]-dir*6.5,HC[1]+5.4+sway*0.3);
+    c.lineTo(HC[0]-dir*3.8,HC[1]+5.0);c.stroke();
+  }else if(style==="longo"){ // longo ondulado até as costas
+    fillPoly(c,[[HC[0]-dir*1.0,HC[1]-7.8],[HC[0]-dir*6.2,HC[1]-5.6],
+      [HC[0]-dir*8.4,HC[1]+2+sway*0.3],[HC[0]-dir*6.6,HC[1]+9+sway*0.6],
+      [HC[0]-dir*8.8,HC[1]+16+sway],[HC[0]-dir*5.2,HC[1]+15.4+sway],
+      [HC[0]-dir*4.8,HC[1]+6],[HC[0]-dir*4.9,HC[1]-1.4]],pal.hair,true);
+    c.strokeStyle=pal.hairDark;c.lineWidth=1.1;
+    c.beginPath();c.moveTo(HC[0]-dir*5.8,HC[1]-4.6);
+    c.quadraticCurveTo(HC[0]-dir*7.4,HC[1]+5,HC[0]-dir*6.2,HC[1]+13.6+sway);c.stroke();
+  }else if(style==="rabo-alto"||style==="rabo-longo"){ // rabo alto / longo
+    const top=style==="rabo-alto"?-8.6:-5.2, len=style==="rabo-alto"?19:27;
+    strand(HC[0]-dir*3.4,HC[1]+top,HC[0]-dir*10.5,HC[1]+top+7+sway*0.4,
+      HC[0]-dir*8.6,HC[1]+top+len+sway,4.6,pal.hairDark);
+    strand(HC[0]-dir*3.4,HC[1]+top-0.8,HC[0]-dir*9.8,HC[1]+top+6+sway*0.4,
+      HC[0]-dir*8.1,HC[1]+top+len-0.8+sway,3.1,pal.hair);
+    c.fillStyle=pal.accent;
+    c.beginPath();c.arc(HC[0]-dir*3.7,HC[1]+top-0.3,1.8,0,6.29);c.fill();
+  }else if(style==="coroa-vazio"||style==="crista-nebulosa"){
+    // tentáculos-cabelo alienígenas com pontas luminosas
+    for(let i=0;i<3;i++){
+      const y0=HC[1]-5.6+i*3.1, tipX=HC[0]-dir*(11.5-i*1.6);
+      const tipY=y0+5.5+i*3.6+sway*(0.5+i*0.25);
+      strand(HC[0]-dir*4.4,y0,HC[0]-dir*9.6,y0+1.2,tipX,tipY,3.0-i*0.45,
+        i%2?pal.hairDark:pal.hair);
+      c.fillStyle=pal.lights;
+      c.beginPath();c.arc(tipX,tipY,1.45,0,6.29);c.fill();
+    }
+  }else if(style==="moicano"){
+    // moicano é desenho de topo; atrás só a nuca raspada com risca neon
+    c.strokeStyle=pal.lights;c.lineWidth=1.3;
+    c.beginPath();c.moveTo(HC[0]-dir*5.4,HC[1]-1.6);
+    c.quadraticCurveTo(HC[0]-dir*6.0,HC[1]+1.8,HC[0]-dir*4.8,HC[1]+4.6);c.stroke();
+  }else return false;
+  return true;
+}
+// Franja + acessório de cabeça, no espaço local da cabeça (+x = frente).
+function drawFemaleHeadTop(c,f,pose,pal,detail){
+  const motif=pal.motif;if(!motif)return;
+  const style=pal.hairStyle,helmet=pal.look.helmet;
+  if(style==="moicano"){ // crista rosa do moicano lateral
+    fillPoly(c,[[-4.8,-4.6],[-3.4,-10.8],[-0.4,-12.0],[2.6,-10.2],[4.6,-6.4],
+      [2.2,-6.8],[0.2,-8.8],[-2.2,-7.6]],pal.hair,false);
+    fillPoly(c,[[-3.4,-10.8],[-0.4,-12.0],[0.6,-8.6],[-1.8,-8.2]],pal.hairDark,false);
+  }else if(helmet==="sem"&&pal.kind!=="alien"&&pal.kind!=="ninja"){
+    // franjas próprias sobre o cabelo base
+    if(style==="chanel")
+      fillPoly(c,[[-1.5,-7.0],[3.6,-6.2],[5.1,-4.2],[4.7,-2.9],[1.4,-4.0],[-1.2,-4.8]],pal.hair,true);
+    else if(style==="longo")
+      fillPoly(c,[[-2.2,-7.0],[2.8,-6.6],[5.0,-4.6],[3.4,-3.6],[0.6,-5.0],[-2.6,-4.6]],pal.hair,true);
+    else if(style==="rabo-alto"||style==="rabo-longo"||style==="coque")
+      fillPoly(c,[[-2.6,-6.8],[2.2,-6.9],[4.8,-5.2],[4.2,-3.9],[0.4,-5.2],[-2.8,-4.9]],pal.hair,true);
+  }
+  if(motif==="capita"){ // diadema dourado com gema
+    c.strokeStyle=pal.accent;c.lineWidth=1.7;c.lineCap="round";
+    c.beginPath();c.moveTo(-4.9,-4.4);c.quadraticCurveTo(0,-6.7,4.7,-4.9);c.stroke();
+    fillPoly(c,[[0.4,-7.3],[1.7,-5.9],[0.4,-4.6],[-0.9,-5.9]],pal.lights,false);
+  }else if(motif==="solar"){ // óculos de oficina levantados na testa
+    c.strokeStyle="#2a1a0c";c.lineWidth=1.6;
+    c.beginPath();c.moveTo(-5.4,-3.9);c.quadraticCurveTo(0,-5.6,5.2,-4.4);c.stroke();
+    for(const gx of[0.6,3.7]){
+      c.fillStyle="#173a4d";c.strokeStyle=pal.accent;c.lineWidth=1.25;
+      c.beginPath();c.ellipse(gx,-4.75,1.55,1.25,0,0,6.29);c.fill();c.stroke();
+      c.fillStyle="rgba(190,240,255,0.9)";c.fillRect(gx-0.9,-5.45,1.5,0.55);
+    }
+  }else if(motif==="neon"){ // faixa-visor neon + luz na orelha
+    fillPoly(c,[[-4.6,-4.9],[4.9,-4.4],[5.2,-2.9],[-4.2,-3.4]],pal.clothDark,true);
+    c.strokeStyle=pal.lights;c.lineWidth=1.35;
+    c.beginPath();c.moveTo(-4.3,-4.15);c.lineTo(5.0,-3.65);c.stroke();
+    c.fillStyle=pal.lights;c.beginPath();c.arc(-1.1,0.4,1.0,0,6.29);c.fill();
+  }else if(motif==="prisma"){ // tiara de cristais
+    for(let i=0;i<3;i++){
+      const gx=-2.2+i*2.5,gh=4.6-Math.abs(i-1)*1.3;
+      fillPoly(c,[[gx-1.15,-5.6],[gx,-5.6-gh],[gx+1.15,-5.6]],i===1?pal.lights:pal.armor,false);
+    }
+    c.strokeStyle=pal.accent;c.lineWidth=1.2;
+    c.beginPath();c.moveTo(-4.6,-5.2);c.quadraticCurveTo(0.2,-6.4,4.8,-5.3);c.stroke();
+  }else if(motif==="deserto"){ // lenço de cabeça com nó lateral
+    fillPoly(c,[[-5.9,-2.6],[-4.2,-6.0],[0.2,-7.2],[4.4,-6.0],[5.4,-4.2],
+      [2.2,-4.6],[-2.2,-4.8],[-5.2,-3.8]],pal.accent,true);
+    c.strokeStyle=pal.accentDark;c.lineWidth=1.1;
+    c.beginPath();c.moveTo(-4.8,-4.9);c.quadraticCurveTo(0,-6.3,4.6,-5.2);c.stroke();
+    c.fillStyle=pal.accentDark;c.beginPath();c.arc(-5.3,-3.4,1.55,0,6.29);c.fill();
+  }else if(motif==="medica"){ // faixa clínica com cruz
+    fillPoly(c,[[-5.2,-4.7],[4.9,-4.3],[5.1,-2.8],[-4.8,-3.2]],"#f4f6ff",true);
+    c.fillStyle=pal.accent;
+    c.fillRect(2.55,-4.35,0.95,1.55);c.fillRect(2.25,-3.95,1.55,0.75);
+  }else if(motif==="lunar"){ // lua crescente presa no capuz + mecha prateada
+    c.strokeStyle=pal.lights;c.lineWidth=1.7;c.lineCap="round";
+    c.beginPath();c.arc(3.1,-5.1,2.15,0.75,5.55);c.stroke();
+    c.fillStyle=pal.lights;c.beginPath();c.arc(4.9,-6.6,0.75,0,6.29);c.fill();
+    c.strokeStyle=pal.hair;c.lineWidth=1.8;
+    c.beginPath();c.moveTo(4.9,-2.2);c.quadraticCurveTo(6.0,1.4,5.2,4.8);c.stroke();
+  }else if(motif==="vazio"){ // coroa de chifres curvos + gema do vazio
+    for(const sd of[-1,1]){
+      fillPoly(c,[[sd*2.6-1.1,-6.2],[sd*5.6,-11.6],[sd*6.4,-6.0],[sd*3.9,-5.0]],
+        sd<0?pal.accentDark:pal.accent,false);
+    }
+    fillPoly(c,[[0,-8.6],[1.8,-6.5],[0,-4.4],[-1.8,-6.5]],pal.lights,false);
+    c.fillStyle="#17082e";c.beginPath();c.arc(0,-6.5,0.72,0,6.29);c.fill();
+  }else if(motif==="valquiria"){ // circlet alado ouro rosé
+    c.strokeStyle=pal.accent;c.lineWidth=1.6;c.lineCap="round";
+    c.beginPath();c.moveTo(-5.0,-4.2);c.quadraticCurveTo(0,-6.5,4.8,-4.7);c.stroke();
+    fillPoly(c,[[-4.6,-4.8],[-8.6,-8.2],[-7.4,-4.4],[-9.2,-3.4],[-5.2,-2.9]],pal.accent,false);
+    fillPoly(c,[[0.4,-7.1],[1.6,-5.8],[0.4,-4.5],[-0.8,-5.8]],pal.lights,false);
+  }else if(motif==="nebulosa"){ // circlet de gemas da nebulosa
+    c.strokeStyle=pal.lights;c.lineWidth=1.25;c.lineCap="round";
+    c.beginPath();c.moveTo(-5.0,-4.3);c.quadraticCurveTo(0,-6.6,4.9,-4.8);c.stroke();
+    for(const gx of[-3.2,0.2,3.4]){
+      fillPoly(c,[[gx,-7.0],[gx+1.05,-5.7],[gx,-4.5],[gx-1.05,-5.7]],
+        gx===0.2?pal.lights:pal.armor,false);
+    }
+  }
+}
+// Silhueta atrás do corpo: capa, painel, asas-lâmina, cristais, orbes…
+function drawFemaleBack(c,f,pose,pal,detail){
+  const motif=pal.motif;if(!motif)return;
+  const dir=pose.dir,S=pose.shoulderC,H=pose.hip;
+  const sway=pose.sway*1.3+(pose.air?2.4:0),run=pose.run?Math.sin(pose.phase)*2.2:0;
+  if(motif==="capita"){ // capa de comando fluindo
+    fillPoly(c,[[S[0]-dir*3.5,S[1]-1],[S[0]-dir*12.5,S[1]+8+sway*0.4],
+      [H[0]-dir*14.5,H[1]+15+sway+run],[H[0]-dir*7.5,H[1]+13+run],
+      [H[0]-dir*5.2,H[1]+2]],shade(pal.armor.startsWith("#")?pal.armor:"#1d3a8f",0.55),true);
+    c.strokeStyle=pal.accent;c.lineWidth=1.6;c.lineCap="round";
+    c.beginPath();c.moveTo(S[0]-dir*12.5,S[1]+8+sway*0.4);
+    c.quadraticCurveTo(H[0]-dir*14.8,H[1]+11,H[0]-dir*14.5,H[1]+15+sway+run);c.stroke();
+  }else if(motif==="solar"){ // painel solar nas costas
+    c.save();c.translate(S[0]-dir*10.5,S[1]+6);c.rotate(dir*0.32);
+    fillPoly(c,[[-8.5,-10],[8.5,-10],[8.5,9],[-8.5,9]],"#123a5c",true);
+    c.strokeStyle=pal.lights;c.lineWidth=0.85;
+    for(let i=-1;i<=1;i++){
+      c.beginPath();c.moveTo(i*5.4,-10);c.lineTo(i*5.4,9);c.stroke();
+      c.beginPath();c.moveTo(-8.5,i*5.8);c.lineTo(8.5,i*5.8);c.stroke();
+    }
+    c.strokeStyle=pal.accent;c.lineWidth=1.7;
+    rr(c,-8.5,-10,17,19,1.6);c.stroke();
+    c.restore();
+  }else if(motif==="neon"){ // aerofólio de piloto com luz
+    fillPoly(c,[[S[0]-dir*4,S[1]+2],[S[0]-dir*14.5,S[1]-5.5+sway*0.3],
+      [S[0]-dir*15.5,S[1]+1.5],[S[0]-dir*6,S[1]+6]],pal.armorDark,false);
+    c.strokeStyle=pal.lights;c.lineWidth=1.7;c.lineCap="round";
+    c.beginPath();c.moveTo(S[0]-dir*14.2,S[1]-4.6+sway*0.3);
+    c.lineTo(S[0]-dir*6.4,S[1]+3.4);c.stroke();
+  }else if(motif==="prisma"||motif==="vazio"){ // cristais/fragmentos flutuantes
+    for(let i=0;i<3;i++){
+      const bx=S[0]-dir*(10.5+i*3.6),by=S[1]-4+i*8.5+Math.sin(state.time*2.6+i*2.1)*1.7;
+      const sz=5.6-i*1.15;
+      fillPoly(c,[[bx,by-sz],[bx+dir*sz*0.52,by],[bx,by+sz],[bx-dir*sz*0.52,by]],
+        i===1?pal.lights:pal.armor,false);
+      c.fillStyle="rgba(255,255,255,0.75)";
+      c.beginPath();c.arc(bx-dir*0.8,by-sz*0.34,0.85,0,6.29);c.fill();
+    }
+  }else if(motif==="deserto"){ // saco de dormir enrolado + cantil
+    c.save();c.translate(H[0]-dir*9.5,H[1]+3+run*0.4);c.rotate(dir*0.5);
+    fillPoly(c,[[-3.4,-10],[3.4,-10],[3.4,10],[-3.4,10]],pal.cloth,true);
+    c.fillStyle=pal.accent;c.fillRect(-3.4,-6.4,6.8,2.1);c.fillRect(-3.4,3.6,6.8,2.1);
+    c.restore();
+  }else if(motif==="medica"){ // maleta médica branca atrás do ombro
+    c.save();c.translate(S[0]-dir*11,S[1]+7+run*0.4);c.rotate(dir*0.14);
+    fillPoly(c,[[-6.4,-8],[6.4,-8],[6.4,8.6],[-6.4,8.6]],"#eef2f8",true);
+    c.fillStyle=pal.accent;
+    c.fillRect(-1.35,-4.6,2.7,9.2);c.fillRect(-4.6,-1.35,9.2,2.7);
+    c.strokeStyle=pal.clothDark;c.lineWidth=1.1;rr(c,-6.4,-8,12.8,16.6,1.8);c.stroke();
+    c.restore();
+  }else if(motif==="lunar"){ // lenço lunar longo prateado
+    fillPoly(c,[[S[0]-dir*3.6,S[1]-2],[S[0]-dir*15,S[1]+3+sway*0.5],
+      [H[0]-dir*13,H[1]+13+sway],[H[0]-dir*6.4,H[1]+8],[H[0]-dir*4.6,H[1]-1]],
+      pal.hairDark,true);
+    c.strokeStyle=pal.lights;c.lineWidth=1.3;c.lineCap="round";
+    c.beginPath();c.moveTo(S[0]-dir*14.4,S[1]+3.6+sway*0.5);
+    c.quadraticCurveTo(H[0]-dir*13.4,H[1]+8,H[0]-dir*13,H[1]+13+sway);c.stroke();
+  }else if(motif==="valquiria"){ // asas-lâmina em camadas
+    for(let i=0;i<3;i++){
+      const y0=S[1]-3+i*5.4,len=17.5-i*3.4;
+      fillPoly(c,[[S[0]-dir*3.6,y0],[S[0]-dir*(3.6+len),y0-7.5+i*2.6+sway*0.35],
+        [S[0]-dir*(2.6+len*0.72),y0+2.6],[S[0]-dir*4.4,y0+4.6]],
+        i===1?pal.accent:pal.armorDark,false);
+    }
+  }else if(motif==="nebulosa"){ // orbes orbitais atrás do ombro
+    c.strokeStyle=pal.lights;c.globalAlpha*=0.55;c.lineWidth=1.1;
+    c.beginPath();c.ellipse(S[0]-dir*9,S[1]+1,10.5,5.6,dir*0.5,0,6.29);c.stroke();
+    c.globalAlpha/=0.55;
+    for(let i=0;i<3;i++){
+      const a=state.time*1.7+i*2.09;
+      const bx=S[0]-dir*9+Math.cos(a)*10.5,by=S[1]+1+Math.sin(a)*5.2;
+      c.fillStyle=i===0?pal.lights:pal.armor;
+      c.beginPath();c.arc(bx,by,2.15-i*0.32,0,6.29);c.fill();
+      c.fillStyle="rgba(255,255,255,0.85)";
+      c.beginPath();c.arc(bx-0.6,by-0.7,0.65,0,6.29);c.fill();
+    }
+  }
+}
+// Motivo no tronco/quadril: faixa, núcleo, cristal, cruz, lua, gema…
+function drawFemaleTorsoMotif(c,f,pose,pal,detail){
+  const motif=pal.motif;if(!motif)return;
+  const dir=pose.dir,S=pose.shoulderC,H=pose.hip;
+  const cx=S[0]+dir*3.4,cy=S[1]+8.4;
+  const tassets=(col,trim)=>{ // saiote de placas da armadura (quadril)
+    for(const off of[-4.6,0.4,5.0]){
+      const px=H[0]+dir*off;
+      fillPoly(c,[[px-2.7,H[1]+1.2],[px+2.7,H[1]+1.2],[px+2.1,H[1]+9.6],
+        [px,H[1]+11.4],[px-2.1,H[1]+9.6]],col,true);
+      c.strokeStyle=trim;c.lineWidth=1.05;c.lineCap="round";
+      c.beginPath();c.moveTo(px-2.1,H[1]+9.2);c.lineTo(px,H[1]+10.9);
+      c.lineTo(px+2.1,H[1]+9.2);c.stroke();
+    }};
+  if(motif==="capita"){
+    c.strokeStyle=pal.accent;c.lineWidth=3.4;c.lineCap="round";
+    c.beginPath();c.moveTo(S[0]-dir*3.6,S[1]+2.2);c.lineTo(H[0]+dir*4.6,H[1]-1.4);c.stroke();
+    c.strokeStyle=pal.accentDark;c.lineWidth=1.1;
+    c.beginPath();c.moveTo(S[0]-dir*3.6,S[1]+4.1);c.lineTo(H[0]+dir*4.6,H[1]+0.5);c.stroke();
+    tassets(pal.armorDark,pal.accent);
+  }else if(motif==="solar"){
+    c.fillStyle="#2a1a0c";c.beginPath();c.arc(cx,cy,3.9,0,6.29);c.fill();
+    c.fillStyle=pal.lights;c.beginPath();c.arc(cx,cy,2.75,0,6.29);c.fill();
+    c.strokeStyle=pal.accent;c.lineWidth=1.35;c.lineCap="round";
+    for(let i=0;i<8;i++){const a=i*Math.PI/4;
+      c.beginPath();c.moveTo(cx+Math.cos(a)*4.3,cy+Math.sin(a)*4.3);
+      c.lineTo(cx+Math.cos(a)*5.9,cy+Math.sin(a)*5.9);c.stroke();}
+    // chave inglesa pendurada no cinto
+    c.strokeStyle=pal.metalDark;c.lineWidth=1.9;
+    c.beginPath();c.moveTo(H[0]+dir*6.2,H[1]+2.4);c.lineTo(H[0]+dir*7.4,H[1]+9.4);c.stroke();
+    c.beginPath();c.arc(H[0]+dir*6.1,H[1]+1.9,1.85,0.7,5.5);c.stroke();
+  }else if(motif==="neon"){
+    c.lineCap="round";
+    for(let i=0;i<3;i++){
+      c.strokeStyle=i===1?pal.lights:pal.accent;c.lineWidth=1.8;
+      c.beginPath();c.moveTo(S[0]-dir*2.6,S[1]+4.6+i*3.6);
+      c.lineTo(cx+dir*1.4,S[1]+7.4+i*3.6);c.lineTo(S[0]+dir*6.6,S[1]+4.6+i*3.6);c.stroke();
+    }
+  }else if(motif==="prisma"){
+    fillPoly(c,[[cx,cy-5.6],[cx+dir*3.6,cy],[cx,cy+5.6],[cx-dir*3.6,cy]],pal.lights,false);
+    fillPoly(c,[[cx,cy-5.6],[cx+dir*3.6,cy],[cx,cy]],pal.armor,false);
+    c.fillStyle="rgba(255,255,255,0.9)";c.beginPath();c.arc(cx-dir*0.9,cy-2.2,0.9,0,6.29);c.fill();
+  }else if(motif==="deserto"){
+    c.strokeStyle=pal.accentDark;c.lineWidth=3.0;c.lineCap="round";
+    c.beginPath();c.moveTo(S[0]+dir*4.8,S[1]+2.4);c.lineTo(H[0]-dir*4.2,H[1]-1.2);c.stroke();
+    // bolsa lateral + cantil
+    fillPoly(c,[[H[0]-dir*8.6,H[1]+1.4],[H[0]-dir*2.8,H[1]+1.4],
+      [H[0]-dir*3.4,H[1]+9.8],[H[0]-dir*8.0,H[1]+9.8]],pal.cloth,true);
+    c.fillStyle=pal.accent;c.fillRect(dir>0?H[0]-8.6:H[0]+2.8,H[1]+1.4,5.8,2.0);
+    c.fillStyle=pal.metalDark;
+    c.beginPath();c.ellipse(H[0]+dir*6.6,H[1]+5.8,2.5,3.4,0,0,6.29);c.fill();
+    c.fillStyle=pal.lights;c.fillRect(H[0]+dir*6.6-1.1,H[1]+1.9,2.2,1.5);
+  }else if(motif==="medica"){
+    fillPoly(c,[[cx-3.6,cy-4.4],[cx+3.6,cy-4.4],[cx+3.6,cy+4.4],[cx-3.6,cy+4.4]],"#f4f6ff",true);
+    c.fillStyle=pal.accent;
+    c.fillRect(cx-1.05,cy-3.3,2.1,6.6);c.fillRect(cx-3.3,cy-1.05,6.6,2.1);
+    c.strokeStyle=pal.clothDark;c.lineWidth=1.25;c.lineCap="round";
+    c.beginPath();c.moveTo(S[0]+dir*1.2,S[1]+1.8);
+    c.quadraticCurveTo(S[0]+dir*6.4,S[1]+9.5,H[0]+dir*5.6,H[1]-2.4);c.stroke();
+    c.fillStyle=pal.metalDark;c.beginPath();c.arc(H[0]+dir*5.6,H[1]-1.6,1.7,0,6.29);c.fill();
+  }else if(motif==="lunar"){
+    c.strokeStyle=pal.lights;c.lineWidth=2.2;c.lineCap="round";
+    c.beginPath();c.arc(cx,cy,3.9,0.8,5.5);c.stroke();
+    c.fillStyle=pal.lights;c.beginPath();c.arc(cx+dir*3.9,cy-3.6,1.0,0,6.29);c.fill();
+  }else if(motif==="vazio"){
+    fillPoly(c,[[cx,cy-6.2],[cx+dir*4.0,cy],[cx,cy+6.2],[cx-dir*4.0,cy]],pal.lights,false);
+    fillPoly(c,[[cx,cy-3.9],[cx+dir*2.4,cy],[cx,cy+3.9],[cx-dir*2.4,cy]],"#17082e",false);
+    tassets(pal.armorDark,pal.lights);
+  }else if(motif==="valquiria"){
+    c.strokeStyle=pal.accent;c.lineWidth=1.6;c.lineCap="round";
+    for(let i=0;i<3;i++){
+      c.beginPath();c.moveTo(S[0]-dir*3.2,S[1]+4.4+i*3.8);
+      c.quadraticCurveTo(cx,S[1]+7.2+i*3.8,S[0]+dir*6.8,S[1]+4.4+i*3.8);c.stroke();
+    }
+    tassets(pal.armorDark,pal.accent);
+  }else if(motif==="nebulosa"){
+    for(let i=0;i<7;i++){
+      const a=i*2.4,r=1.4+i*0.62;
+      c.fillStyle=i%2?pal.lights:"rgba(255,255,255,0.85)";
+      c.beginPath();c.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r*0.82,1.05-i*0.07,0,6.29);c.fill();
+    }
+    c.strokeStyle=pal.lights;c.globalAlpha*=0.6;c.lineWidth=1.05;
+    c.beginPath();c.ellipse(cx,cy,5.6,3.1,dir*0.45,0,6.29);c.stroke();
+    c.globalAlpha/=0.6;
+  }
+}
+
 function drawBackpack(c,f,pose,pal,detail){
   const dir=pose.dir,look=pal.look;
   const mid=[(pose.hip[0]+pose.shoulderC[0])/2,(pose.hip[1]+pose.shoulderC[1])/2];
@@ -2641,6 +3062,7 @@ function drawTorso(c,f,pose,pal,detail){
       c.quadraticCurveTo(kx-dir*3.6,by+5+pose.sway,kx-dir*2.6,by+10.5);c.stroke();
     }
   }
+  drawFemaleTorsoMotif(c,f,pose,pal,detail);
 }
 function drawHead(c,f,pose,pal,detail){
   const dir=pose.dir,look=pal.look,kind=pal.kind;
@@ -2654,7 +3076,8 @@ function drawHead(c,f,pose,pal,detail){
     c.beginPath();c.moveTo(S[0]-dir*2,S[1]-1.4);c.lineTo(S[0]+dir*3,S[1]-0.6);c.stroke();
   }
   // cabelo preso / lenço fluindo atrás (balança com corrida e ar)
-  if(pal.design.ponytail&&look.helmet!=="fechado"&&kind!=="ninja"){
+  const femaleHair=drawFemaleHairBack(c,f,pose,pal);
+  if(!femaleHair&&pal.design.ponytail&&look.helmet!=="fechado"&&kind!=="ninja"){
     const sway=pose.sway*1.5+(pose.air?2.2:0);
     c.strokeStyle=pal.hairDark;c.lineCap="round";c.lineWidth=4.4;
     c.beginPath();c.moveTo(HC[0]-dir*3.8,HC[1]-3.4);
@@ -2889,6 +3312,7 @@ function drawHead(c,f,pose,pal,detail){
     fillPoly(c,[[-4.2,-5.6],[-1.4,-10.2],[2.2,-10.4],[4.4,-6.6],[1.8,-7.0],
       [-0.8,-8.4],[-2.8,-6.9]],pal.accent,false);
   }
+  drawFemaleHeadTop(c,f,pose,pal,detail);
   // antena (personalização)
   if(look.antenna!=="sem"){
     const ah=look.antenna==="longa"?13.5:8.5;
@@ -3193,6 +3617,7 @@ function drawRigFigure(c,f,pose){
   c.translate(0,CHAR_SOLE_Y);
   c.scale(pose.scaleMul*bs.x,pose.scaleMul*bs.y);
   c.translate(0,-CHAR_SOLE_Y);
+  drawFemaleBack(c,f,pose,pal,detail);
   drawBackpack(c,f,pose,pal,detail);
   drawScabbard(c,f,pose,pal);
   drawLeg(c,f,pose,pal,0,detail);          // perna de trás (mais escura)
@@ -3338,10 +3763,359 @@ const state={
   teamScore:[0,0], core:null, bases:[], defendZone:null, wave:{n:0,remaining:0,betweenT:0},
   event:null, eventNext:50, lastEventId:null, interactives:[], shortcut:null,
   doors:[], elevators:[], banner:null, gravityWarnT:0, fps:60,
-  walls:[], wallIndex:null,
+  walls:[], wallIndex:null, traps:[], trapsMapId:null,
 };
 let player=null;
 let cardsSignature="";
+
+// ---------------------------------------------------------------- armadilhas por mapa
+// 3 por mapa (24 no total), temáticas, em plataformas reais, longe de
+// spawn/pickups/portas/elevadores e sem cobrir a plataforma inteira
+// (sempre sobra passagem andando/pulando; nada é sólido). Ciclo
+// determinístico pelo relógio da partida: idle -> warning (aviso visual
+// + sonoro) -> active (dano por tick, com cooldown por lutador) ->
+// cooldown. Como a fase deriva só do relógio (timeLeft sincronizado no
+// snapshot LAN; state.time no solo/campanha/ondas), anfitrião e
+// convidado veem o mesmo estado sem campo novo no snapshot — e só o
+// anfitrião/solo aplica dano (convidado só vê/ouve).
+const TRAP_TYPES={
+  eletrico:{label:"Piso elétrico",color:"#7df3ff",dark:"#0e4a63",dmg:6,tick:0.6,zoneH:62},
+  vapor:   {label:"Vapor pressurizado",color:"#e8f6ff",dark:"#5b7186",dmg:5,tick:0.6,zoneH:104},
+  laser:   {label:"Grade de laser",color:"#ff3b5c",dark:"#5c0f22",dmg:8,tick:0.7,zoneH:88},
+  espinhos:{label:"Espinhos",color:"#d7dee8",dark:"#3a465c",dmg:7,tick:0.65,zoneH:58},
+  toxico:  {label:"Poça tóxica",color:"#a3e635",dark:"#2c4a12",dmg:5,tick:0.6,zoneH:56,slow:true},
+  cristal: {label:"Cristais cortantes",color:"#2dd4bf",dark:"#0b3d3a",dmg:7,tick:0.65,zoneH:72},
+  gelo:    {label:"Gelo cortante",color:"#a5f3fc",dark:"#155e75",dmg:4,tick:0.6,zoneH:64,slow:true},
+  fogo:    {label:"Chamas",color:"#ff8a2a",dark:"#5c2408",dmg:7,tick:0.6,zoneH:86},
+  areia:   {label:"Areia movediça quente",color:"#e8b45c",dark:"#6e4a16",dmg:4,tick:0.6,zoneH:52,slow:true},
+};
+const TRAP_CYCLE={idle:3.4,warning:1.15,active:2.4,cooldown:2.1};
+// Posições fixas (centro x, topo da plataforma y, largura). Conferidas
+// por teste: dentro de uma plataforma com margem, passagem livre dos
+// lados, longe de spawn (>=210), pickups (>=140), portas (>=210),
+// elevadores (>=240) e paredes divisórias (>=140).
+const TRAP_DEFS_BY_MAP={
+  aurora:[
+    {type:"eletrico",x:1940,y:600,w:160,name:"Piso elétrico da Engenharia"},
+    {type:"laser",x:1550,y:900,w:160,name:"Grade de laser do Hangar"},
+    {type:"vapor",x:1480,y:1200,w:160,name:"Vapor da Doca de Carga"}],
+  hangar:[
+    {type:"vapor",x:2430,y:1390,w:160,name:"Vapor do reator"},
+    {type:"eletrico",x:1530,y:720,w:160,name:"Piso elétrico do anel"},
+    {type:"laser",x:370,y:510,w:160,name:"Laser de segurança"}],
+  neon:[
+    {type:"laser",x:1150,y:560,w:160,name:"Laser do terraço"},
+    {type:"eletrico",x:2170,y:980,w:160,name:"Cabo neon exposto"},
+    {type:"toxico",x:1530,y:1190,w:160,name:"Poça química neon"}],
+  gruta:[
+    {type:"cristal",x:790,y:1210,w:150,name:"Cristais cortantes"},
+    {type:"espinhos",x:1530,y:810,w:160,name:"Estalagmites da gruta"},
+    {type:"vapor",x:830,y:410,w:160,name:"Gás da gruta"}],
+  gelo:[
+    {type:"gelo",x:2120,y:1390,w:160,name:"Gelo cortante"},
+    {type:"espinhos",x:930,y:1170,w:160,name:"Espinhos de gelo"},
+    {type:"vapor",x:1980,y:730,w:160,name:"Gêiser frio"}],
+  deserto:[
+    {type:"espinhos",x:1350,y:1400,w:160,name:"Espinhos da colônia"},
+    {type:"fogo",x:1490,y:770,w:160,name:"Coletor solar em chamas"},
+    {type:"areia",x:3190,y:1400,w:160,name:"Areia movediça quente"}],
+  submersa:[
+    {type:"toxico",x:1530,y:1400,w:160,name:"Vazamento ácido"},
+    {type:"eletrico",x:2330,y:980,w:160,name:"Cabo submerso exposto"},
+    {type:"vapor",x:1390,y:180,w:160,name:"Fonte hidrotermal"}],
+  cidade:[
+    {type:"espinhos",x:530,y:990,w:160,name:"Ferro retorcido"},
+    {type:"eletrico",x:1510,y:570,w:160,name:"Cabo caído energizado"},
+    {type:"fogo",x:2750,y:780,w:160,name:"Vazamento de gás em chamas"}],
+};
+function trapsForMap(mapId){
+  const defs=TRAP_DEFS_BY_MAP[mapId]||[];
+  const mapIdx=Math.max(0,MAPS.findIndex(m=>m.id===mapId));
+  return defs.map((d,i)=>{
+    const t=TRAP_TYPES[d.type];
+    return {id:mapId+"-trap-"+i,mapId,index:i,type:d.type,name:d.name||t.label,
+      x:d.x,y:d.y,w:d.w||160,zoneH:t.zoneH,color:t.color,dark:t.dark,
+      dmg:t.dmg,tick:t.tick,slow:!!t.slow,
+      // defasagem fixa: no relógio 0 todas estão em idle e os avisos
+      // não disparam todos juntos
+      offset:(i*0.83+mapIdx*0.47)%2.2,_phaseSeen:null};
+  });
+}
+function setupTraps(mapId){
+  state.traps=trapsForMap(mapId||currentMap.id);
+  state.trapsMapId=mapId||currentMap.id;
+  return state.traps;
+}
+function ensureTraps(){
+  if(!state.traps||state.trapsMapId!==currentMap.id)setupTraps(currentMap.id);
+  return state.traps;
+}
+// Relógio das armadilhas: solo/campanha/ondas/anfitrião usam state.time
+// (zera no resetMatch). O convidado LAN não avança state.time no update
+// dele, então deriva do timeLeft que o snapshot sincroniza — como o
+// anfitrião parte de MATCH.duration, MATCH.duration-timeLeft é o mesmo
+// tempo decorrido nos dois aparelhos, sem campo novo no snapshot.
+function trapClock(){
+  if(isLanGuest()&&isFinite(state.timeLeft))
+    return Math.max(0,MATCH.duration-state.timeLeft);
+  return state.time||0;
+}
+// Fase pura do ciclo num instante do relógio (testável/preview).
+function trapPhaseAt(trap,clock){
+  const c=TRAP_CYCLE,period=c.idle+c.warning+c.active+c.cooldown;
+  const t=((clock+(trap.offset||0))%period+period)%period;
+  if(t<c.idle)return {phase:"idle",t,frac:t/c.idle,period};
+  if(t<c.idle+c.warning){
+    const wt=t-c.idle;return {phase:"warning",t:wt,frac:wt/c.warning,period};}
+  if(t<c.idle+c.warning+c.active){
+    const at=t-c.idle-c.warning;return {phase:"active",t:at,frac:at/c.active,period};}
+  const ct=t-c.idle-c.warning-c.active;
+  return {phase:"cooldown",t:ct,frac:ct/c.cooldown,period};
+}
+function trapContains(trap,f,padX){
+  if(!f||!f.alive)return false;
+  const feet=f.y+f.h/2;
+  return Math.abs(f.x-trap.x)<=trap.w/2+(padX||0)&&
+    feet>trap.y-trap.zoneH&&feet<trap.y+18;
+}
+// Dano/aviso das armadilhas. authoritative=false (convidado LAN) só
+// toca o aviso na transição de fase — o dano vem do anfitrião.
+function updateTraps(dt,authoritative){
+  const traps=ensureTraps(),clock=trapClock();
+  for(const trap of traps){
+    const st=trapPhaseAt(trap,clock);
+    trap.phase=st.phase;trap.phaseT=st.t;trap.phaseFrac=st.frac;
+    if(trap._phaseSeen!==st.phase){
+      const first=trap._phaseSeen===null;
+      trap._phaseSeen=st.phase;
+      if(!first&&player&&(st.phase==="warning"||st.phase==="active")&&
+         Math.hypot(player.x-trap.x,player.y-trap.y)<980)
+        sfxAt(st.phase==="warning"?"trapWarn":"trapActive",trap.x,trap.y-30,
+          st.phase==="warning"?0.95:0.8);
+    }
+    if(!authoritative||st.phase!=="active"||state.mode!=="playing")continue;
+    for(const f of state.fighters){
+      if(!f.alive||f.turretId||f.vehicleId)continue; // sentado/pilotando: fora da zona
+      if(!trapContains(trap,f,0))continue;
+      f._trapNext=f._trapNext||{};
+      if(clock<(f._trapNext[trap.id]||0))continue; // cooldown por lutador
+      f._trapNext[trap.id]=clock+trap.tick;
+      if(trap.slow)f.eventSlowT=Math.max(f.eventSlowT||0,0.85);
+      damage(f,trap.dmg,null,null,trap.x,trap.y-26);
+      burst(f.x,trap.y-16,7,trap.color,210,0.38,3.2,320);
+      if(f.isPlayer)addText(f.x,f.y-72,"⚠ "+trap.name,trap.color,15);
+    }
+  }
+  return traps;
+}
+// Bot: percebe aviso/ativo perto ou no caminho e desvia, espera na
+// borda ou pula por cima. Devolve o movimento ajustado (testável).
+function trapBotAvoidance(f,move,goalX,goalY){
+  const out={move,wantJump:false,avoiding:false,trapId:null};
+  if(!f||!f.alive)return out;
+  const clock=trapClock(),feet=f.y+f.h/2;
+  for(const trap of ensureTraps()){
+    const st=trapPhaseAt(trap,clock);
+    const danger=st.phase==="active"||(st.phase==="warning"&&st.frac>0.35);
+    if(!danger)continue;
+    if(Math.abs(feet-trap.y)>86)continue; // outro andar: não é com ele
+    const half=trap.w/2,dx=f.x-trap.x;
+    const inside=Math.abs(dx)<=half+16;
+    const approaching=move!==0&&Math.sign(move)===-Math.sign(dx||move)&&
+      Math.abs(dx)<=half+128;
+    if(!inside&&!approaching)continue;
+    out.avoiding=true;out.trapId=trap.id;
+    const goalInside=Math.abs(goalX-trap.x)<=half&&Math.abs((goalY+f.h/2)-trap.y)<=86;
+    const goalBeyond=!goalInside&&Math.sign(goalX-trap.x)!==Math.sign(dx||1)&&
+      Math.abs(goalX-trap.x)>half;
+    if(inside){
+      // sai pela borda mais perto (ou segue p/ o objetivo do outro lado)
+      out.move=goalBeyond?Math.sign(goalX-f.x)||move:(dx>=0?1:-1);
+      out.wantJump=!!f.onGround;
+    }else if(goalInside){
+      // objetivo dentro da zona: espera na borda segura, sem entrar
+      out.move=Math.abs(dx)>half+72?-Math.sign(dx):0;
+    }else if(goalBeyond&&Math.abs(dx)<=half+118){
+      out.move=move;out.wantJump=!!f.onGround; // pula por cima
+    }else{
+      out.move=0; // contorna esperando o ciclo passar
+    }
+    return out;
+  }
+  return out;
+}
+function drawTrapSign(c,trap,st,t){
+  // plaquinha de aviso na ponta da base (baixa, não bloqueia andar)
+  const sx=trap.x-trap.w/2+9,sy=trap.y;
+  c.strokeStyle="rgba(10,7,22,0.75)";c.lineWidth=2.4;c.lineCap="round";
+  c.beginPath();c.moveTo(sx,sy);c.lineTo(sx,sy-17);c.stroke();
+  const warn=st.phase==="warning",active=st.phase==="active";
+  const blink=warn?(Math.sin(t*16)>0?1:0.35):1;
+  c.globalAlpha*=blink;
+  fillPoly(c,[[sx,sy-27],[sx+8.5,sy-14.5],[sx-8.5,sy-14.5]],
+    active?"#ff3b5c":warn?"#ffb020":"rgba(120,130,150,0.85)",false);
+  c.fillStyle="#17102e";c.textAlign="center";
+  c.font="900 10px system-ui,sans-serif";
+  c.fillText("!",sx,sy-16.5);
+  c.globalAlpha/=blink;
+}
+function drawTraps(inView){
+  const traps=ensureTraps(),clock=trapClock(),t=clock;
+  const detail=settings.quality!=="performance";
+  for(const trap of traps){
+    if(inView&&!inView(trap.x,trap.y-40))continue;
+    const st=trapPhaseAt(trap,clock);
+    trap.phase=st.phase;trap.phaseT=st.t;trap.phaseFrac=st.frac;
+    const x0=trap.x-trap.w/2,x1=trap.x+trap.w/2,y=trap.y;
+    const warn=st.phase==="warning",active=st.phase==="active";
+    const idle=st.phase==="idle";
+    ctx.save();
+    // base embutida na plataforma (visual, sem colisão)
+    ctx.fillStyle=trap.dark;rr(ctx,x0,y-5,trap.w,9,3.5);ctx.fill();
+    ctx.strokeStyle="rgba(10,7,22,0.65)";ctx.lineWidth=1.1;
+    rr(ctx,x0,y-5,trap.w,9,3.5);ctx.stroke();
+    // listras de perigo nas pontas da base
+    ctx.save();rr(ctx,x0,y-5,trap.w,9,3.5);ctx.clip();
+    for(let i=0;i<Math.ceil(trap.w/18);i++){
+      ctx.fillStyle=i%2?(warn||active?"#ffb020":"rgba(255,176,32,0.45)"):"rgba(10,7,22,0.55)";
+      ctx.save();ctx.translate(x0+i*18,y-5);ctx.rotate(0.6);
+      ctx.fillRect(-4,-6,8,20);ctx.restore();
+    }
+    ctx.restore();
+    // zona de perigo legível: véu + borda (aviso pisca, ativo acende)
+    const zoneTop=y-trap.zoneH;
+    if(warn||active){
+      const pulse=warn?0.10+0.13*Math.abs(Math.sin(t*13)):0.16;
+      ctx.globalAlpha=pulse;ctx.fillStyle=trap.color;
+      ctx.fillRect(x0,zoneTop,trap.w,trap.zoneH-4);
+      ctx.globalAlpha=warn?(Math.sin(t*13)>0?0.95:0.35):0.9;
+      ctx.strokeStyle=warn?"#ffb020":trap.color;ctx.lineWidth=2.2;
+      ctx.setLineDash(warn?[9,7]:[]);
+      ctx.strokeRect(x0,zoneTop,trap.w,trap.zoneH-4);
+      ctx.setLineDash([]);ctx.globalAlpha=1;
+      if(warn){ // barra do aviso enchendo até ativar
+        ctx.fillStyle="rgba(10,7,22,0.72)";rr(ctx,trap.x-34,zoneTop-17,68,8,4);ctx.fill();
+        ctx.fillStyle="#ffb020";
+        rr(ctx,trap.x-32.5,zoneTop-15.5,65*clamp(st.frac,0,1),5,2.5);ctx.fill();
+      }
+    }else if(idle&&detail){ // idle: contorno discreto da zona
+      ctx.globalAlpha=0.30;ctx.strokeStyle=trap.color;ctx.lineWidth=1.2;
+      ctx.setLineDash([5,8]);ctx.strokeRect(x0,zoneTop,trap.w,trap.zoneH-4);
+      ctx.setLineDash([]);ctx.globalAlpha=1;
+    }
+    // efeito por tipo (idle/cooldown = repouso; ativo = efeito cheio)
+    const k=active?1:warn?0.35+0.3*st.frac:0.14;
+    const seed=trap.index*37+trap.x*0.01;
+    if(trap.type==="eletrico"){
+      ctx.strokeStyle=trap.color;ctx.lineCap="round";
+      const arcs=active?5:warn?2:1;
+      for(let i=0;i<arcs;i++){
+        const ax=x0+14+((i*53+Math.floor(t*11)*29)%Math.max(20,trap.w-28));
+        ctx.globalAlpha=0.35+0.65*k;ctx.lineWidth=active?2.2:1.4;
+        ctx.beginPath();ctx.moveTo(ax,y-4);
+        ctx.lineTo(ax+((i%2)?7:-7),y-20-((i*13)%16)*k);
+        ctx.lineTo(ax+((i%2)?-4:4),y-34-((i*17)%20)*k);ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+      for(const ex of[x0+7,x1-7]){ // bobinas nas pontas
+        ctx.fillStyle=trap.dark;rr(ctx,ex-5,y-15,10,12,2.5);ctx.fill();
+        ctx.fillStyle=trap.color;ctx.beginPath();ctx.arc(ex,y-16.5,2.6,0,6.29);ctx.fill();
+      }
+    }else if(trap.type==="vapor"){
+      const cols=active?6:warn?3:2;
+      for(let i=0;i<cols;i++){
+        const cx=x0+16+i*(trap.w-32)/Math.max(1,cols-1);
+        const ph=(t*0.9+i*0.23+seed)%1;
+        const hgt=(26+ph*(trap.zoneH-24))*k+8;
+        ctx.globalAlpha=(active?0.42:warn?0.28:0.15)*(1-ph*0.55);
+        ctx.fillStyle=trap.color;
+        ctx.beginPath();ctx.ellipse(cx+Math.sin(t*3+i*2)*4,y-6-hgt/2,
+          9+ph*13,hgt/2,0,0,6.29);ctx.fill();
+      }
+      ctx.globalAlpha=1;
+      for(let i=0;i<4;i++){ // bocais no piso
+        const bx=x0+20+i*(trap.w-40)/3;
+        ctx.fillStyle=trap.dark;rr(ctx,bx-6,y-9,12,7,2);ctx.fill();
+      }
+    }else if(trap.type==="laser"){
+      for(const ex of[x0+6,x1-6]){ // emissores nas pontas
+        ctx.fillStyle=trap.dark;rr(ctx,ex-5.5,y-26,11,23,3);ctx.fill();
+        ctx.fillStyle=active||warn?trap.color:"rgba(255,59,92,0.4)";
+        ctx.beginPath();ctx.arc(ex,y-19,3.0,0,6.29);ctx.fill();
+        ctx.beginPath();ctx.arc(ex,y-9,2.4,0,6.29);ctx.fill();
+      }
+      if(active||warn){
+        for(const hy of[19,42,65]){
+          if(hy>trap.zoneH-8)continue;
+          ctx.globalAlpha=active?0.92:0.3+0.45*Math.abs(Math.sin(t*13));
+          ctx.strokeStyle=trap.color;ctx.lineWidth=active?2.6:1.6;ctx.lineCap="round";
+          ctx.shadowColor=trap.color;ctx.shadowBlur=perfShadow(active?10:0);
+          ctx.beginPath();ctx.moveTo(x0+6,y-hy);ctx.lineTo(x1-6,y-hy);ctx.stroke();
+          ctx.shadowBlur=0;
+        }
+        ctx.globalAlpha=1;
+      }
+    }else if(trap.type==="espinhos"||trap.type==="cristal"||trap.type==="gelo"){
+      const n=9,rise=active?1:warn?0.35+0.45*st.frac:0.22;
+      for(let i=0;i<n;i++){
+        const bx=x0+10+i*(trap.w-20)/(n-1);
+        const hgt=(20+((i*29)%17))*rise+4;
+        const wdt=trap.type==="cristal"?7.5:6;
+        fillPoly(ctx,[[bx-wdt,y-3],[bx+(i%2?2.2:-2.2),y-3-hgt],[bx+wdt,y-3]],
+          trap.type==="espinhos"?"#aebdd2":trap.color,false);
+        if(detail){
+          ctx.strokeStyle="rgba(255,255,255,0.65)";ctx.lineWidth=1.1;ctx.lineCap="round";
+          ctx.beginPath();ctx.moveTo(bx-wdt*0.4,y-5);
+          ctx.lineTo(bx+(i%2?1.4:-1.4),y-3-hgt*0.82);ctx.stroke();
+        }
+      }
+    }else if(trap.type==="toxico"||trap.type==="areia"){
+      ctx.globalAlpha=active?0.78:warn?0.6:0.45;ctx.fillStyle=trap.color;
+      ctx.beginPath();ctx.ellipse(trap.x,y-3.5,trap.w/2-7,7.5,0,0,6.29);ctx.fill();
+      ctx.globalAlpha=1;
+      const bubbles=active?7:3;
+      for(let i=0;i<bubbles;i++){
+        const bx=x0+16+((i*41+Math.floor(t*2.2)*17)%Math.max(24,trap.w-32));
+        const ph=(t*1.3+i*0.31+seed)%1;
+        ctx.globalAlpha=(active?0.75:0.4)*(1-ph);
+        ctx.strokeStyle=trap.color;ctx.lineWidth=1.6;
+        ctx.beginPath();ctx.arc(bx,y-7-ph*(trap.type==="toxico"?30:14)*k-4,
+          2.4+ph*3.6,0,6.29);ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+    }else if(trap.type==="fogo"){
+      const flames=active?8:warn?4:2;
+      for(let i=0;i<flames;i++){
+        const fx=x0+13+i*(trap.w-26)/Math.max(1,flames-1);
+        const fh=(30+Math.sin(t*13+i*2.4)*9+((i*19)%13))*k+7;
+        ctx.globalAlpha=0.82;ctx.fillStyle="#ff5a1a";
+        ctx.beginPath();ctx.moveTo(fx-8,y-3);
+        ctx.quadraticCurveTo(fx-3,y-fh*0.62,fx+Math.sin(t*9+i)*3.4,y-fh);
+        ctx.quadraticCurveTo(fx+4,y-fh*0.55,fx+8,y-3);ctx.closePath();ctx.fill();
+        ctx.fillStyle="#ffd76a";
+        ctx.beginPath();ctx.moveTo(fx-4.2,y-3);
+        ctx.quadraticCurveTo(fx,y-fh*0.52,fx+4.2,y-3);ctx.closePath();ctx.fill();
+      }
+      ctx.globalAlpha=1;
+    }
+    if(st.phase==="cooldown"&&detail){ // vaporzinho de resfriamento
+      ctx.globalAlpha=0.30*(1-st.frac);ctx.fillStyle="#e8f6ff";
+      for(let i=0;i<3;i++){
+        const cx=x0+26+i*(trap.w-52)/2;
+        ctx.beginPath();ctx.ellipse(cx,y-13-st.frac*17,10,6.5,0,0,6.29);ctx.fill();
+      }
+      ctx.globalAlpha=1;
+    }
+    drawTrapSign(ctx,trap,st,t);
+    ctx.restore();
+  }
+  return traps;
+}
+const TRAPS={types:TRAP_TYPES,cycle:TRAP_CYCLE,defsByMap:TRAP_DEFS_BY_MAP,
+  setup:setupTraps,ensure:ensureTraps,update:updateTraps,draw:drawTraps,
+  phaseAt:trapPhaseAt,clock:trapClock,forMap:trapsForMap,
+  contains:trapContains,botAvoidance:trapBotAvoidance};
+
 
 function makePickupSlots(){
   const slots=[];
@@ -3408,6 +4182,7 @@ function resetMatch(){
   state.teamScore=[0,0];state.banner=null;state.gravityWarnT=0;
   state.event=null;state.eventNext=rand(42,62);state.lastEventId=null;
   state.interactives=makeInteractives();state.shortcut=null;
+  setupTraps(currentMap.id); // armadilhas do mapa (ciclo pelo relógio)
   // portas/elevadores da nave (cópias vivas, sem mexer nos dados do mapa)
   state.doors=[];state.elevators=[];
   state.walls=mapWalls(currentMap);
@@ -3495,7 +4270,7 @@ function spawnFighter(f,initial){
   f.cooldown=0;f.reloadT=0;f.hurtFlash=0;f.slowT=0;f.aiTarget=null;
   f.dashCd=0;f.dashT=0;f.meleeCd=0;f.meleeT=0;f.abilityCd=Math.min(f.abilityCd||0,2);f.abilityT=0;
   f.invisibleT=0;f.armorT=0;f.buffs={};f.vehicleId=null;f.turretId=null;
-  f.eventSlowT=0;f.iceStandT=0;f.iceCdT=0;f.iceDipT=0;
+  f.eventSlowT=0;f.iceStandT=0;f.iceCdT=0;f.iceDipT=0;f._trapNext={};
   f.facing=f.x<WORLD.w/2?1:-1;f.aim=f.facing>0?0:Math.PI;f._aimRaw=f.aim;
   if(f.ai){const dc=difficultyConfig();
     f.ai.reactT=Math.max(f.ai.reactT||0,rand(dc.reaction[0],dc.reaction[1]));
@@ -4295,9 +5070,22 @@ function setCustom(key,value){
     c.bodyType=value==="humana"?"f":"m";
     if(c.skin!=="base"&&SKIN_DEFS[c.skin].character!==value)c.skin="base";
   }else if(key==="skin"&&value!=="base"&&SKIN_DEFS[value]){
-    c.character=SKIN_DEFS[value].character;
-    c.bodyType=c.character==="humana"?"f":"m";
-    c.primary=SKIN_DEFS[value].color;
+    // skin manda: personagem + corpo + cores (e equipamentos padrão da
+    // coleção feminina) trocam juntos, p/ a prévia nascer coerente
+    const def=SKIN_DEFS[value];
+    c.character=def.character;
+    c.bodyType=def.female||c.character==="humana"?"f":"m";
+    c.primary=def.color;
+    if(def.detail)c.detail=def.detail;
+    if(def.visor)c.visor=def.visor;
+    if(def.lights)c.lights=def.lights;
+    if(def.defaults)Object.assign(c,def.defaults);
+  }else if(key==="bodyType"&&c.skin!=="base"&&SKIN_DEFS[c.skin].female&&
+           SKIN_DEFS[c.skin].character!=="humana"){
+    // variante feminina de ciborgue/ninja/alienígena: "Feminino" mantém
+    // personagem+skin; "Masculino" volta p/ a base do mesmo personagem
+    if(value==="m"){c.skin="base";c.bodyType="m";}
+    else c.bodyType="f";
   }else if(key==="bodyType"){
     c.character=value==="f"?"humana":"humano";
     if(c.skin!=="base"&&SKIN_DEFS[c.skin].character!==c.character)c.skin="base";
@@ -4317,10 +5105,15 @@ function randomizeCustom(){
   for(const k of ["primary","detail","visor","lights","trailColor","weaponColor"])c[k]=pick(CUSTOM_COLORS);
   // sorteio coerente: skin manda no personagem (ou base do sorteado)
   if(c.skin!=="base"&&SKIN_DEFS[c.skin]){
-    c.character=SKIN_DEFS[c.skin].character;
-    c.primary=SKIN_DEFS[c.skin].color;
+    const def=SKIN_DEFS[c.skin];
+    c.character=def.character;
+    c.primary=def.color;
+    if(def.detail)c.detail=def.detail;
+    if(def.visor)c.visor=def.visor;
+    if(def.lights)c.lights=def.lights;
+    if(def.defaults)Object.assign(c,def.defaults);
   }
-  c.bodyType=c.character==="humana"?"f":"m";
+  c.bodyType=(c.skin!=="base"&&SKIN_DEFS[c.skin].female)||c.character==="humana"?"f":"m";
   c.sword=settings.custom.sword; // aleatório não troca a espada da coleção
   settings.custom=sanitizeCustom(c);
   applyCustom();renderCustomizeControls();
@@ -4803,10 +5596,14 @@ function explodeBarrel(it,owner){
       f.vx+=Math.cos(a)*430*fall;f.vy+=Math.sin(a)*430*fall-170;
     }
   }
-  // explosão em cadeia acende barris vizinhos
+  // Explosão em cadeia usa timer da SIMULAÇÃO (não setTimeout): com
+  // pausa/tutorial aberto nada explode nem causa dano; ao retomar,
+  // a cadeia continua de onde parou, sem salto.
   for(const o of state.interactives)
-    if(o!==it&&o.kind==="barrel"&&o.active&&Math.hypot(o.x-it.x,o.y-it.y)<190)
-      setTimeout(()=>explodeBarrel(o,owner),140);
+    if(o!==it&&o.kind==="barrel"&&o.active&&Math.hypot(o.x-it.x,o.y-it.y)<190){
+      o.chainT=Math.min(o.chainT==null?0.14:o.chainT,0.14);
+      o.chainOwner=owner;
+    }
   return true;
 }
 function damage(victim,amount,attacker,weaponId,hitX,hitY){
@@ -5120,6 +5917,11 @@ function botThink(f,dt){
   }
   // gelo quebradiço: bot não fica parado rachando o chão
   if(activeEvent("brittleIce")&&f.onGround&&move===0)move=ai.strafe;
+  // armadilha avisando/ativa no caminho: desvia, espera na borda ou
+  // pula por cima (sem parar de mirar/atirar)
+  const trapAvoid=trapBotAvoidance(f,move,goalX,goalY);
+  ai.trapAvoid=trapAvoid.avoiding?trapAvoid.trapId:null;
+  move=trapAvoid.move;
   // Anti-travamento: tentando andar e não saindo do lugar -> pula / muda de lado
   if(move!==0&&Math.abs(f.x-ai.lastX)<2&&f.onGround)ai.stuckT+=dt;else ai.stuckT=0;
   ai.lastX=f.x;
@@ -5134,6 +5936,7 @@ function botThink(f,dt){
   }else if(f.vy>60&&f.jumps===1&&dy<-40){
     ai.wantJump=true;
   }
+  if(trapAvoid.wantJump)ai.wantJump=true;
 
   if(window.SaltoFeatures&&SaltoFeatures.botActions)SaltoFeatures.botActions(f,target,distT,los,dt);
   // ganhou linha de visão agora: tempo de reação antes do primeiro tiro
@@ -6325,6 +7128,11 @@ function updateDoorsElevators(dt){
 }
 function updateInteractives(dt){
   for(const it of state.interactives){
+    if(it.kind==="barrel"&&it.active&&it.chainT!=null){
+      it.chainT-=dt;
+      if(it.chainT<=0){const owner=it.chainOwner;it.chainT=null;it.chainOwner=null;explodeBarrel(it,owner);}
+      continue;
+    }
     if(it.kind==="barrel"&&!it.active){
       it.respawnT-=dt;
       if(it.respawnT<=0){it.active=true;it.hp=30;burst(it.x,it.y-28,12,"#ffb35c",200,0.4,3);}
@@ -6405,8 +7213,10 @@ function updateModeObjectives(dt){
 function update(dt){
   if(window.SaltoFeatures&&SaltoFeatures.updateGuest&&SaltoFeatures.updateGuest(dt)){
     // convidado LAN: mesma câmera além dos limites e mesma mira local
-    // (suavização + assistência) do anfitrião, no aparelho dele
-    if(state.mode==="playing"){updateLocalAim(dt);updateCamera(dt);}
+    // (suavização + assistência) do anfitrião, no aparelho dele.
+    // Armadilhas: fase determinística pelo timeLeft do snapshot —
+    // aqui só aviso visual/sonoro, o dano é do anfitrião.
+    if(state.mode==="playing"){updateLocalAim(dt);updateTraps(dt,false);updateCamera(dt);}
     return;
   }
   state.time+=dt;
@@ -6434,6 +7244,7 @@ function update(dt){
       }
     }
   }
+  if(state.mode==="playing")updateTraps(dt,true);
   updateBullets(dt);
   updatePickups(dt);
   for(let i=state.fx.length-1;i>=0;i--){
@@ -9136,6 +9947,7 @@ function render(){
   drawWalls();
   drawDoorsElevators();
   drawInteractives();
+  drawTraps(inView);
   if(window.SaltoFeatures&&SaltoFeatures.drawWorld)SaltoFeatures.drawWorld();
   if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")
     for(const p of state.pickups)if(inView(p.x,p.y))drawPickup(p);
@@ -9276,12 +10088,15 @@ window.__SALTO__={
   weaponCardLayout,
   CUSTOM_COLORS,CUSTOM_OPTIONS,DEFAULT_CUSTOM,sanitizeCustom,setCustom,randomizeCustom,applyCustom,renderCustomizeControls,buildWallIndex,lineOfSight,
   CHARACTER_IDS,CHARACTER_LABELS,SKIN_IDS,SKIN_DEFS,PRIMARY_TO_SKIN,ROSTER,
+  FEMALE_SKIN_IDS,FEMALE_SKIN_DEFS,skinDefOf,
+  TRAPS,TRAP_TYPES,TRAP_CYCLE,TRAP_DEFS_BY_MAP,setupTraps,ensureTraps,updateTraps,drawTraps,
+  trapPhaseAt,trapClock,trapsForMap,trapContains,trapBotAvoidance,
   fighterRigPose,fighterAnimState,rigOutlinePoints,drawRigFigure,charPalette,
   CHAR_DESIGN,CHAR_SOLE_Y,CHAR_HEAD_TOP,makePreviewFighter,makeFighter,
   drawCharacterPortrait,drawCharacterHero,
   characterOf,skinOf,drawFighter,drawFighterBody,
   drawAura,auraOutlinePoints,fighterMaskCanvas,drawMaskContour,drawShip,drawMapPreview,playerMarkerGeometry,drawPlayerMarker,MOVE_SPEEDS,drawCustomizePreview,crosshairPos,vibrate,startWave,drawDynamicLighting,drawGunShape,GUN_BODY,
-  startGame,pauseGame,resumeGame,damage,swapWeapon,selectWeapon,giveWeapon,ownedWeapons,
+  startGame,pauseGame,resumeGame,damage,swapWeapon,selectWeapon,giveWeapon,ownedWeapons,update,updateInteractives,
   jump,endMatch,tryShoot,nearestEnemy,respawnPickup,startReload,reloadProgress,MAX_WEAPONS,weaponUsable,weaponUtility,weakestWeapon,trimInventory,switchToUsableWeapon,reloadBarRect,drawReloadBar,backgroundAnimState,drawStructures,
   fighterGunPose,fighterRunPose,advanceRunPhase,WEAPON_MUZZLE_X,WEAPON_SPAWN_AHEAD,
   FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,
@@ -9314,6 +10129,6 @@ window.__SALTO__={
     musicGain:musicGain?musicGain.gain.value:0};},
   get player(){return player;},
   get features(){return window.SaltoFeatures||null;},
-  version:"0.9.2-beta.1",
+  version:"0.9.3-beta.1",
 };
 if(new URLSearchParams(location.search).get("autostart")==="1"){finishSplash();startGame();}

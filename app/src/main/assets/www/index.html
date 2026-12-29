@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.9.2-beta.1</title>
+<title>SALTO ZERO v0.9.3-beta.1</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="features.css">
 </head>
@@ -59,7 +59,7 @@
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.9.2-beta.1 · beta</p>
+      <p class="version">v0.9.3-beta.1 · beta</p>
     </div>
   </section>
 
@@ -99,43 +99,109 @@
 
   <!-- Como jogar -->
   <section id="how" class="panel-screen hidden">
-    <div class="card">
+    <div class="card how-card">
       <h2>Como jogar</h2>
-      <div class="cols">
-        <div>
-          <h3>📱 Celular (deitado)</h3>
+      <p class="how-intro">Arena de tiro com pulo duplo: <b>8 mapas</b>, <b>5 modos</b>, bots, campanha e multiplayer local. Você é o personagem com <b>seta laranja, nome “VOCÊ” e anel nos pés</b>. Dentro da partida, pause (❚❚) e toque em <b>TUTORIAL</b> para rever cada botão na tela real.</p>
+      <div class="how-grid">
+        <article class="how-section">
+          <h3>🎮 Controles</h3>
           <ul>
-            <li><b>Controles à escolha:</b> só joystick, joystick + PULAR ou setas ◀ ▶ + PULAR.</li>
-            <li><b>Pulo duplo:</b> pule de novo no ar para usar o propulsor. No esquema só joystick, empurre para cima.</li>
-            <li><b>Atirar:</b> empurre e segure o <b>joystick direito de mira</b> para qualquer direção — mira e atira sem cobrir a tela, com uma mirinha “+”. Todas as armas repetem sozinhas na própria cadência enquanto você segurar. Nas configurações dá para trocar pelo tiro tocando na tela.</li>
-            <li><b>Até 5 armas:</b> você carrega no máximo 5, contando a pistola. Quando a arma atual acabar a munição ou quebrar, troca sozinho para outra. Pegar uma nova com o inventário cheio substitui a arma em uso (com a pistola na mão, sai a mais fraca); pegar uma repetida restaura munição e durabilidade sem ocupar espaço.</li>
-            <li><b>Durabilidade:</b> cada arma pega desgasta ao atirar e quebra (a pistola nunca quebra). Explore o mapa para pegar armas novas.</li>
-            <li><b>Escudo e imunidade:</b> você nasce (e renasce) com <b>escudo cheio (100)</b> e <b>3s de imunidade</b> — a aura <b>laranja</b> como segunda pele mostra isso. Atirar, usar a espada ou habilidade ofensiva encerra a imunidade na hora. Depois de <b>5s sem tomar dano</b>, o escudo regenera <b>+8/s até 100</b> e a vida <b>+3/s até 100</b>; tomar dano reinicia a espera.</li>
-            <li><b>Espada automática:</b> ligada por padrão nas <b>Configurações</b> — com um inimigo bem perto, na sua frente e na direção da mira, ela corta sozinha (recarga de 1,1s) e o botão ESPADA some da tela. Desligando, o botão ESPADA volta e o corte manual recarrega em 0,72s. No editor de controles o botão continua lá, fantasma, para posicionar.</li>
-            <li><b>Coleção de espadas:</b> na <b>Personalização</b> são 12 modelos chunky (Básica Aurora, Longa Vetor, Pesada Cruzador, Dupla Íon de duas lâminas, Mágica Vazio, Elemental Solar, Tática Rubi, Venenosa Prisma, Gigante Titã, Lendária Aurora Prime, Foice Sombria e Foice Lunar), com prévia animada do corte. Todas têm o mesmo dano, alcance e recarga — muda só o visual e a coreografia. A escolha salva sozinha.</li>
-            <li><b>Cards</b> embaixo trocam de arma · <b>↻</b> recarrega antes de acabar.</li>
-            <li><b>Aura:</b> ela só aparece ao pegar kit médico (verde, regenerando), ao pegar escudo (azul), quando o escudo absorve um dano no impacto e na imunidade de nascimento (laranja) — fora isso, nenhum contorno permanente. Ela segue seu corpo como uma segunda pele.</li>
-            <li><b>Estação Aurora é a nave inteira:</b> o próprio mapa tem formato de nave, com salas separadas por paredes, portas planas que abrem para cima (sensor vermelho/amarelo/verde), elevadores e câmaras de descompressão. Fora da nave a gravidade é baixa — saltos longos e flutuação! Paredes servem de cobertura: tiros e explosões não atravessam.</li>
-            <li><b>Personalizar:</b> escolha entre os <b>8 personagens</b> (humano, humana, alienígena, robô, zumbi, mutante, ciborgue e ninja), skins do personagem, cores, acessórios, padrão, rastro do propulsor e skins de armas no menu. Os bots também são do elenco, cada um com sua personalidade.</li>
-            <li><b>Objetos:</b> barris ⚡ explodem, painéis ⚙ abrem atalhos e plataformas com setas lançam você.</li>
-            <li><b>Novidades da v0.9:</b> campanha com chefes, dash, <b>espada sacada</b> (botão ESPADA: o personagem tira a lâmina das costas, corta de perto com dano e empurrão e guarda de novo), habilidade por personagem, sequência de abates, armas raras, melhorias temporárias, torretas balanceadas (20s de uso, recarga de 25s, sem arma pessoal na mão), mecha de combate (30s de uso, recarga de 25s, piloto sem arma pessoal), coberturas destrutíveis, perfil com XP e multiplayer local.</li>
-            <li><b>Assistência de mira e dificuldade:</b> nas Configurações dá para escolher assistência <b>Desligada, Leve, Normal, Forte ou Muito forte</b>. Desligada até Normal funcionam em qualquer dificuldade. <b>Forte</b> só funciona em <b>Difícil ou Muito difícil</b> (o jogo pergunta qual você quer e trava Fácil/Normal). <b>Muito forte</b> só funciona em <b>Muito difícil</b> e muda a dificuldade sozinha ao confirmar. É para manter o desafio justo: mais ajuda na mira, bots mais espertos. Baixar a assistência destrava as dificuldades. A assistência agora prevê onde o inimigo vai estar quando o tiro chegar e gruda suavemente no peito enquanto você segura a mira — solta ao puxar o joystick para longe ou perder o inimigo de vista atrás de parede. O sinal é só o <b>“+” verde</b> quando está no alvo.</li>
+            <li><b>Esquemas (Configurações):</b> só joystick, joystick + PULAR ou setas ◀ ▶ + PULAR. Posição, tamanho e opacidade de cada botão são personalizáveis no editor de controles.</li>
+            <li><b>Mover:</b> joystick esquerdo ou ◀ ▶. <b>Pulo duplo:</b> pule de novo no ar para usar o propulsor (no esquema só joystick, empurre para cima).</li>
+            <li><b>Mirar e atirar:</b> empurre e segure o <b>joystick direito de mira</b> para qualquer direção, com a mirinha “+” — segurar continua atirando na cadência da arma. Nas Configurações dá para trocar pelo tiro tocando na tela.</li>
+            <li><b>DASH</b> avança rápido · <b>HAB.</b> usa a habilidade do personagem · <b>↻</b> recarrega · <b>cards embaixo</b> trocam de arma.</li>
+            <li><b>USAR</b> aparece só perto de torreta/mecha: toque para entrar, toque de novo para sair.</li>
+            <li><b>Computador:</b> A/D ou ←/→ correr · W/Espaço pular (2× = propulsor) · mouse mira e clique segura atira · Q/E ou roda troca de arma · R recarrega · Shift dash · V espada · G habilidade · H usar/sair · P ou Esc pausa.</li>
             <li><b>Voltar do Android:</b> em partida abre a pausa; fora da partida volta à tela anterior; no menu principal pergunta se quer mesmo sair.</li>
-            <li><b>Mecha e torreta:</b> chegue perto e o aviso pequeno <b>“USAR · MECHA/TORRETA”</b> aparece junto do equipamento, e o botão verde <b>USAR aparece só nesse raio</b> — longe, ele some para não poluir a tela. Dentro, o marcador “VOCÊ” some (não cobre o nome do equipamento) e o tempo fica numa <b>pílula pequena no canto esquerdo</b>, abaixo da vida/escudo; nos últimos segundos ou com vida baixa ela avisa ali mesmo. Para sair, toque em <b>USAR</b> de novo (dentro do equipamento ele continua visível). Em uso/recarregando/destruído, o estado curto só aparece quando você está perto.</li>
           </ul>
-        </div>
-        <div>
-          <h3>💻 Computador</h3>
+        </article>
+        <article class="how-section">
+          <h3>⚔ Modos de jogo</h3>
           <ul>
-            <li><b>A/D ou ←/→:</b> correr · <b>W/Espaço:</b> pular (2× = propulsor)</li>
-            <li><b>Mouse:</b> aponte e segure o clique para atirar naquela direção</li>
-            <li><b>Q/E, roda do mouse ou clique no card:</b> trocar de arma · <b>R:</b> recarregar</li>
-            <li><b>Shift:</b> dash · <b>V:</b> sacar espada e cortar · <b>G:</b> habilidade · <b>H:</b> usar/sair de torreta ou veículo</li>
-            <li><b>P ou Esc:</b> pausar (dá para abrir as configurações na pausa)</li>
+            <li><b>Arena Livre:</b> o clássico — 5 minutos, mais abates vence.</li>
+            <li><b>Equipe x Equipe:</b> 5 contra 5, primeiro a 25 abates ou 5 minutos.</li>
+            <li><b>Capturar o Núcleo:</b> pegue o núcleo e leve à sua base — 3 pontos vencem.</li>
+            <li><b>Defender a Área:</b> fique na zona marcada e some 100 pontos.</li>
+            <li><b>Sobrevivência:</b> você + 2 aliados contra ondas cada vez piores.</li>
           </ul>
-        </div>
+        </article>
+        <article class="how-section">
+          <h3>🗺 Mapas</h3>
+          <ul>
+            <li><b>Estação Aurora:</b> o Cruzador Aurora inteiro — salas separadas por paredes, portas planas que abrem para cima (sensor vermelho/amarelo/verde), elevadores, câmaras de descompressão e gravidade baixa fora da nave.</li>
+            <li><b>Hangar do Reator</b> · <b>Terraços de Neon</b> · <b>Gruta Prisma</b> · <b>Lua de Gelo</b> (chão escorregadio) · <b>Colônia do Deserto</b> · <b>Estação Submersa</b> (flutuação suave) · <b>Cidade Abandonada</b>.</li>
+            <li>Use plataformas, paredes, portas e elevadores para se proteger e flanquear — tiros e explosões não atravessam parede. Sem teleportes: ninguém muda de lugar de repente no combate.</li>
+            <li><b>Eventos:</b> cada mapa tem 3 eventos sorteados, com aviso pequeno no canto por 4 segundos e efeito de 15 a 20 segundos (tempestade, apagão, correnteza, nevasca…). Leia o aviso e procure abrigo.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>🔫 Armas, itens e equipamentos</h3>
+          <ul>
+            <li>Você carrega <b>até 5 armas</b> contando a pistola. Arma sem munição ou quebrada troca sozinha para outra; pegar uma repetida restaura munição e durabilidade sem ocupar espaço; com o inventário cheio, a nova substitui a arma em uso. Cada arma pega desgasta ao atirar (a pistola nunca quebra).</li>
+            <li><b>Raridades:</b> Comum, Incomum, Rara e Lendária — mais dano, cadência, pente e durabilidade.</li>
+            <li><b>Itens:</b> armas, cura ✚, escudo e melhorias temporárias (dano, velocidade, recarga, propulsor, resistência) mudam de lugar a cada reaparecimento — explore o mapa.</li>
+            <li><b>Torreta:</b> 20s de uso por carga, recarga de 25s, sem arma pessoal na mão. <b>Mecha:</b> 30s de uso, recarga de 25s, piloto sem arma pessoal. O tempo fica numa pílula pequena no canto esquerdo; perto do equipamento aparece o estado (livre, em uso, recarregando ou destruído).</li>
+            <li><b>Sequência de abates:</b> 3 = armadura temporária, 5 = drone de apoio, 7 = arma lendária, 9 = bombardeio orbital.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>🛡 Escudo e regeneração</h3>
+          <ul>
+            <li>Você nasce e renasce com <b>escudo cheio (100)</b> e <b>3s de imunidade</b> — a aura <b>laranja</b> como segunda pele mostra isso. Atirar, usar a espada ou habilidade ofensiva encerra a imunidade na hora.</li>
+            <li>Depois de <b>5s sem tomar dano</b>, o escudo regenera <b>+8/s até 100</b> e a vida <b>+3/s até 100</b>; tomar dano reinicia a espera.</li>
+            <li>A aura só aparece ao pegar kit médico (verde), ao pegar escudo (azul), quando o escudo absorve um dano e na imunidade de nascimento — nenhum contorno permanente.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>🗡 Espadas</h3>
+          <ul>
+            <li><b>Espada automática</b> (ligada por padrão nas Configurações): com um inimigo bem perto, na sua frente e na direção da mira, ela corta sozinha (recarga de 1,1s) e o botão ESPADA some da tela. Desligando, o botão ESPADA volta e o corte manual recarrega em 0,72s. No editor de controles o botão continua lá, fantasma, para posicionar.</li>
+            <li><b>Coleção de 12 modelos</b> na Personalização: Básica Aurora, Longa Vetor, Pesada Cruzador, Dupla Íon (duas lâminas), Mágica Vazio, Elemental Solar, Tática Rubi, Venenosa Prisma, Gigante Titã, Lendária Aurora Prime, Foice Sombria e Foice Lunar — com prévia animada do corte. Todas têm o mesmo dano, alcance e recarga: muda o visual e a coreografia. A escolha salva sozinha.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>⚙ Configurações, assistência e dificuldade</h3>
+          <ul>
+            <li>Volume de sons e música, mudo, câmera (perto/normal/longe), qualidade gráfica, vibração, FPS, números de dano, tipo de controle, jeito de atirar, tamanho e opacidade dos controles e espada automática.</li>
+            <li><b>Dificuldade dos bots:</b> Fácil, Normal, Difícil ou Muito difícil — muda reação, mira, pausas e agressividade dos bots.</li>
+            <li><b>Assistência de mira:</b> Desligada, Leve, Normal, Forte ou Muito forte. Ela prevê onde o inimigo vai estar quando o tiro chegar e gruda suavemente no peito enquanto você segura a mira; solta ao puxar o joystick para longe ou perder o inimigo atrás de parede. O sinal é só o <b>“+” verde</b> no alvo.</li>
+            <li>Para manter o desafio justo: <b>Forte</b> só funciona em <b>Difícil ou Muito difícil</b> e <b>Muito forte</b> só em <b>Muito difícil</b> — o jogo pergunta/trava as opções incompatíveis. Baixar a assistência destrava as dificuldades.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>🎨 Personalização e perfil</h3>
+          <ul>
+            <li><b>8 personagens:</b> humano, humana, alienígena, robô, zumbi, mutante, ciborgue e ninja — cada um com sua habilidade (granada, escudo, pulso EMP, minitorreta, fúria, onda, overclock e invisível).</li>
+            <li>Skins do personagem, cores, acessórios, padrão, rastro do propulsor, skins de armas e a coleção de espadas. Os bots também são do elenco, cada um com sua personalidade.</li>
+            <li><b>Perfil:</b> XP, nível e patente, partidas, vitórias, abates, melhor sequência, armas mais usadas, recordes por mapa/modo e histórico — tudo salvo neste aparelho.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>◆ Campanha</h3>
+          <ul>
+            <li>Duas campanhas com missões e diálogos: a <b>principal</b> e o <b>lado inimigo</b> (libera ao terminar a principal).</li>
+            <li>Objetivos variados — eliminar inimigos, entregar o núcleo, defender a área, sobreviver e derrotar <b>chefes</b> com fases e ponto fraco (Bastião-9, Karg Prime e Comandante Veyra).</li>
+            <li>Cada missão mostra mapa, modo, tempo e recompensa em XP antes de começar; concluir libera a próxima.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>⌁ Multiplayer local (LAN)</h3>
+          <ul>
+            <li>Dois celulares na <b>mesma rede Wi-Fi</b>, sem servidor na internet e sem conta. Bots completam as vagas.</li>
+            <li>Um celular toca em <b>LOCAL → CRIAR SALA</b>, escolhe mapa e modo e mostra o <b>código de 6 caracteres</b>. O outro abre <b>LOCAL</b>, toca na sala em <b>“Salas encontradas”</b> (a sala fica selecionada com o IP guardado), digita o código e toca em <b>ENTRAR NA SALA</b>.</li>
+            <li>Não achou a sala? Use <b>“Digitar IP manualmente”</b> com o IP mostrado no celular anfitrião. Se o roteador isolar os aparelhos, use o hotspot de um dos celulares.</li>
+            <li>No lobby, o anfitrião toca em <b>INICIAR COM JOGADOR 2</b>. Cada jogador usa a própria assistência; a dificuldade dos bots é a maior entre a do anfitrião e o mínimo exigido pela assistência mais forte dos dois — mostrada no lobby, sem aumento escondido.</li>
+          </ul>
+        </article>
+        <article class="how-section">
+          <h3>⚠ Armadilhas e objetos do cenário</h3>
+          <ul>
+            <li><b>Barris ⚡</b> explodem: atire de longe, use contra inimigos perto deles ou fuja do raio.</li>
+            <li><b>Painéis ⚙</b> abrem atalhos e <b>plataformas com setas</b> lançam você para o outro lado.</li>
+            <li>Zonas marcadas no chão, poças que queimam/lentificam, cristais instáveis e outros perigos dos eventos machucam quem fica parado neles — parede e plataforma protegem, e os bots também procuram abrigo.</li>
+          </ul>
+        </article>
       </div>
-      <p class="note"><b>5 modos</b>: Arena Livre (5 min, mais abates vence), Equipe x Equipe (5x5), Capturar o Núcleo, Defender a Área e Sobrevivência em ondas — em <b>8 mapas</b> à escolha. Pegue armas, cura <span class="plus">✚</span> e escudo — eles <b>mudam de lugar</b> a cada reaparecimento. Use plataformas, paredes de cobertura, portas e elevadores — sem teleportes, ninguém muda de lugar de repente no combate. Você é o personagem com <b>seta laranja, nome “VOCÊ” e anel nos pés</b> (dentro do mecha/torreta o marcador some e volta ao sair). Fique de olho nos <b>eventos</b>: cada mapa tem <b>3 eventos</b> sorteados sem repetir o anterior, com aviso pequeno no canto por <b>4 segundos</b> para você se abrigar e efeito de 15 a 20 segundos (a intensidade muda com a dificuldade). <b>Aurora:</b> tempestade solar (escudo drena fora da nave), falha de gravidade (todo mundo flutua) e chuva de destroços (saia das zonas marcadas no casco). <b>Hangar:</b> sobrecarga (tiros/recarga rápidos), vazamento de plasma (poças que queimam e lentificam) e magnetismo (puxa lutadores e tiros metálicos). <b>Neon:</b> apagão (visão curta), chuva neon (rápido e escorregadio) e hologramas (cópias falsas sem dano). <b>Gruta:</b> ressonância (gravidade leve), cristais instáveis (explodem ao atirar/perto — atire de longe) e eco sônico (ondas empurram do centro; parede e agachar protegem). <b>Gelo:</b> nevasca (vento), gelo quebradiço (racha se parar no mesmo lugar) e aurora polar (escudo regenera em área aberta). <b>Deserto:</b> tempestade de areia, onda de calor (mira oscila no sol; sombra protege) e miragem (silhuetas falsas). <b>Submersa:</b> correnteza, pressão profunda (escudo drena fora de proteção) e criatura gigante (a onda arrasta embaixo; suba). <b>Cidade:</b> pulso EMP (gravidade/habilidades instáveis), chuva tóxica (cobertura protege) e desabamento (escombros nas zonas marcadas). Os bots também procuram abrigo — e o ícone ao lado do personagem mostra quem está sendo afetado.</p>
       <button class="btn primary backBtn">VOLTAR</button>
     </div>
   </section>
@@ -236,6 +302,7 @@
       <div id="pauseScore" class="score-table"></div>
       <button id="btnResume" class="btn primary">CONTINUAR</button>
       <button id="btnPauseSettings" class="btn">⚙ CONFIGURAÇÕES</button>
+      <button id="btnPauseTutorial" class="btn">🎓 TUTORIAL</button>
       <div class="btn-row">
         <button id="btnRestart" class="btn">REINICIAR</button>
         <button id="btnQuit" class="btn">MENU</button>
@@ -307,6 +374,23 @@
       <h2 id="gameModalTitle"></h2>
       <p id="gameModalText" class="note"></p>
       <div id="gameModalButtons" class="game-modal-buttons"></div>
+    </div>
+  </section>
+
+  <!-- Tutorial dentro da partida: passo a passo sobre a pausa -->
+  <section id="tutorialOverlay" class="tutorial-overlay hidden" aria-label="Tutorial da partida">
+    <div class="tutorial-highlight" id="tutorialHighlight"></div>
+    <div class="tutorial-card" id="tutorialCard" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle">
+      <p class="tutorial-kicker" id="tutorialKicker"></p>
+      <h2 id="tutorialTitle"></h2>
+      <p id="tutorialText"></p>
+      <div class="tutorial-dots" id="tutorialDots"></div>
+      <div class="tutorial-actions">
+        <button type="button" class="btn" id="btnTutorialPrev">Anterior</button>
+        <button type="button" class="btn primary" id="btnTutorialNext">Próximo</button>
+        <button type="button" class="btn" id="btnTutorialSkip">Pular</button>
+        <button type="button" class="btn tutorial-back" id="btnTutorialBack">Voltar à partida</button>
+      </div>
     </div>
   </section>
 
