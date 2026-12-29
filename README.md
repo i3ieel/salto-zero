@@ -3,7 +3,7 @@
 Transforma o jogo HTML5 Canvas/JS puro (offline, sem CDN) em APK Android
 instalável: landscape travado, imersivo (sem barras), tela acesa, save em
 `localStorage` e sem nenhuma dependência (sem npm, Expo, Capacitor ou
-Firebase). A v0.9.5-beta.1 (versionCode 18) pede só 4 permissões:
+Firebase). A v0.9.6-beta.1 (versionCode 19) pede só 4 permissões:
 INTERNET + ACCESS_NETWORK_STATE + CHANGE_WIFI_MULTICAST_STATE para o
 multiplayer local Wi-Fi/LAN (sockets na rede local, descoberta automática
 de salas; a WebView continua sem rede externa) e VIBRATE.
@@ -52,6 +52,11 @@ Contrato opcional com o jogo (nada obrigatório):
   lanSetRoomInfo/lanDiscoverStart/lanDiscoverStop` (JSON string, nunca
   lança para o JS; host autoritativo, só IP privado, código de 6
   caracteres, descoberta UDP broadcast na mesma Wi-Fi).
+- Diagnóstico opcional: `diagnosticInfo/saveDiagnostic/shareDiagnostic`
+  (só sob chamada do jogo, sem dados pessoais, sem envio automático;
+  provider próprio não exportado para compartilhar o arquivo).
+- Refresh: pede maior taxa na mesma resolução física como preferência
+  ao sistema (`preferredDisplayModeId`), sem forçar.
 - Pausar em `visibilitychange` (hidden), como na web.
 - Viewport com `viewport-fit=cover` e controles respeitando a área segura
   (notch) — o wrapper usa a tela inteira, incluindo sob o recorte.
@@ -72,7 +77,7 @@ Contrato opcional com o jogo (nada obrigatório):
 
 ## Estado
 
-v0.9.5-beta.1: otimização profunda aprovada por Gabriel (imagem nítida, camadas estáticas pré-renderizadas, caches de gradiente/glow, culling e pooling; WebGL1 experimental desligado por padrão, Canvas otimizado oficial), sem mudar visual/mecânicas e preservando save ao atualizar da v0.9.4.
+v0.9.6-beta.1 (versionCode 19): código aprovado na privado.8 promovido ao oficial — preload/WebGL, animação/auras, menu limpo, loading %/Cancelar, pedestais, destroços, armadilhas/barril, plataformas sólidas e diagnóstico simplificado. Publicação em andamento nesta rodada; detalhes no documento da versão do objetivo.
 
 Histórico: v0.9.4-beta.1: LAN suave (snapshot 30/24/20/s, interpolação,
 previsão+reconciliação) com equipes ALIADO/OPONENTE escolhidas pelo

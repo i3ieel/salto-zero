@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.9.5-beta.1</title>
+<title>SALTO ZERO v0.9.6-beta.1</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="features.css">
+<link rel="stylesheet" href="diagnostic.css">
 </head>
 <body>
 <div id="wrap">
@@ -50,6 +51,18 @@
     <div id="btnUse" class="tbtn action-btn" data-control="use" aria-label="Usar torreta ou veículo">⬢<span>USAR</span></div>
   </div>
 
+  <!-- Carregamento da partida: resposta imediata ao tocar no mapa -->
+  <section id="matchLoading" class="hidden" role="status" aria-live="polite" aria-label="Carregando partida">
+    <div class="match-loading-card">
+      <div class="match-loading-spinner" aria-hidden="true"></div>
+      <b id="matchLoadingTitle">Preparando partida…</b>
+      <span id="matchLoadingText">Carregando mapa e lutadores</span>
+      <span class="match-loading-track"><i id="matchLoadingBar"></i></span>
+      <b id="matchLoadingPercent" class="match-loading-percent">0%</b>
+      <button id="matchLoadingCancel" class="btn match-loading-cancel" type="button">Cancelar</button>
+    </div>
+  </section>
+
   <!-- Menu principal -->
   <section id="menu" class="panel-screen hidden">
     <div class="menu-card">
@@ -68,7 +81,7 @@
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.9.5-beta.1 · beta</p>
+      <p class="version">v0.9.6-beta.1 · beta</p>
     </div>
   </section>
 
@@ -229,7 +242,7 @@
           <label class="check">Mudo <input id="setMute" type="checkbox"></label>
           <label class="check">Música <input id="setMusic" type="checkbox"></label>
         </div>
-        <div class="row"><span class="row-label">Câmera<small id="cameraViewLabel" class="camera-view-label">1,00× · Normal · pinça na partida</small></span>
+        <div class="row"><span class="row-label">Câmera<small id="cameraViewLabel" class="camera-view-label">1,00× · Normal</small></span>
           <span class="seg" id="setCamera">
             <button type="button" data-cam="perto">Perto</button>
             <button type="button" data-cam="normal">Normal</button>
@@ -278,7 +291,7 @@
           <label class="check">FPS <input id="setFps" type="checkbox"></label>
           <label class="check">Números de dano <input id="setDmgNumbers" type="checkbox"></label>
         </div>
-        <div class="row auto-sword-row"><span class="row-label">Espada automática <small>(corta sozinha de perto, recarga 1,1s; desligada volta o botão ESPADA, recarga 0,72s)</small></span>
+        <div class="row auto-sword-row"><span class="row-label">Espada automática</span>
           <label class="check"><input id="setAutoSword" type="checkbox"></label>
         </div>
         <label class="row">Tamanho controles <input id="setBtnSize" type="range" min="70" max="140" step="5"></label>
@@ -408,8 +421,11 @@
 
   <div id="rotateHint" class="hidden">↻ Vire o celular deitado para jogar melhor</div>
 </div>
+<script src="diagnostic.js"></script>
+<script src="gl-renderer.js"></script>
 <script src="campaign-data.js"></script>
 <script src="game.js"></script>
 <script src="features.js"></script>
+<script src="gl-scene.js"></script>
 </body>
 </html>

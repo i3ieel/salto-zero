@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.9.6-beta.1
+
+- Desempenho reconstruído por dentro, sem mudar a essência do jogo:
+  tudo que a partida precisa é preparado antes dela começar, então o
+  combate não fica preparando personagens, cenário e efeitos no meio
+  do tiroteio. O desenho usa a GPU (WebGL) com retorno automático ao
+  desenho normal se algo falhar, ritmo estável de 60 quadros e
+  qualidade fixa durante a luta — sem cair para imagem borrada.
+- Personagens animados de verdade com qualquer arma (corrida, pulo,
+  mira, recarga, espada e morte) e auras de volta em todos os
+  lutadores: verde ao curar, azul ao pegar escudo ou absorver dano e
+  laranja só no período de imunidade ao renascer, coladas na silhueta
+  e sem partes quadradas.
+- Tela inicial limpa e sempre a mesma, mesmo depois de entrar e sair
+  de um mapa. Ao iniciar a partida, o carregamento mostra a
+  porcentagem real e tem botão Cancelar.
+- Itens do mapa sobre pedestais baixos que não atrapalham a
+  movimentação, sem círculo/sombra 3D; vida e escudo planos. O nome
+  da arma some junto quando ela é coletada e nenhum item nasce dentro
+  de parede ou plataforma.
+- Torreta e mecha destruídos viram destroços reconhecíveis da mesma
+  máquina. Armadilhas mais bonitas e legíveis, com nome e ícone do
+  perigo. Barris explosivos no visual do jogo, com explosão nova.
+- Plataformas sólidas por baixo: não dá mais para atravessar o chão
+  pulando de uma plataforma para outra — sobe-se pelas aberturas,
+  passagens e elevadores de cada mapa, e os bots usam essas rotas.
+  Plataformas ao lado das portas da Aurora foram afastadas para não
+  enganchar o pulo.
+- Configurações mais limpas, com diagnóstico simplificado opcional
+  (exportar/compartilhar só quando você tocar; nada é enviado
+  sozinho e nenhum dado pessoal entra).
+- Quem já jogava não perde nada: atualizar por cima da v0.9.5 mantém
+  save, campanha, perfil, personalização, layout e configurações.
+
 ## v0.9.5-beta.1
 
 - Otimização profunda de desempenho, sem mudar o visual nem as

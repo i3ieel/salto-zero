@@ -3,10 +3,10 @@ plugins {
 }
 
 // ===== Versão do jogo: ÚNICO lugar para mudar =====
-// versionName casa com a tag da release (v0.9.5-beta.1).
+// versionName casa com a tag da release (v0.9.6-beta.1).
 // versionCode sobe +1 a cada APK publicado, nunca reutilizar.
-def gameVersionCode = 18
-def gameVersionName = "0.9.5-beta.1"
+def gameVersionCode = 19
+def gameVersionName = "0.9.6-beta.1"
 
 android {
     namespace "com.gabriel.saltozero"
@@ -63,6 +63,9 @@ android {
     }
 
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += ["/META-INF/{AL2.0,LGPL2.1}"]
         }

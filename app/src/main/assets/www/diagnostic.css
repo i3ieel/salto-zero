@@ -1,0 +1,91 @@
+/* SALTO ZERO — diagnóstico privado: só em Configurações (+ toast). */
+
+.salto-diag-section {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  padding: 10px 2px 2px;
+  border-top: 1px solid rgba(150, 110, 255, .35);
+  text-align: left;
+}
+.salto-diag-section h3 {
+  margin: 0 0 4px;
+  color: #7df3ff;
+  font-size: 14px;
+}
+.salto-diag-note {
+  margin: 0 0 8px;
+  color: #cfc6ff;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.salto-diag-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #e6e0ff;
+}
+.salto-diag-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.salto-diag-toggles input { width: 18px; height: 18px; accent-color: #ff8a2a; }
+.salto-diag-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.salto-diag-btn {
+  min-height: 36px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: #fff;
+  background: rgba(52, 32, 110, .78);
+  border: 1.5px solid rgba(160, 120, 255, .65);
+  border-radius: 11px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.salto-diag-btn:active { transform: scale(.97); background: rgba(82, 50, 165, .88); }
+.salto-diag-btn:focus-visible { outline: 2px solid #7df3ff; outline-offset: 2px; }
+.salto-diag-status {
+  margin: 8px 0 0;
+  color: #bdb1f2;
+  font-size: 12px;
+  line-height: 1.4;
+  min-height: 1.4em;
+}
+
+
+.salto-diag-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  transform: translateX(-50%) translateY(8px);
+  z-index: 200;
+  max-width: min(92vw, 420px);
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background: rgba(18, 11, 44, .92);
+  border: 1px solid rgba(125, 243, 255, .55);
+  border-radius: 11px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.salto-diag-toast.salto-diag-visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .salto-diag-btn, .salto-diag-toast { transition: none; }
+}

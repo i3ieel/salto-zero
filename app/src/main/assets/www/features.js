@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.5-beta.1"; // beta oficial
+const VERSION="0.9.6-beta.1"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -577,26 +577,54 @@ function updateFighterFeature(f,dt){
   if(f.dashTrailT>0&&Math.random()<0.75)
     spawnParticle(f.x-f.dashDir*16,f.y+rand(-24,26),
       -f.dashDir*rand(80,220),rand(-30,30),rand(0.16,0.3),0.3,"#7df3ff",rand(2,4.5),0);
-  if(f.buffs)for(const id of Object.keys(f.buffs)){f.buffs[id]-=dt;if(f.buffs[id]<=0)delete f.buffs[id];}
+  if(f.buffs)for(const id in f.buffs){f.buffs[id]-=dt;if(f.buffs[id]<=0)delete f.buffs[id];}
   if(isHumanFighter(f))tryAutoSword(f);
   if(f.isPlayer)updateActionButtons();
 }
+/* Botões de ação (hot path, todo frame): assinatura numérica, refs DOM
+   cacheadas e escrita só no bucket que mudou — sem array/join/objeto
+   temporário nem classList repetido. Visual e textos idênticos. */
+let _actionBtnSig=-1,_actionAbilityId="",_btnDashEl=null,_btnMeleeEl=null,
+  _btnAbilityEl=null,_btnUseEl=null,_coolingBits=-1,_meleeHiddenBit=-1;
+const _SWORD_ICON='<svg class="sword-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l2.2-.6L18.7 6.9c.8-1.7 1.1-3.4 1.1-4.9-1.5 0-3.2.3-4.9 1.1L3.4 15.6 2.8 17.8 4 20zm13.8-15.2l1.4 1.4-1.1 2-1.7-1.7 1.4-1.7zM6.2 14.8l3 3-2.1 2.1-3-3 2.1-2.1z"/></svg>';
+function _setBtnHtml(el,html){
+  if(el&&el._btnHtml!==html){el._btnHtml=html;el.innerHTML=html;}
+}
 function updateActionButtons(){
   const ab=abilityFor(player);
-  const meleeBtn=$("btnMelee");
-  if(meleeBtn){
-    meleeBtn.classList.toggle("melee-hidden",!!settings.autoSword);
-    meleeBtn.setAttribute("aria-hidden",settings.autoSword?"true":"false");
+  const abilitySec=Math.ceil(player.abilityCd);
+  const dash10=Math.round(player.dashCd*10),melee10=Math.round(player.meleeCd*10);
+  const sig=(settings.autoSword?1:0)|(abilitySec<<1)|(dash10<<7)|(melee10<<13);
+  if(sig===_actionBtnSig&&ab.id===_actionAbilityId){updateUseButton();return;}
+  _actionBtnSig=sig;_actionAbilityId=ab.id;
+  perfStats.domWrites++;
+  if(!_btnMeleeEl)_btnMeleeEl=$("btnMelee");
+  if(!_btnDashEl)_btnDashEl=$("btnDash");
+  if(!_btnAbilityEl)_btnAbilityEl=$("btnAbility");
+  const hiddenBit=settings.autoSword?1:0;
+  if(_btnMeleeEl&&hiddenBit!==_meleeHiddenBit){
+    _meleeHiddenBit=hiddenBit;
+    _btnMeleeEl.classList.toggle("melee-hidden",!!settings.autoSword);
+    _btnMeleeEl.setAttribute("aria-hidden",settings.autoSword?"true":"false");
   }
-  const map={btnDash:player.dashCd,btnMelee:player.meleeCd,btnAbility:player.abilityCd,btnUse:0};
-  for(const [id,cd] of Object.entries(map)){
-    const el=$(id);if(el)el.classList.toggle("cooling",cd>0.05);
+  const cooling=(player.dashCd>0.05?1:0)|(player.meleeCd>0.05?2:0)|
+    (player.abilityCd>0.05?4:0);
+  if(cooling!==_coolingBits){
+    const prev=_coolingBits;_coolingBits=cooling;
+    if(_btnDashEl&&(prev&1)!==(cooling&1))
+      _btnDashEl.classList.toggle("cooling",!!(cooling&1));
+    if(_btnMeleeEl&&(prev&2)!==(cooling&2))
+      _btnMeleeEl.classList.toggle("cooling",!!(cooling&2));
+    if(_btnAbilityEl&&(prev&4)!==(cooling&4))
+      _btnAbilityEl.classList.toggle("cooling",!!(cooling&4));
   }
   updateUseButton();
-  const setBtn=(el,html)=>{if(el&&el._btnHtml!==html){el._btnHtml=html;el.innerHTML=html;}};
-  setBtn($("btnAbility"),ab.icon+"<span>"+(player.abilityCd>0.05?Math.ceil(player.abilityCd)+"s":"HAB.")+"</span>");
-  setBtn($("btnDash"),"≫<span>"+(player.dashCd>0.05?player.dashCd.toFixed(1):"DASH")+"</span>");
-  setBtn($("btnMelee"),'<svg class="sword-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l2.2-.6L18.7 6.9c.8-1.7 1.1-3.4 1.1-4.9-1.5 0-3.2.3-4.9 1.1L3.4 15.6 2.8 17.8 4 20zm13.8-15.2l1.4 1.4-1.1 2-1.7-1.7 1.4-1.7zM6.2 14.8l3 3-2.1 2.1-3-3 2.1-2.1z"/></svg><span>'+(player.meleeCd>0.05?player.meleeCd.toFixed(1):"ESPADA")+"</span>");
+  _setBtnHtml(_btnAbilityEl,ab.icon+"<span>"+
+    (player.abilityCd>0.05?abilitySec+"s":"HAB.")+"</span>");
+  _setBtnHtml(_btnDashEl,"≫<span>"+
+    (player.dashCd>0.05?player.dashCd.toFixed(1):"DASH")+"</span>");
+  _setBtnHtml(_btnMeleeEl,_SWORD_ICON+"<span>"+
+    (player.meleeCd>0.05?player.meleeCd.toFixed(1):"ESPADA")+"</span>");
 }
 /* Botão USAR só quando precisa (v0.9.1): em partida fica oculto fora do
    raio, aparece suavemente ao entrar no raio de equipamento livre que dá
@@ -607,25 +635,50 @@ function updateActionButtons(){
 function useButtonShouldShow(prompt){
   return !!(prompt&&(prompt.usable||prompt.occupied));
 }
-let _useBtnState="";
+let _useBtnBits=-1;
 function updateUseButton(){
-  const useBtn=$("btnUse");
-  if(!useBtn)return;
-  const prompt=player?interactPromptState(player):null;
-  const show=useButtonShouldShow(prompt);
-  // chamado todo frame pelo drawScreen: só toca o DOM quando muda
-  const key=(show?"1":"0")+(prompt&&prompt.usable?"r":"")+
-    (prompt&&prompt.occupied?"x":"")+
-    (prompt&&prompt.visible&&!prompt.usable?"b":"");
-  if(key!==_useBtnState){
-    _useBtnState=key;
-    useBtn.classList.toggle("use-hidden",!show);
-    useBtn.classList.toggle("use-ready",!!(prompt&&prompt.usable));
-    useBtn.classList.toggle("use-exit",!!(prompt&&prompt.occupied));
-    useBtn.classList.toggle("use-blocked",!!(prompt&&prompt.visible&&!prompt.usable));
-    useBtn.setAttribute("aria-hidden",show?"false":"true");
+  if(!_btnUseEl)_btnUseEl=$("btnUse");
+  const useBtn=_btnUseEl;
+  if(!useBtn)return false;
+  /* Varredura sem alocar (equivalente a interactPromptState +
+     useButtonShouldShow): dentro=exit; utilizável no raio=ready;
+     qualquer equipamento no raio sem poder usar=blocked. */
+  let bits=0; // 1 show, 2 ready, 4 exit, 8 blocked
+  const f=player;
+  if(f&&f.alive){
+    if(f.vehicleId||f.turretId)bits=1|4;
+    else{
+      let usable=false,near=false;
+      for(let i=0;i<P.turrets.length;i++){
+        const t=P.turrets[i];
+        if(t.mini)continue;
+        const dx=f.x-t.x,dy=f.y-(t.y-24);
+        if(dx*dx+dy*dy>TURRET_USE_RADIUS*TURRET_USE_RADIUS)continue;
+        near=true;
+        if(t.active&&!t.occupant&&(t.rechargeT||0)<=0&&
+           (t.useT==null||t.useT>0)){usable=true;break;}
+      }
+      if(!usable)for(let i=0;i<P.vehicles.length;i++){
+        const v=P.vehicles[i];
+        const dx=f.x-v.x,dy=f.y-(v.y-14);
+        if(dx*dx+dy*dy>MECHA_USE_RADIUS*MECHA_USE_RADIUS)continue;
+        near=true;
+        if(v.active&&!v.occupant&&(v.rechargeT||0)<=0&&
+           (v.useT==null||v.useT>0)){usable=true;break;}
+      }
+      if(usable)bits=1|2;
+      else if(near)bits=8;
+    }
   }
-  return show;
+  if(bits!==_useBtnBits){
+    _useBtnBits=bits;
+    useBtn.classList.toggle("use-hidden",!(bits&1));
+    useBtn.classList.toggle("use-ready",!!(bits&2));
+    useBtn.classList.toggle("use-exit",!!(bits&4));
+    useBtn.classList.toggle("use-blocked",!!(bits&8));
+    useBtn.setAttribute("aria-hidden",(bits&1)?"false":"true");
+  }
+  return !!(bits&1);
 }
 function botActions(f,target,distT,los,dt){
   if(!f.alive||f.isPlayer||f.remote)return;
@@ -840,60 +893,92 @@ function equipmentCenter(type,obj){
   return type==="turret"?{x:obj.x,y:obj.y-24}:{x:obj.x,y:obj.y-14};
 }
 function equipmentDistance(f,type,obj){
-  const c=equipmentCenter(type,obj);return dist(f.x,f.y,c.x,c.y);
+  const dy=f.y-(obj.y-(type==="turret"?24:14));
+  return Math.hypot(f.x-obj.x,dy);
 }
 function equipmentRadius(type){
   return type==="turret"?TURRET_USE_RADIUS:MECHA_USE_RADIUS;
 }
-function nearestUsable(f){
-  if(f.vehicleId)return {type:"vehicle",obj:P.vehicles.find(v=>v.id===f.vehicleId)};
-  if(f.turretId)return {type:"turret",obj:P.turrets.find(t=>t.id===f.turretId)};
+function nearestUsable(f,out){
+  if(f.vehicleId||f.turretId){
+    const list=f.vehicleId?P.vehicles:P.turrets;
+    const id=f.vehicleId||f.turretId;
+    let obj=null;
+    for(let i=0;i<list.length;i++)if(list[i].id===id){obj=list[i];break;}
+    const r=out||{};r.type=f.vehicleId?"vehicle":"turret";r.obj=obj;
+    r.distance=0;return r;
+  }
   // mesmo raio e mesma escolha do prompt: o mais perto utilizável,
   // borda incluída (prompt diz USAR = toque funciona)
-  let best=null;
-  const consider=(type,obj)=>{
-    const d=equipmentDistance(f,type,obj);
-    if(d<=equipmentRadius(type)&&(!best||d<best.distance))
-      best={type,obj,distance:d};
-  };
-  for(const t of P.turrets)
-    if(t.active&&!t.mini&&!t.occupant&&(t.rechargeT||0)<=0&&(t.useT==null||t.useT>0))
-      consider("turret",t);
-  for(const v of P.vehicles)
-    if(v.active&&!v.occupant&&(v.rechargeT||0)<=0&&(v.useT==null||v.useT>0))
-      consider("vehicle",v);
-  return best;
+  let bestType=null,bestObj=null,bestD=0;
+  for(let i=0;i<P.turrets.length;i++){
+    const t=P.turrets[i];
+    if(!t.active||t.mini||t.occupant||(t.rechargeT||0)>0||
+       (t.useT!=null&&t.useT<=0))continue;
+    const d=equipmentDistance(f,"turret",t);
+    if(d<=TURRET_USE_RADIUS&&(!bestObj||d<bestD)){
+      bestType="turret";bestObj=t;bestD=d;
+    }
+  }
+  for(let i=0;i<P.vehicles.length;i++){
+    const v=P.vehicles[i];
+    if(!v.active||v.occupant||(v.rechargeT||0)>0||
+       (v.useT!=null&&v.useT<=0))continue;
+    const d=equipmentDistance(f,"vehicle",v);
+    if(d<=MECHA_USE_RADIUS&&(!bestObj||d<bestD)){
+      bestType="vehicle";bestObj=v;bestD=d;
+    }
+  }
+  if(!bestObj)return null;
+  const r=out||{};r.type=bestType;r.obj=bestObj;r.distance=bestD;
+  return r;
 }
 /* Equipamento mais perto dentro do raio real de uso, em qualquer
    estado (livre, em uso, recarregando ou destruído): é o que decide
    se o prompt pequeno aparece. Fora do raio, nada flutua na tela. */
-function nearestEquipment(f){
+function nearestEquipment(f,out){
   if(!f)return null;
-  let best=null;
-  const consider=(type,obj)=>{
-    const d=equipmentDistance(f,type,obj),radius=equipmentRadius(type);
-    if(d<=radius&&(!best||d<best.distance))best={type,obj,distance:d,radius,inside:true};
-  };
-  for(const t of P.turrets)if(!t.mini)consider("turret",t);
-  for(const v of P.vehicles)consider("vehicle",v);
-  return best;
+  let bestType=null,bestObj=null,bestD=0,bestR=0;
+  for(let i=0;i<P.turrets.length;i++){
+    const t=P.turrets[i];if(t.mini)continue;
+    const d=equipmentDistance(f,"turret",t);
+    if(d<=TURRET_USE_RADIUS&&(!bestObj||d<bestD)){
+      bestType="turret";bestObj=t;bestD=d;bestR=TURRET_USE_RADIUS;
+    }
+  }
+  for(let i=0;i<P.vehicles.length;i++){
+    const v=P.vehicles[i];
+    const d=equipmentDistance(f,"vehicle",v);
+    if(d<=MECHA_USE_RADIUS&&(!bestObj||d<bestD)){
+      bestType="vehicle";bestObj=v;bestD=d;bestR=MECHA_USE_RADIUS;
+    }
+  }
+  if(!bestObj)return null;
+  const r=out||{};
+  r.type=bestType;r.obj=bestObj;r.distance=bestD;r.radius=bestR;
+  r.inside=true;return r;
 }
 /* Estado do prompt de uso (função pura, testável): dentro do mecha/
    torreta não há pílula flutuante — só o botão USAR destacado (tecla
    H continua saindo). Perto e livre: "USAR · MECHA/TORRETA". Perto e
    indisponível: estado curto. Longe: invisível. */
-function interactPromptState(f){
+const _nearScratch={},_promptScratch={};
+function interactPromptState(f,out){
   f=f||player;
-  const off={visible:false,usable:false,highlight:false,occupied:false,status:null,kind:null,label:null};
-  if(!f||!f.alive)return off;
-  if(f.vehicleId||f.turretId)
-    return {visible:false,usable:false,highlight:true,occupied:true,status:"inside",
-      kind:f.vehicleId?"mecha":"turret",label:null};
-  const usableNear=nearestUsable(f);
-  const near=usableNear?{type:usableNear.type,obj:usableNear.obj,distance:usableNear.distance,
-      radius:equipmentRadius(usableNear.type),inside:true}
-    :nearestEquipment(f);
-  if(!near)return off;
+  const r=out||{};
+  r.visible=false;r.usable=false;r.highlight=false;r.occupied=false;
+  r.status=null;r.kind=null;r.label=null;r.type=null;r.obj=null;
+  r.distance=0;r.radius=0;
+  if(!f||!f.alive)return r;
+  if(f.vehicleId||f.turretId){
+    r.highlight=true;r.occupied=true;r.status="inside";
+    r.kind=f.vehicleId?"mecha":"turret";
+    return r;
+  }
+  let near=nearestUsable(f,_nearScratch);
+  if(near)near.radius=equipmentRadius(near.type);
+  else near=nearestEquipment(f,_nearScratch);
+  if(!near)return r;
   const o=near.obj,kind=near.type==="turret"?"turret":"mecha",
     name=kind==="turret"?"TORRETA":"MECHA";
   let status,label,usable=false;
@@ -908,8 +993,10 @@ function interactPromptState(f){
   }else{
     status="ready";label="USAR · "+name;usable=true;
   }
-  return {visible:true,usable,highlight:usable,occupied:false,status,kind,label,
-    type:near.type,obj:o,distance:near.distance,radius:near.radius};
+  r.visible=true;r.usable=usable;r.highlight=usable;r.occupied=false;
+  r.status=status;r.kind=kind;r.label=label;r.type=near.type;r.obj=o;
+  r.distance=near.distance;r.radius=near.radius;
+  return r;
 }
 /* Pílula compacta do equipamento ocupado (função pura, testável):
    mesmo padrão do aviso de evento — 184×30 no canto esquerdo, abaixo
@@ -920,23 +1007,32 @@ function equipmentHudY(){
   return 64+(state.event?36:0)
     +((state.banner&&!state.banner.event)?((state.banner.sub?34:24)+8):0);
 }
-function equipmentHudState(f){
+function equipmentHudState(f,out){
   f=f||player;
   if(!f)return null;
   let kind=null,obj=null,maxUse=0;
-  if(f.vehicleId){kind="mecha";obj=P.vehicles.find(v=>v.id===f.vehicleId);maxUse=MECHA_USE_TIME;}
-  else if(f.turretId){kind="turret";obj=P.turrets.find(t=>t.id===f.turretId&&!t.mini);maxUse=TURRET_USE_TIME;}
+  if(f.vehicleId){kind="mecha";maxUse=MECHA_USE_TIME;
+    for(let i=0;i<P.vehicles.length;i++)
+      if(P.vehicles[i].id===f.vehicleId){obj=P.vehicles[i];break;}}
+  else if(f.turretId){kind="turret";maxUse=TURRET_USE_TIME;
+    for(let i=0;i<P.turrets.length;i++)
+      if(P.turrets[i].id===f.turretId&&!P.turrets[i].mini){obj=P.turrets[i];break;}}
   if(!obj)return null;
   const useT=obj.useT==null?maxUse:obj.useT,maxHp=obj.maxHp||(kind==="mecha"?MECHA_HP:TURRET_HP);
   const hpFrac=clamp(obj.hp/maxHp,0,1),urgent=useT<=5,lowHp=hpFrac<=0.35;
   const name=kind==="mecha"?"MECHA":"TORRETA";
-  return {kind,obj,icon:kind==="mecha"?"⬢":"⌖",name,
-    title:lowHp?"VIDA BAIXA":name,seconds:Math.max(0,Math.ceil(useT)),useT,
-    frac:clamp(useT/maxUse,0,1),hp:Math.max(0,Math.ceil(obj.hp)),maxHp,hpFrac,
-    urgent,lowHp,x:10,y:equipmentHudY(),w:Math.min(184,VW-20),h:30,corner:"top-left"};
+  const r=out||{};
+  r.kind=kind;r.obj=obj;r.icon=kind==="mecha"?"⬢":"⌖";r.name=name;
+  r.title=lowHp?"VIDA BAIXA":name;r.seconds=Math.max(0,Math.ceil(useT));
+  r.useT=useT;r.frac=clamp(useT/maxUse,0,1);
+  r.hp=Math.max(0,Math.ceil(obj.hp));r.maxHp=maxHp;r.hpFrac=hpFrac;
+  r.urgent=urgent;r.lowHp=lowHp;r.x=10;r.y=equipmentHudY();
+  r.w=Math.min(184,VW-20);r.h=30;r.corner="top-left";
+  return r;
 }
+const _equipHudScratch={};
 function drawEquipmentHud(){
-  const s=equipmentHudState(player);
+  const s=equipmentHudState(player,_equipHudScratch);
   if(!s)return null;
   const pulse=s.urgent?0.65+0.35*Math.abs(Math.sin(state.time*9)):1;
   const color=s.urgent?"#ff5c5c":s.lowHp?"#ff8a5c":"#ffb35c";
@@ -967,7 +1063,7 @@ function drawEquipmentHud(){
    só dentro do raio real, sem cobrir o personagem. */
 function drawInteractPrompt(){
   if(!player||!player.alive||(state.mode!=="playing"&&state.mode!=="paused"))return null;
-  const p=interactPromptState(player);
+  const p=interactPromptState(player,_promptScratch);
   if(!p.visible)return null;
   const o=p.obj,x=o.x,y=p.kind==="mecha"?o.y-140:o.y-158;
   ctx.save();
@@ -982,7 +1078,9 @@ function drawInteractPrompt(){
   ctx.beginPath();ctx.moveTo(x-6,y+h/2+2);ctx.lineTo(x+6,y+h/2+2);ctx.lineTo(x,y+h/2+9);
   ctx.closePath();ctx.fill();
   ctx.restore();
-  return {x,y,w,h,label:p.label,status:p.status,usable:p.usable};
+  _promptScratch.x=x;_promptScratch.y=y;_promptScratch.w=w;
+  _promptScratch.h=h;
+  return _promptScratch;
 }
 /* Sai da torreta sem perder arma/munição/durabilidade: a arma pessoal só
    fica guardada (não desenhada) enquanto ocupado e volta ao sair. A carga
@@ -1268,6 +1366,7 @@ function updateVehicles(dt){
       v.cd-=dt;
     }
     const wasGround=v.onGround,prevVy=v.vy,prevBottom=v.y+42;
+    const prevTop=v.y-42,prevLeft=v.x-48,prevRight=v.x+48;
     v.vy=Math.min(v.vy+MECHA_GRAVITY*dt,1150);
     v.x+=v.vx*dt;v.y+=v.vy*dt;v.onGround=false;
     solidsEachNear(v.x-52,v.y-42,104,84,s=>{
@@ -1279,6 +1378,21 @@ function updateVehicles(dt){
       }
       return false;
     });
+    // mecha também respeita a parte de baixo sólida das plataformas
+    if(v.vy<0)for(const pl of allPlatforms()){
+      if(pl.ground)continue;
+      if(v.x+42>pl.x+3&&v.x-42<pl.x+pl.w-3&&
+         prevTop>=pl.y+pl.h-9&&v.y-42<pl.y+pl.h){
+        v.y=pl.y+pl.h+42;v.vy=Math.max(v.vy,0);break;
+      }
+    }
+    for(const pl of allPlatforms()){
+      if(pl.ground)continue;
+      if(!(v.y+42>pl.y+5&&v.y-42<pl.y+pl.h-3))continue;
+      if(v.vx>0&&prevRight<=pl.x+7&&v.x+48>pl.x){v.x=pl.x-48;v.vx=Math.min(v.vx,0);}
+      else if(v.vx<0&&prevLeft>=pl.x+pl.w-7&&v.x-48<pl.x+pl.w){
+        v.x=pl.x+pl.w+48;v.vx=Math.max(v.vx,0);}
+    }
     for(const pl of allPlatforms()){
       if(v.vy>=0&&v.x+42>pl.x&&v.x-42<pl.x+pl.w&&prevBottom<=pl.y+14&&v.y+42>=pl.y){
         v.y=pl.y-42;v.vy=0;v.onGround=true;
@@ -1325,7 +1439,10 @@ function damageEntity(o,amount,attacker,label){
       f.x=o.x+dir*76;f.y=o.y-(isMecha?64:70);f.vx=dir*260;f.vy=-320;f.jumpBufferT=0;
       if(f.isPlayer)updateCards(true);
       damage(f,28,attacker,"explosion",f.x,f.y);}
-    burst(o.x,o.y-(isMecha?14:28),52,"#ff8a2a",560,0.8,5);
+    if(typeof spawnFx==="function")spawnFx({kind:"barrelBlast",
+      x:o.x,y:o.y-(isMecha?14:28),t:0,dur:0.9,r:isMecha?190:165,
+      seed:(o.x*0.31+o.y*0.13)%17});
+    burst(o.x,o.y-(isMecha?14:28),40,"#ff8a2a",560,0.8,5);
     addText(o.x,o.y-(isMecha?104:92),(label||"MÁQUINA")+(isMecha?" DESTRUÍDO":" DESTRUÍDA"),"#ff8a5c",14);
     safeSfx("explosion");
   }
@@ -1580,7 +1697,7 @@ function startMission(side,m){
     notice("Objetivo: "+objectiveLabel(m),"#ffd76a",4);
   }
 }
-function missionProgress(){
+function missionProgress(out){
   const m=P.mission&&P.mission.data,ms=P.missionState;
   if(!m||!ms)return null;
   const o=m.objective;let value=0;
@@ -1595,7 +1712,9 @@ function missionProgress(){
   else if(o.type==="collect")value=P.pickupsCollected-ms.pickupsAtStart;
   else if(o.type==="panels")value=P.panelsActivated-ms.panelsAtStart;
   else if(o.type==="score"||o.type==="win")value=player?player.kills:0;
-  return {value,target:o.target,label:objectiveLabel(m),done:value>=o.target};
+  const r=out||{};
+  r.value=value;r.target=o.target;r.label=objectiveLabel(m);
+  r.done=value>=o.target;return r;
 }
 function finishMission(success,reason){
   const m=P.mission&&P.mission.data,side=P.mission&&P.mission.side,ms=P.missionState;
@@ -1713,46 +1832,138 @@ function trackPanels(){
 /* ---------- desenho das novidades ---------- */
 function drawBuffPickup(p){
   const b=BUFFS[p.buff]||BUFFS.damage;
-  const bobY=Math.sin(state.time*3+p.bob)*5;
-  if(typeof perfFx==="function"&&perfFx()>=PERF_CFG.shadowCutFx)
-    drawGlowCircle(ctx,p.x,p.y+bobY,62,b.color,0.55);
-  ctx.save();ctx.translate(p.x,p.y+bobY);
-  ctx.fillStyle="rgba(8,10,28,0.88)";ctx.strokeStyle=b.color;ctx.lineWidth=2.5;
-  rr(ctx,-34,-34,68,68,14);ctx.fill();ctx.stroke();
-  ctx.fillStyle=b.color;ctx.font="900 27px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
-  ctx.fillText(b.icon,0,-5);
-  ctx.font="900 9px system-ui";ctx.fillStyle="#fff";ctx.fillText(b.label,0,20);
+  if(typeof drawPickupPedestal==="function")
+    drawPickupPedestal(p.x,p.y,b.color);
+  ctx.save();ctx.translate(p.x,p.y);
+  ctx.fillStyle="rgba(8,10,28,0.92)";ctx.strokeStyle=b.color;ctx.lineWidth=2.5;
+  rr(ctx,-32,-34,64,62,14);ctx.fill();ctx.stroke();
+  ctx.fillStyle=b.color;ctx.font="900 25px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(b.icon,0,-12);
+  ctx.font="900 9px system-ui";ctx.fillStyle="#fff";ctx.fillText(b.label,0,14);
   ctx.restore();
-  // sem segundo rótulo embaixo: o nome já está dentro do ícone
-  // (rótulo único e menor, legibilidade dos mapas)
 }
 /* Sem card grande de tempo/vida embaixo: dentro do mecha/torreta os
    cards pessoais somem e quem informa é a pílula compacta do canto
    esquerdo (equipmentHudState). Mantido vazio p/ updateCards. */
 function mechaCardHTML(){return "";}
 function turretCardHTML(){return "";}
-function drawTurret(t){
+/* part: "full" (vetor original completo) ou parte assável do privado.3
+   ("body"|"head"|"barrel"|"wreck"). Nas partes, rótulo/vida/fumaça/
+   faísca/clarão/anel de aviso NÃO entram — são overlay primitivo
+   dinâmico (ver _equipmentSequence), então a chave da parte não tem
+   tempo, timer, nome nem distância do jogador. */
+function drawTurretVector(t,part,angleOverride){
+  part=part||"full";
   if(!t.active){
+    if(part!=="full"&&part!=="wreck")return;
     if(t.mini)return;
-    // destroço aguardando respawn (30s): base quebrada, fumaça e contagem
-    ctx.save();ctx.translate(t.x,t.y);
-    ctx.fillStyle="rgba(0,0,0,0.38)";ctx.beginPath();ctx.ellipse(0,3,62,8,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#23202b";ctx.strokeStyle="#ff8a5c";ctx.lineWidth=2.4;ctx.lineJoin="round";
-    ctx.beginPath();ctx.moveTo(-60,0);ctx.lineTo(-44,-16);ctx.lineTo(-18,-8);ctx.lineTo(4,-26);ctx.lineTo(30,-12);ctx.lineTo(58,0);ctx.closePath();ctx.fill();ctx.stroke();
-    ctx.strokeStyle="#3a3548";ctx.lineWidth=7;ctx.lineCap="round";
-    ctx.beginPath();ctx.moveTo(-8,-18);ctx.lineTo(38,-34);ctx.stroke();
+    // Destroço reconhecível (privado.8): a MESMA torreta quebrada —
+    // base hexagonal rachada, anel torto, pedestal partido, cabeça
+    // tombada com o sensor apagado, cano caído ao lado, caixa MUN
+    // virada com munição espalhada e cabos rompidos. Nada de monte.
+    const poly=(pts,fill,stroke,lw)=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||2.2;ctx.lineJoin="round";ctx.stroke();}};
+    const bolt=(x,y,r)=>{ctx.fillStyle="#dbeafe";ctx.beginPath();ctx.arc(x,y,r||2.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle="rgba(10,7,22,.65)";ctx.lineWidth=1;ctx.stroke();};
+    ctx.save();ctx.translate(t.x,t.y);ctx.lineJoin="round";ctx.lineCap="round";
+    ctx.fillStyle="rgba(0,0,0,0.42)";ctx.beginPath();ctx.ellipse(0,4,76,9,0,0,6.29);ctx.fill();
+    ctx.fillStyle="rgba(10,6,4,0.4)";ctx.beginPath();ctx.ellipse(-6,2,52,6,0,0,6.29);ctx.fill();
+    // cano pesado caído na frente, levemente torto, freio de boca visível
+    ctx.save();ctx.translate(18,-7);ctx.rotate(0.10);
+    ctx.fillStyle="#1f2937";ctx.strokeStyle="#dbeafe";ctx.lineWidth=2;
+    rr(ctx,-34,-7,76,14,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#475569";rr(ctx,-28,-10,32,20,6);ctx.fill();ctx.stroke();
+    ctx.strokeStyle="#0b1020";ctx.lineWidth=3;
+    for(let x=-22;x<=0;x+=6){ctx.beginPath();ctx.moveTo(x,-10);ctx.lineTo(x,10);ctx.stroke();}
+    ctx.fillStyle="#111827";rr(ctx,24,-11,22,22,5);ctx.fill();
+    ctx.strokeStyle="#dbeafe";ctx.lineWidth=1.8;rr(ctx,24,-11,22,22,5);ctx.stroke();
+    ctx.fillStyle="#020617";rr(ctx,30,-6,5,12,2);ctx.fill();rr(ctx,38,-6,5,12,2);ctx.fill();
+    ctx.fillStyle="#3a3548";ctx.beginPath();ctx.arc(46,0,4,0,6.29);ctx.fill();
+    ctx.restore();
+    // base hexagonal rachada em duas metades desalinhadas
+    poly([[-64,2],[-52,-14],[-6,-16],[-12,2]],"#1c2942","#ff8a5c",2.6);
+    poly([[-2,-15],[48,-13],[62,2],[4,3]],"#223354","#ff8a5c",2.6);
+    poly([[-52,-14],[-42,-23],[-8,-24],[-6,-16]],"#2b3d5f","rgba(219,234,254,.5)",1.7);
+    poly([[2,-23],[40,-22],[48,-13],[-2,-15]],"#31466e","rgba(219,234,254,.5)",1.7);
+    ctx.strokeStyle="rgba(5,3,10,.9)";ctx.lineWidth=2.4;
+    ctx.beginPath();ctx.moveTo(-8,-24);ctx.lineTo(-3,-14);ctx.lineTo(-10,-4);ctx.stroke();
+    for(const x of[-48,-28,28,48])bolt(x,-6,2.3);
+    // faixa de aviso rasgada
+    ctx.save();ctx.beginPath();ctx.rect(-58,-4,116,5);ctx.clip();
+    for(let x=-62;x<62;x+=16){
+      if(x>-14&&x<6)continue;
+      ctx.fillStyle=((x/16)%2===0)?"#f59e0b":"#111827";
+      ctx.beginPath();ctx.moveTo(x,1);ctx.lineTo(x+8,-4);ctx.lineTo(x+16,-4);ctx.lineTo(x+8,1);ctx.closePath();ctx.fill();
+    }
+    ctx.restore();
+    // anel giratório torto + pedestal partido inclinado
+    ctx.save();ctx.translate(-4,-25);ctx.rotate(-0.07);
+    ctx.fillStyle="#0f172a";ctx.strokeStyle="#7df3ff";ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.ellipse(0,0,46,10,0,0,6.29);ctx.fill();ctx.stroke();
+    ctx.strokeStyle="rgba(219,234,254,.7)";ctx.lineWidth=2;
+    for(let i=0;i<12;i++){if(i===5||i===6)continue;
+      const x=-40+i*7;ctx.beginPath();ctx.moveTo(x,-6);ctx.lineTo(x+3,5);ctx.stroke();}
+    ctx.restore();
+    poly([[-30,-24],[-24,-48],[-2,-52],[4,-26]],"#33466b","#ffb35c",2.4);
+    poly([[8,-26],[16,-44],[30,-40],[28,-24]],"#263856","#ffb35c",2.2);
+    ctx.strokeStyle="#cbd5e1";ctx.lineWidth=4.5;
+    ctx.beginPath();ctx.moveTo(-24,-27);ctx.lineTo(-17,-46);ctx.stroke();
+    ctx.strokeStyle="#64748b";ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.moveTo(-24,-27);ctx.lineTo(-17,-46);ctx.stroke();
+    bolt(-16,-38);bolt(18,-33);
+    // cabeça blindada tombada de lado sobre o pedestal quebrado
+    ctx.save();ctx.translate(-16,-58);ctx.rotate(-0.38);
+    poly([[-26,-14],[14,-18],[30,-2],[22,16],[-18,18],[-32,2]],"#2b3d5f","#ffb35c",2.6);
+    poly([[-19,-11],[10,-14],[21,-2],[13,11],[-14,12],[-24,1]],"#3b527a","rgba(219,234,254,.45)",1.6);
+    ctx.fillStyle="#0b1020";ctx.strokeStyle="#5b7186";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(12,-2,7,0,6.29);ctx.fill();ctx.stroke();
+    ctx.strokeStyle="rgba(219,234,254,.8)";ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.moveTo(7,-7);ctx.lineTo(13,-1);ctx.lineTo(9,4);ctx.stroke();
+    ctx.strokeStyle="#cbd5e1";ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-22,-12);ctx.lineTo(-34,-24);ctx.stroke();
+    ctx.fillStyle="#3a3548";ctx.beginPath();ctx.arc(-35,-25,4,0,6.29);ctx.fill();
+    bolt(-14,10);bolt(16,9);
+    ctx.restore();
+    // blindagem lateral caída + assento/encosto torto atrás
+    poly([[34,-8],[62,-16],[70,-2],[44,4]],"#263856","#ffb35c",2.3);
+    ctx.save();ctx.translate(-52,-30);ctx.rotate(0.22);
+    ctx.fillStyle="#17233d";ctx.strokeStyle="#ffb35c";ctx.lineWidth=2.4;
+    rr(ctx,-10,-26,20,42,9);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#243656";rr(ctx,-7,-22,14,22,6);ctx.fill();
+    ctx.restore();
+    // caixa de munição virada com cartuchos espalhados
+    ctx.save();ctx.translate(56,-18);ctx.rotate(0.5);
+    ctx.fillStyle="#3f2d16";ctx.strokeStyle="#ffd76a";ctx.lineWidth=2.2;
+    rr(ctx,-14,-14,28,28,5);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#ffd76a";ctx.font="900 8px system-ui";ctx.textAlign="center";
+    ctx.fillText("MUN",0,3);ctx.restore();
+    ctx.fillStyle="#ffd76a";
+    for(const q of[[38,-3],[46,-1],[70,-4],[76,-2]]){
+      ctx.save();ctx.translate(q[0],q[1]);ctx.rotate(0.7);
+      ctx.fillRect(-1.6,-5,3.2,8);ctx.restore();
+    }
+    // cabos rompidos e destroços pequenos
+    ctx.strokeStyle="#0b1020";ctx.lineWidth=3.6;
+    ctx.beginPath();ctx.moveTo(-8,-48);ctx.quadraticCurveTo(14,-34,30,-38);ctx.stroke();
+    ctx.strokeStyle="#7df3ff";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(-8,-48);ctx.quadraticCurveTo(14,-34,30,-38);ctx.stroke();
+    ctx.fillStyle="#475569";
+    for(const q of[[-72,-2],[-66,-6],[72,-8],[80,-3],[-38,-3]]){
+      ctx.beginPath();ctx.moveTo(q[0]-5,q[1]+3);ctx.lineTo(q[0],q[1]-4);
+      ctx.lineTo(q[0]+6,q[1]+3);ctx.closePath();ctx.fill();
+    }
+    if(part==="full"){
     ctx.strokeStyle="#ffd76a";ctx.lineWidth=2;
-    for(let i=0;i<4;i++){const a=state.time*6+i*1.9;ctx.beginPath();ctx.moveTo(2,-20);ctx.lineTo(2+Math.cos(a)*16,-20+Math.sin(a)*10);ctx.stroke();}
+    for(let i=0;i<4;i++){const a=state.time*6+i*1.9;ctx.beginPath();ctx.moveTo(-14,-58);ctx.lineTo(-14+Math.cos(a)*16,-58+Math.sin(a)*10);ctx.stroke();}
     for(let i=0;i<4;i++){const ph=(state.time*.5+i*.25)%1;
       ctx.fillStyle="rgba(35,35,48,"+(0.45*(1-ph))+")";
-      ctx.beginPath();ctx.arc(-6+i*8+Math.sin(state.time*2+i)*4,-30-ph*46,8+ph*14,0,Math.PI*2);ctx.fill();}
+      ctx.beginPath();ctx.arc(-18+i*8+Math.sin(state.time*2+i)*4,-72-ph*44,8+ph*14,0,Math.PI*2);ctx.fill();}
     const nearDestroyed=player&&equipmentDistance(player,"turret",t)<=TURRET_USE_RADIUS;
     const label=nearDestroyed?"TORRETA DESTRUÍDA · "+Math.max(0,Math.ceil(t.respawnT||0))+"s":"TORRETA";
     ctx.font="900 11px system-ui";ctx.textAlign="center";
     const tw=Math.max(150,measureTextCached(ctx,label)+20);
-    ctx.fillStyle="rgba(5,3,18,.8)";rr(ctx,-tw/2,-104,tw,20,10);ctx.fill();
-    ctx.strokeStyle="#ff8a5c";ctx.lineWidth=1.8;rr(ctx,-tw/2,-104,tw,20,10);ctx.stroke();
-    ctx.fillStyle="#ffb35c";ctx.fillText(label,0,-90);
+    ctx.fillStyle="rgba(5,3,18,.8)";rr(ctx,-tw/2,-128,tw,20,10);ctx.fill();
+    ctx.strokeStyle="#ff8a5c";ctx.lineWidth=1.8;rr(ctx,-tw/2,-128,tw,20,10);ctx.stroke();
+    ctx.fillStyle="#ffb35c";ctx.fillText(label,0,-114);
+    }
     ctx.restore();
     return;
   }
@@ -1771,6 +1982,7 @@ function drawTurret(t){
   const poly=(pts,fill,stroke,lw)=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||2.2;ctx.lineJoin="round";ctx.stroke();}};
   const bolt=(x,y,r)=>{ctx.fillStyle="#dbeafe";ctx.beginPath();ctx.arc(x,y,r||2.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle="rgba(10,7,22,.65)";ctx.lineWidth=1;ctx.stroke();};
   ctx.save();ctx.translate(t.x,t.y);ctx.scale(s,s);
+  if(part==="full"||part==="body"){
   ctx.fillStyle="rgba(0,0,0,0.38)";ctx.beginPath();ctx.ellipse(0,3,66,8,0,0,Math.PI*2);ctx.fill();
 
   // encosto + assento atrás do ocupante (ele é desenhado depois, por cima)
@@ -1847,9 +2059,16 @@ function drawTurret(t){
     ctx.fillStyle=status;ctx.beginPath();ctx.arc(dir*16.4,-58.4,2,0,Math.PI*2);ctx.arc(dir*33.8,-49.2,2,0,Math.PI*2);ctx.fill();
   }
 
+  if(part==="body"&&frac<0.45){
+    ctx.strokeStyle="rgba(5,3,10,.88)";ctx.lineWidth=2;ctx.beginPath();
+    ctx.moveTo(dir*38,-62);ctx.lineTo(dir*30,-48);ctx.lineTo(dir*42,-34);ctx.stroke();
+  }
+  } // fim body
   // cabeça blindada + cano pesado (recuo e clarão ao atirar)
-  const pivotY=-68, recoil=(t.recoilT||0)>0?Math.min(1,t.recoilT/0.12)*8:0;
-  ctx.save();ctx.translate(0,pivotY);ctx.rotate(t.angle||0);ctx.translate(-recoil,0);
+  const pivotY=-68, recoil=part==="full"&&((t.recoilT||0)>0)?Math.min(1,t.recoilT/0.12)*8:0;
+  if(part==="full"||part==="barrel"){
+  ctx.save();ctx.translate(0,pivotY);
+  ctx.rotate(angleOverride!=null?angleOverride:(t.angle||0));ctx.translate(-recoil,0);
   // cano com aletas de resfriamento e freio de boca
   ctx.fillStyle="#1f2937";ctx.strokeStyle="#dbeafe";ctx.lineWidth=2;
   rr(ctx,8,-8,76,16,7);ctx.fill();ctx.stroke();
@@ -1859,13 +2078,15 @@ function drawTurret(t){
   ctx.fillStyle="#111827";rr(ctx,66,-12,22,24,5);ctx.fill();ctx.stroke();
   ctx.fillStyle="#020617";rr(ctx,72,-7,5,14,2);ctx.fill();rr(ctx,80,-7,5,14,2);ctx.fill();
   ctx.fillStyle="#ffd76a";ctx.beginPath();ctx.arc(88,0,4.6,0,Math.PI*2);ctx.fill();
-  if((t.muzzleT||0)>0){
+  if(part==="full"&&(t.muzzleT||0)>0){
     const fl=30+Math.sin(state.time*95)*7;
     ctx.fillStyle="rgba(255,138,42,.78)";ctx.beginPath();ctx.arc(94,0,13,0,Math.PI*2);ctx.fill();
     ctx.fillStyle="rgba(255,224,140,.98)";ctx.beginPath();ctx.moveTo(88,-11);ctx.lineTo(88+fl,0);ctx.lineTo(88,11);ctx.lineTo(96,0);ctx.closePath();ctx.fill();
     ctx.fillStyle="#fff";ctx.beginPath();ctx.moveTo(90,-4);ctx.lineTo(88+fl*.62,0);ctx.lineTo(90,4);ctx.closePath();ctx.fill();
   }
   ctx.restore();
+  } // fim barrel
+  if(part==="full"||part==="head"){
   // carcaça da cabeça sobre a culatra, sensor e farol
   poly([[-24,-84],[16,-88],[30,-72],[22,-54],[-18,-52],[-30,-68]],"#2b3d5f",accent,2.6);
   poly([[-18,-82],[12,-85],[22,-73],[14,-60],[-14,-59],[-23,-70]],"#3b527a","rgba(219,234,254,.45)",1.6);
@@ -1875,17 +2096,23 @@ function drawTurret(t){
   ctx.strokeStyle="#cbd5e1";ctx.lineWidth=3;ctx.lineCap="round";
   ctx.beginPath();ctx.moveTo(-dir*24,-82);ctx.lineTo(-dir*31,-100);ctx.stroke();
   ctx.fillStyle=status;ctx.beginPath();ctx.arc(-dir*31,-102,4.4,0,Math.PI*2);ctx.fill();
-  if(warning||rechargeT>0){ctx.strokeStyle=status;ctx.globalAlpha=.35+.3*Math.abs(Math.sin(state.time*8));ctx.lineWidth=3;ctx.beginPath();ctx.arc(-dir*31,-102,10+3*Math.sin(state.time*8),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
+  if(part==="full"&&(warning||rechargeT>0)){ctx.strokeStyle=status;ctx.globalAlpha=.35+.3*Math.abs(Math.sin(state.time*8));ctx.lineWidth=3;ctx.beginPath();ctx.arc(-dir*31,-102,10+3*Math.sin(state.time*8),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
   bolt(-16,-60);bolt(18,-61);
+  if(part==="head"&&frac<0.72){
+    ctx.strokeStyle="rgba(5,3,10,.88)";ctx.lineWidth=2;ctx.beginPath();
+    ctx.moveTo(-8,-84);ctx.lineTo(2,-72);ctx.lineTo(-4,-58);ctx.stroke();
+  }
+  } // fim head
 
-  // dano progressivo: rachaduras, faíscas e fumaça
-  if(frac<0.72){
+  // dano progressivo: rachaduras, faíscas e fumaça (full; nas partes
+  // as rachaduras entram na parte e fumaça/faísca viram overlay)
+  if(part==="full"&&frac<0.72){
     ctx.strokeStyle="rgba(5,3,10,.88)";ctx.lineWidth=2;ctx.beginPath();
     ctx.moveTo(-8,-84);ctx.lineTo(2,-72);ctx.lineTo(-4,-58);
     if(frac<0.45){ctx.moveTo(dir*38,-62);ctx.lineTo(dir*30,-48);ctx.lineTo(dir*42,-34);}
     ctx.stroke();
   }
-  if(frac<0.48){
+  if(part==="full"&&frac<0.48){
     for(let i=0;i<4;i++){
       const ph=(state.time*.55+i*.23)%1, sx=-8+i*7+Math.sin(state.time*2+i)*4, sy=-88-ph*42;
       ctx.fillStyle="rgba(40,40,52,"+(0.42*(1-ph))+")";
@@ -1895,7 +2122,8 @@ function drawTurret(t){
     for(let i=0;i<5;i++){const a=state.time*7+i*1.7;ctx.beginPath();ctx.moveTo(4,-66);ctx.lineTo(4+Math.cos(a)*15,-66+Math.sin(a)*11);ctx.stroke();}
   }
 
-  // rótulo + vida + tempo/recarga
+  // rótulo + vida + tempo/recarga (full; overlay nas partes)
+  if(part==="full"){
   const nearTurret=player&&equipmentDistance(player,"turret",t)<=TURRET_USE_RADIUS;
   const label=mini?"MINITORRETA":rechargeT>0?(nearTurret?"TORRETA RECARREGANDO "+Math.ceil(rechargeT)+"s":"TORRETA"):t.occupant&&!t.occupant.isPlayer?"TORRETA · "+(t.occupant.name||"EM USO"):"TORRETA";
   const labelY=t.occupant&&!mini?-132:-122;
@@ -1906,25 +2134,26 @@ function drawTurret(t){
   ctx.fillStyle=warning?"#ffb35c":"#fff";ctx.fillText(label,0,labelY);
   ctx.fillStyle="rgba(0,0,0,.68)";rr(ctx,-52,labelY+9,104,8,4);ctx.fill();
   ctx.fillStyle=frac>0.4?"#51ff8a":"#ff5c5c";rr(ctx,-51,labelY+10,102*frac,6,3);ctx.fill();
+  }
   ctx.restore();
 }
 /* Pose de uma perna do mecha (função pura, testável/prévia): fase vem
    da velocidade real (updateVehicles), pé plantado não desliza e o pé
    em balanço levanta. i=0 perna de trás (escura), i=1 da frente. */
-function mechaLegPose(v,i){
+function mechaLegPose(v,i,out){
   const dir=v.facing||1,phase=v.phase||0;
-  const hip={x:i?9:-9,y:10};
+  const hip=out?out.hip:{x:0,y:0};hip.x=i?9:-9;hip.y=10;
   const amp=v.onGround?clamp(Math.abs(v.vx||0)/170,0,1):0;
-  let foot;
+  const foot=out?out.foot:{x:0,y:0};
   if(!v.onGround){
     // no ar: pernas recolhidas, prontas para o pouso pesado
-    foot=i?{x:16,y:34}:{x:-18,y:29};
+    foot.x=i?16:-18;foot.y=i?34:29;
   }else{
     const ph=phase+i*Math.PI;
     const swingX=hip.x+Math.sin(ph)*21;
     const idleX=i?21:-21;
     const lift=13*Math.pow(Math.max(0,Math.cos(ph)*Math.sign(v.vx||1)),1.1)*amp;
-    foot={x:lerp(idleX,swingX,amp),y:42-lift};
+    foot.x=lerp(idleX,swingX,amp);foot.y=42-lift;
   }
   // joelho por IK de dois ossos, sempre dobrando para a frente
   const L1=25,L2=25;
@@ -1934,10 +2163,20 @@ function mechaLegPose(v,i){
   if(d>maxD){dx*=maxD/d;dy*=maxD/d;d=maxD;}
   const a=(L1*L1-L2*L2+d*d)/(2*d),h=Math.sqrt(Math.max(0,L1*L1-a*a));
   const mx=hip.x+dx*a/d,my=hip.y+dy*a/d;
-  const knee={x:mx+dir*h*Math.abs(dy)/d,y:my-h*Math.abs(dx)/d*0.35};
-  return {hip,knee,ankle:{x:hip.x+dx,y:hip.y+dy},foot,amp};
+  const knee=out?out.knee:{x:0,y:0};
+  knee.x=mx+dir*h*Math.abs(dy)/d;knee.y=my-h*Math.abs(dx)/d*0.35;
+  const ankle=out?out.ankle:{x:0,y:0};
+  ankle.x=hip.x+dx;ankle.y=hip.y+dy;
+  if(out){out.amp=amp;return out;}
+  return {hip,knee,ankle,foot,amp};
 }
-function drawVehicle(v){
+/* part: "full" ou parte assável ("hull"|"barrel"|"plate"|"wreck").
+   Pernas/garra/para-brisa/capota são overlay primitivo (fase, balanço
+   e abertura contínuos sem bake); rótulo/vida/fumaça/faísca/fogo/
+   clarão/anel idem. Casco assado sem bob/lean — viram transform da
+   parte na hora de desenhar. */
+function drawVehicleVector(v,part,angleOverride){
+  part=part||"full";
   const dir=v.facing||1;
   const poly=(pts,fill,stroke,lw)=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||2.2;ctx.lineJoin="round";ctx.stroke();}};
   const bolt=(x,y,r)=>{ctx.fillStyle="#dbeafe";ctx.beginPath();ctx.arc(x,y,r||2.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle="rgba(10,7,22,.65)";ctx.lineWidth=1;ctx.stroke();};
@@ -1956,21 +2195,121 @@ function drawVehicle(v){
   };
   ctx.save();ctx.translate(v.x,v.y);
   if(!v.active){
-    // destroço aguardando respawn (30s): casco tombado, fumaça e contagem
-    ctx.fillStyle="rgba(0,0,0,0.4)";ctx.beginPath();ctx.ellipse(0,44,72,9,0,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle="#23202b";ctx.lineWidth=12;ctx.lineCap="round";
-    ctx.beginPath();ctx.moveTo(-14,18);ctx.lineTo(-44,40);ctx.moveTo(16,18);ctx.lineTo(48,38);ctx.stroke();
-    poly([[-52,42],[-40,8],[-8,-4],[34,2],[54,26],[48,42]],"#2a2432","#ff8a5c",2.6);
-    poly([[-30,10],[6,-12],[30,4],[12,18],[-18,20]],"#1c1826","rgba(255,179,92,.7)",2);
-    ctx.strokeStyle="#3a3548";ctx.lineWidth=9;
-    ctx.beginPath();ctx.moveTo(24,2);ctx.lineTo(66,26);ctx.stroke();
+    if(part!=="full"&&part!=="wreck"){ctx.restore();return;}
+    // Destroço reconhecível (privado.8): o MESMO mecha tombado —
+    // cabine aberta esmagada e inclinada, encosto, placa "01", mochila
+    // com escapamentos, perna dobrada embaixo, outra perna/pé soltos
+    // ao lado, braço-canhão caído na frente e garra retorcida.
+    ctx.lineJoin="round";ctx.lineCap="round";
+    ctx.fillStyle="rgba(0,0,0,0.42)";ctx.beginPath();ctx.ellipse(0,46,84,10,0,0,6.29);ctx.fill();
+    ctx.fillStyle="rgba(10,6,4,0.4)";ctx.beginPath();ctx.ellipse(-4,43,58,7,0,0,6.29);ctx.fill();
+    // perna solta à direita: canela + pé mecânico deitado
+    ctx.strokeStyle="#1a2436";ctx.lineWidth=13;
+    ctx.beginPath();ctx.moveTo(44,30);ctx.lineTo(72,40);ctx.stroke();
+    ctx.strokeStyle="#c85a16";ctx.lineWidth=9;
+    ctx.beginPath();ctx.moveTo(44,30);ctx.lineTo(72,40);ctx.stroke();
+    ctx.fillStyle="#263856";ctx.strokeStyle="#ffb35c";ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.arc(44,30,8,0,6.29);ctx.fill();ctx.stroke();bolt(44,30,2.4);
+    poly([[66,44],[70,34],[88,34],[96,42],[96,46]],"#2b3d5f","#ffb35c",2.2);
+    bolt(86,40,1.8);
+    // braço-canhão caído na frente (ombro, cano, freio de boca)
+    ctx.save();ctx.translate(34,30);ctx.rotate(0.16);
+    poly([[-16,-13],[12,-15],[18,0],[6,13],[-14,11]],"#e86a17","#ffb35c",2.5);
+    ctx.fillStyle="#0b1020";ctx.strokeStyle="#5b7186";ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.arc(4,-5,5.4,0,6.29);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#1f2937";ctx.strokeStyle="#dbeafe";ctx.lineWidth=2;
+    rr(ctx,14,-6,52,12,6);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#475569";rr(ctx,20,-9,28,18,6);ctx.fill();ctx.stroke();
+    ctx.strokeStyle="#0b1020";ctx.lineWidth=3;
+    for(let x=26;x<=44;x+=6){ctx.beginPath();ctx.moveTo(x,-9);ctx.lineTo(x,9);ctx.stroke();}
+    ctx.fillStyle="#111827";rr(ctx,52,-10,16,20,5);ctx.fill();
+    ctx.strokeStyle="#dbeafe";ctx.lineWidth=1.7;rr(ctx,52,-10,16,20,5);ctx.stroke();
+    ctx.fillStyle="#020617";rr(ctx,57,-5,4,10,2);ctx.fill();rr(ctx,63,-5,4,10,2);ctx.fill();
+    ctx.restore();
+    // garra retorcida à esquerda
+    ctx.strokeStyle="#263856";ctx.lineWidth=10;
+    ctx.beginPath();ctx.moveTo(-38,6);ctx.lineTo(-62,24);ctx.stroke();
+    ctx.strokeStyle="#8a4515";ctx.lineWidth=7;
+    ctx.beginPath();ctx.moveTo(-62,24);ctx.lineTo(-70,40);ctx.stroke();
+    ctx.strokeStyle="#cbd5e1";ctx.lineWidth=3.4;
+    for(const s of[-1,0,1]){
+      ctx.beginPath();ctx.moveTo(-70,40);
+      ctx.lineTo(-70+s*8,50-Math.abs(s)*3);ctx.stroke();
+    }
+    // perna dobrada embaixo do casco
+    ctx.strokeStyle="#1a2436";ctx.lineWidth=14;
+    ctx.beginPath();ctx.moveTo(-16,16);ctx.lineTo(-34,36);ctx.lineTo(-12,44);ctx.stroke();
+    ctx.strokeStyle="#7a3c14";ctx.lineWidth=10;
+    ctx.beginPath();ctx.moveTo(-16,16);ctx.lineTo(-34,36);ctx.lineTo(-12,44);ctx.stroke();
+    ctx.fillStyle="#263856";ctx.strokeStyle="#ffb35c";ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.arc(-34,36,8,0,6.29);ctx.fill();ctx.stroke();bolt(-34,36,2.4);
+    poly([[-24,46],[-20,38],[2,38],[10,44],[10,47]],"#1c2942","#ffb35c",2.1);
+    // casco/cabine tombados (inclinação de queda)
+    ctx.save();ctx.translate(-4,8);ctx.rotate(-0.13);
+    // mochila com escapamentos e caixa MUN
+    poly([[-54,-30],[-36,-38],[-32,6],[-52,12]],"#1d2c49","#ffb35c",2.4);
+    ctx.fillStyle="#0f172a";ctx.strokeStyle="#94a3b8";ctx.lineWidth=2;
+    for(const ey of[-28,-16]){rr(ctx,-60,ey,14,8,3);ctx.fill();ctx.stroke();}
+    ctx.fillStyle="#3f2d16";ctx.strokeStyle="#ffd76a";ctx.lineWidth=2;
+    rr(ctx,-52,-6,24,19,4);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#ffd76a";ctx.font="900 8px system-ui";ctx.textAlign="center";
+    ctx.fillText("MUN",-40,6);
+    // antena entortada, farol apagado
+    ctx.strokeStyle="#cbd5e1";ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-44,-36);ctx.lineTo(-58,-58);ctx.lineTo(-50,-66);ctx.stroke();
+    ctx.fillStyle="#3a3548";ctx.beginPath();ctx.arc(-50,-67,4.2,0,6.29);ctx.fill();
+    // quadril blindado rachado + faixa de aviso
+    poly([[-38,0],[38,0],[31,21],[-31,21]],"#263856","#ffb35c",2.6);
+    poly([[-31,2],[31,2],[27,12],[-27,12]],"#c85a16","rgba(219,234,254,.5)",1.6);
+    ctx.strokeStyle="rgba(5,3,10,.9)";ctx.lineWidth=2.3;
+    ctx.beginPath();ctx.moveTo(-6,1);ctx.lineTo(2,10);ctx.lineTo(-4,20);ctx.stroke();
+    bolt(-24,7);bolt(24,7);
+    // encosto alto torto + assento esmagado (cabine aberta reconhecível)
+    ctx.save();ctx.translate(-34,-24);ctx.rotate(0.18);
+    ctx.fillStyle="#17233d";ctx.strokeStyle="#ffb35c";ctx.lineWidth=2.6;
+    rr(ctx,-10,-30,20,58,10);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#243656";rr(ctx,-7,-26,14,28,7);ctx.fill();
+    ctx.fillStyle="#0f172a";rr(ctx,-8,-8,16,7,3);ctx.fill();rr(ctx,-8,8,16,7,3);ctx.fill();
+    ctx.restore();
+    ctx.fillStyle="#1e2b47";ctx.strokeStyle="#ffb35c";ctx.lineWidth=2.4;
+    rr(ctx,-34,-4,70,13,6);ctx.fill();ctx.stroke();
+    // blindagens laterais amassadas + placa 01
+    poly([[16,-6],[48,-6],[52,13],[22,17]],"#c85a16","#ffb35c",2.5);
+    poly([[-16,-6],[-44,-6],[-46,13],[-20,17]],"#8a4515","#ffb35c",2.5);
+    ctx.fillStyle="#ffd76a";ctx.font="900 11px system-ui";ctx.textAlign="center";
+    ctx.fillText("01",36,9);
+    bolt(24,1);bolt(-28,1);
+    // painel quebrado com tela rachada
+    poly([[20,-18],[46,-14],[48,2],[24,4]],"#14213c","#ffb35c",2.3);
+    ctx.fillStyle="#06202b";ctx.strokeStyle="#5b7186";ctx.lineWidth=1.7;
+    rr(ctx,27,-13,17,11,3);ctx.fill();ctx.stroke();
+    ctx.strokeStyle="rgba(219,234,254,.85)";ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.moveTo(29,-11);ctx.lineTo(35,-6);ctx.lineTo(31,-3);ctx.stroke();
+    // para-brisa estilhaçado caído sobre a cabine
+    poly([[34,-38],[52,-14],[52,0],[38,-6]],"rgba(125,243,255,0.16)","#7df3ff",2);
+    ctx.strokeStyle="rgba(255,255,255,0.65)";ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.moveTo(40,-32);ctx.lineTo(46,-16);ctx.lineTo(40,-8);ctx.stroke();
+    ctx.restore();
+    // cabos e destroços pequenos
+    ctx.strokeStyle="#0b1020";ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(-30,-18);ctx.quadraticCurveTo(2,2,30,24);ctx.stroke();
+    ctx.strokeStyle="#ffd76a";ctx.lineWidth=1.8;ctx.setLineDash([4,5]);
+    ctx.beginPath();ctx.moveTo(-30,-18);ctx.quadraticCurveTo(2,2,30,24);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle="#475569";
+    for(const q of[[-86,42],[-78,36],[88,48],[-52,46],[58,48]]){
+      ctx.beginPath();ctx.moveTo(q[0]-6,q[1]+4);ctx.lineTo(q[0],q[1]-5);
+      ctx.lineTo(q[0]+7,q[1]+4);ctx.closePath();ctx.fill();
+    }
+    if(part==="full"){
     ctx.strokeStyle="#ffd76a";ctx.lineWidth=2;
-    for(let i=0;i<5;i++){const a=state.time*7+i*1.6;ctx.beginPath();ctx.moveTo(2,-6);ctx.lineTo(2+Math.cos(a)*17,-6+Math.sin(a)*11);ctx.stroke();}
+    for(let i=0;i<5;i++){const a=state.time*7+i*1.6;ctx.beginPath();ctx.moveTo(-6,-24);ctx.lineTo(-6+Math.cos(a)*17,-24+Math.sin(a)*11);ctx.stroke();}
     for(let i=0;i<5;i++){const ph=(state.time*.5+i*.21)%1;
       ctx.fillStyle="rgba(35,35,48,"+(0.45*(1-ph))+")";
-      ctx.beginPath();ctx.arc(-8+i*9+Math.sin(state.time*2+i)*4,-16-ph*50,8+ph*15,0,Math.PI*2);ctx.fill();}
+      ctx.beginPath();ctx.arc(-16+i*9+Math.sin(state.time*2+i)*4,-42-ph*48,8+ph*15,0,Math.PI*2);ctx.fill();}
     const nearWreck=player&&equipmentDistance(player,"vehicle",v)<=MECHA_USE_RADIUS;
-    labelBar(nearWreck?"MECHA DESTRUÍDO · "+Math.max(0,Math.ceil(v.respawnT||0))+"s":"MECHA",-78,"#ff8a5c",0,null,"#ff8a5c");
+    labelBar(nearWreck?"MECHA DESTRUÍDO · "+Math.max(0,Math.ceil(v.respawnT||0))+"s":"MECHA",-112,"#ff8a5c",0,null,"#ff8a5c");
+    }
     ctx.restore();
     return;
   }
@@ -1986,8 +2325,10 @@ function drawVehicle(v){
     :clamp((v.vy||0)*0.004,-2,3);
   const lean=clamp((v.vx||0)*0.00032,-0.055,0.055);
   const open=clamp(Math.max(v.enterT||0,v.exitT||0)/0.5,0,1); // capota abrindo/fechando
+  if(part==="full"){
   ctx.fillStyle="rgba(0,0,0,0.38)";
   ctx.beginPath();ctx.ellipse(0,45,v.onGround?68:54,9,0,0,Math.PI*2);ctx.fill();
+  }
 
   const drawLeg=(i,inHull)=>{
     // perna da frente é desenhada sobre o casco inclinado, mas o pé
@@ -2024,12 +2365,13 @@ function drawVehicle(v){
     bolt(fx+dir*9,fy-4.5,1.8);
     if(inHull)ctx.restore();
   };
-  drawLeg(0,false);
+  if(part==="full")drawLeg(0,false);
 
   // casco (balanço da passada + inclinação), sem mover os pés plantados
   ctx.save();ctx.translate(0,12+bob);ctx.rotate(lean);ctx.translate(0,-12);
 
-  // braço de trás com garra, balançando contra a passada
+  // braço de trás com garra, balançando contra a passada (full/overlay)
+  if(part==="full"){
   const clawSwing=Math.sin((v.phase||0)+Math.PI)*9*amp;
   ctx.strokeStyle="#263856";ctx.lineWidth=11;ctx.lineCap="round";
   ctx.beginPath();ctx.moveTo(-dir*30,-24);ctx.lineTo(-dir*42,-2+clawSwing*0.4);ctx.stroke();
@@ -2042,7 +2384,10 @@ function drawVehicle(v){
     ctx.beginPath();ctx.moveTo(-dir*38,16+clawSwing);
     ctx.lineTo(-dir*38+dir*s*7,27+clawSwing-Math.abs(s)*3);ctx.stroke();
   }
+  } // fim garra
 
+  const c=mechaCannon(v),px=c.pivot.x-v.x,py=c.pivot.y-v.y;
+  if(part==="full"||part==="hull"){
   // mochila: escapamentos, caixa de munição, antena com farol de estado
   poly([[-dir*52,-34],[-dir*34,-40],[-dir*30,4],[-dir*50,10]],"#1d2c49",accent,2.4);
   ctx.fillStyle="#0f172a";ctx.strokeStyle="#94a3b8";ctx.lineWidth=2;
@@ -2056,7 +2401,7 @@ function drawVehicle(v){
   ctx.strokeStyle="#cbd5e1";ctx.lineWidth=3;ctx.lineCap="round";
   ctx.beginPath();ctx.moveTo(-dir*44,-38);ctx.lineTo(-dir*52,-70);ctx.stroke();
   ctx.fillStyle=status;ctx.beginPath();ctx.arc(-dir*52,-73,4.6,0,Math.PI*2);ctx.fill();
-  if(warning||rechargeT>0){
+  if(part==="full"&&(warning||rechargeT>0)){
     ctx.strokeStyle=status;ctx.globalAlpha=.35+.3*Math.abs(Math.sin(state.time*8));ctx.lineWidth=3;
     ctx.beginPath();ctx.arc(-dir*52,-73,11+3*Math.sin(state.time*8),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
   }
@@ -2101,7 +2446,9 @@ function drawVehicle(v){
   ctx.beginPath();ctx.arc(dir*34,1,5.4,0,Math.PI*2);ctx.fill();ctx.stroke();
   ctx.fillStyle=status;
   ctx.beginPath();ctx.arc(dir*16,-8,2,0,Math.PI*2);ctx.arc(dir*34,1,2,0,Math.PI*2);ctx.fill();
-  // para-brisa blindado inclinado + arco da capota (abre ao entrar/sair)
+  // para-brisa blindado inclinado + arco da capota (abre ao entrar/sair;
+  // full aqui, overlay primitivo no caminho de partes)
+  if(part==="full"){
   poly([[dir*36,-42-open*12],[dir*52,-14],[dir*52,2],[dir*38,-4]],
     "rgba(125,243,255,0.20)","#7df3ff",2.2);
   ctx.strokeStyle="rgba(255,255,255,0.55)";ctx.lineWidth=2.4;ctx.lineCap="round";
@@ -2112,6 +2459,7 @@ function drawVehicle(v){
   ctx.strokeStyle=accent;ctx.lineWidth=2.2;
   ctx.beginPath();ctx.moveTo(-dir*36,-52);
   ctx.quadraticCurveTo(0,-78-open*16,dir*40,-44-open*12);ctx.stroke();
+  } // fim para-brisa/capota
   // sensor frontal e faróis do casco
   ctx.fillStyle="#0b1020";ctx.strokeStyle="#7df3ff";ctx.lineWidth=2;
   ctx.beginPath();ctx.arc(dir*44,-22,6.4,0,Math.PI*2);ctx.fill();ctx.stroke();
@@ -2119,10 +2467,9 @@ function drawVehicle(v){
   ctx.fillStyle="#ffe9a3";
   ctx.beginPath();ctx.arc(dir*50,10,3.6,0,Math.PI*2);ctx.arc(-dir*44,10,3.2,0,Math.PI*2);ctx.fill();
 
-  drawLeg(1,true);
+  if(part==="full")drawLeg(1,true);
 
   // braço-canhão: ombro blindado, pistão, carcaça e cano seguindo a mira
-  const c=mechaCannon(v),px=c.pivot.x-v.x,py=c.pivot.y-v.y;
   ctx.strokeStyle="#263856";ctx.lineWidth=13;ctx.lineCap="round";
   ctx.beginPath();ctx.moveTo(dir*22,-12);ctx.lineTo(px,py);ctx.stroke();
   ctx.strokeStyle="#cbd5e1";ctx.lineWidth=4;
@@ -2133,8 +2480,11 @@ function drawVehicle(v){
   ctx.strokeStyle="#ffd76a";ctx.lineWidth=2;ctx.setLineDash([4,5]);
   ctx.beginPath();ctx.moveTo(-dir*38,-2);ctx.quadraticCurveTo(0,16,px-dir*8,py+12);ctx.stroke();
   ctx.setLineDash([]);
-  const recoil=(v.recoilT||0)>0?Math.min(1,v.recoilT/0.16)*9:0;
-  ctx.save();ctx.translate(px,py);ctx.rotate(c.angle);ctx.translate(-recoil,0);
+  } // fim hull (mochila/quadril/cabine/painel/braço/cinta)
+  const recoil=part==="full"&&((v.recoilT||0)>0)?Math.min(1,v.recoilT/0.16)*9:0;
+  if(part==="full"||part==="barrel"){
+  ctx.save();ctx.translate(px,py);
+  ctx.rotate(angleOverride!=null?angleOverride:c.angle);ctx.translate(-recoil,0);
   ctx.fillStyle="#1f2937";ctx.strokeStyle="#dbeafe";ctx.lineWidth=2;
   rr(ctx,10,-7,56,14,6);ctx.fill();ctx.stroke(); // cano
   ctx.fillStyle="#475569";rr(ctx,16,-10,30,20,6);ctx.fill();ctx.stroke(); // aletas
@@ -2143,7 +2493,7 @@ function drawVehicle(v){
   ctx.fillStyle="#111827";rr(ctx,52,-11,16,22,5);ctx.fill();ctx.stroke(); // freio de boca
   ctx.fillStyle="#020617";rr(ctx,57,-6,4,12,2);ctx.fill();rr(ctx,63,-6,4,12,2);ctx.fill();
   ctx.fillStyle="#ffd76a";ctx.beginPath();ctx.arc(66,0,4.4,0,Math.PI*2);ctx.fill();
-  if((v.muzzleT||0)>0){
+  if(part==="full"&&(v.muzzleT||0)>0){
     const fl=34+Math.sin(state.time*95)*8;
     ctx.fillStyle="rgba(255,138,42,.8)";ctx.beginPath();ctx.arc(72,0,14,0,Math.PI*2);ctx.fill();
     ctx.fillStyle="rgba(255,224,140,.98)";
@@ -2152,6 +2502,8 @@ function drawVehicle(v){
     ctx.beginPath();ctx.moveTo(68,-4.4);ctx.lineTo(66+fl*.62,0);ctx.lineTo(68,4.4);ctx.closePath();ctx.fill();
   }
   ctx.restore();
+  } // fim barrel
+  if(part==="full"||part==="plate"){
   // ombreira sobre a culatra, com olho-sensor
   poly([[px-dir*17,py-16],[px+dir*13,py-18],[px+dir*19,py-2],[px+dir*8,py+12],[px-dir*14,py+10]],
     "#e86a17",accent,2.6);
@@ -2161,6 +2513,8 @@ function drawVehicle(v){
   ctx.beginPath();ctx.arc(px+dir*4,py-6,5.6,0,Math.PI*2);ctx.fill();ctx.stroke();
   ctx.fillStyle=status;ctx.beginPath();ctx.arc(px+dir*4,py-6,2.7,0,Math.PI*2);ctx.fill();
   bolt(px-dir*9,py+6);bolt(px+dir*11,py+6);
+  } // fim plate
+  if(part==="hull"||part==="full"){
 
   // dano progressivo: rachaduras, faíscas, fumaça e fogo
   if(frac<0.72){
@@ -2171,7 +2525,7 @@ function drawVehicle(v){
     ctx.fillStyle="rgba(10,6,4,0.35)";
     ctx.beginPath();ctx.ellipse(dir*34,8,13,8,0.4,0,Math.PI*2);ctx.fill();
   }
-  if(frac<0.48){
+  if(part==="full"&&frac<0.48){
     for(let i=0;i<4;i++){
       const ph=(state.time*.55+i*.23)%1,sx=-dir*36+i*6+Math.sin(state.time*2+i)*4,sy=-44-ph*44;
       ctx.fillStyle="rgba(40,40,52,"+(0.42*(1-ph))+")";
@@ -2181,32 +2535,834 @@ function drawVehicle(v){
     for(let i=0;i<5;i++){const a=state.time*7+i*1.7;
       ctx.beginPath();ctx.moveTo(dir*30,4);ctx.lineTo(dir*30+Math.cos(a)*15,4+Math.sin(a)*11);ctx.stroke();}
   }
-  if(frac<0.28){
+  if(part==="full"&&frac<0.28){
     const fl=10+Math.sin(state.time*17)*4;
     ctx.fillStyle="rgba(255,110,30,0.85)";
     ctx.beginPath();ctx.moveTo(-dir*44,-34);ctx.lineTo(-dir*38,-34-fl);ctx.lineTo(-dir*31,-32);ctx.closePath();ctx.fill();
     ctx.fillStyle="rgba(255,214,110,0.95)";
     ctx.beginPath();ctx.moveTo(-dir*41,-34);ctx.lineTo(-dir*38,-34-fl*0.6);ctx.lineTo(-dir*34,-33);ctx.closePath();ctx.fill();
   }
+  } // fim dano (rachaduras no hull; fumaça/fogo no overlay)
   ctx.restore(); // fim do casco inclinado
 
   // rótulo curto + vida: tempo/recarga moram na pílula do canto e no
   // prompt junto do equipamento; sem texto de uso sobre o mecha
+  if(part==="full"){
   const nearMecha=player&&equipmentDistance(player,"vehicle",v)<=MECHA_USE_RADIUS;
   const label=rechargeT>0?(nearMecha?"MECHA RECARREGANDO "+Math.ceil(rechargeT)+"s":"MECHA")
     :v.occupant&&!v.occupant.isPlayer?"MECHA · "+(v.occupant.name||"PILOTO")
     :"MECHA";
   labelBar(label,-104,accent,frac,null,"#ffb35c");
+  }
   ctx.restore();
 }
+
+/* Equipamentos sem bake/upload em gameplay (privado.3).
+   O privado.2 assava o equipamento INTEIRO com chave contendo tempo
+   (fumaça/pisca), timer (recarga/respawn), nome do ocupante, vida
+   contínua, recuo/clarão e escala por LOD de zoom: em combate era
+   bake+upload perpétuo. Agora:
+   - escala FIXA por qualidade (sem LOD/zoom): 1,4 qualidade / 1,1
+     desempenho, perto do antigo "normal" (1,3/1,05);
+   - o vetor aprovado é decomposto em PARTES assáveis de chave finita
+     e sem tempo/timer/nome/distância: torreta body/head (direção ×
+     estado livre/ocupado/recarga/aviso-pisca × banda de dano × mini),
+     cano em 48 ângulos, destroço; mecha hull (facing × estado × banda
+     de dano), cano em 48 ângulos, ombreira, destroço;
+   - tudo que é dinâmico/contínuo vira OVERLAY primitivo/texto na hora
+     de desenhar (sem bake): rótulo+tempo, barra de vida, fumaça,
+     faíscas, fogo, clarão, recuo (offset), anel de aviso, sombra,
+     pernas/garra do mecha (fase contínua), para-brisa/capota
+     (abertura contínua), bob/lean (transform da parte hull);
+   - preloadEquipmentForGL() assa sincronicamente o working set atual
+     + todos os estados prováveis acima (210 partes, teto de cache
+     24MB) e liga a flag interna: depois disso — ou com
+     SaltoGL.gameplayLock ligado fora da janela de preload — miss de
+     parte NUNCA assa: retorna a parte stale do mesmo slot (ou null
+     se nem stale existe, p/ a cena GL pular; no Canvas, desenha a
+     parte vetorial sem assar). Sem preload e sem lock (warmup/Canvas
+     frio) o bake sob demanda continua, respeitando _spriteBakeBudget.
+   Contrato p/ a cena GL (equipmentSpriteForGL):
+     spr.sequence — itens NA ORDEM de desenho, consumir na hora
+       (arrays/objetos reutilizados, válidos até a próxima chamada):
+       {kind:"part",key,entry,glX,glY,w,h,rot,stale}
+         desenhar quad da textura de entry.canvas (chave "equip|"+key)
+         em (obj.x+glX, obj.y+glY, w, h) com rot (rad, centro do quad);
+       {kind:"prim",type,...} primitivas em coordenadas de MUNDO:
+         line{x1,y1,x2,y2,width,color,alpha}
+         circle{x,y,r,fill,stroke,width,alpha}
+         ellipse{x,y,rx,ry,fill,alpha}  ring{x,y,rx,ry,width,color,alpha}
+         poly{points:[[x,y],...],pointCount,fill,stroke,width,alpha}
+         roundRect{x,y,w,h,r,fill,stroke,width,alpha}
+         rect{x,y,w,h,fill,alpha}
+         text{text,x,y,size,weight,color,align,alpha}
+     spr.parts — só as partes (mesmos objetos da sequence);
+     spr.overlayBack/Mid/Front — só as primitivas, por camada;
+     spr.entry/spr.key — compat: primeira parte / assinatura.
+   preloadEquipmentForGL() retorna stats com entries:[{key,slot,entry}]
+   p/ a cena subir TODAS as texturas na janela de preload. */
+const equipmentSpriteCache=makeLru(700,24*1024*1024);
+const _equipStale={};
+const _equipStats={bake:0,hit:0,stale:0,lockedMiss:0,preloadBake:0};
+let _equipPreloading=false,_equipPreloadSig="",_equipPreloadStats=null;
+function _equipmentScale(){
+  return settings.quality==="performance"?1.1:1.4;
+}
+function _equipQualitySig(){
+  return settings.quality==="performance"?"p":"q";
+}
+function _equipmentLocked(){
+  if(_equipPreloading)return false;
+  if(_equipPreloadSig&&_equipPreloadSig===_equipQualitySig())return true;
+  const gl=typeof window!=="undefined"?window.SaltoGL:null;
+  return !!(gl&&gl.gameplayLock&&!gl.preloadMode);
+}
+function equipmentCacheStats(){
+  return {entries:equipmentSpriteCache.size,bytes:equipmentSpriteCache.bytes,
+    bake:_equipStats.bake,hit:_equipStats.hit,stale:_equipStats.stale,
+    lockedMiss:_equipStats.lockedMiss,locked:_equipmentLocked(),
+    preloadDone:!!(_equipPreloadSig&&_equipPreloadSig===_equipQualitySig()),
+    scale:_equipmentScale(),quality:settings.quality};
+}
+/* estado assável: 0 livre, 1 ocupado, 2 recarregando,
+   3 aviso (pisca vermelho), 4 aviso (pisca amarelo) */
+function _equipStateOf(obj,warnTime){
+  if((obj.rechargeT||0)>0)return 2;
+  if(obj.occupant){
+    const useT=obj.useT==null?warnTime+1:obj.useT;
+    if(useT<=warnTime)return Math.sin(state.time*11)>0?3:4;
+    return 1;
+  }
+  return 0;
+}
+function _equipDmgBand(frac){return frac>=0.72?0:frac>=0.48?1:2;}
+function _angleBucket(a){
+  const b=Math.round((a||0)/(Math.PI*2)*48)%48;
+  return b<0?b+48:b;
+}
+function _barrelBounds(cache,bucket,x0,x1,halfH){
+  let b=cache[bucket];
+  if(b)return b;
+  const a=bucket*(Math.PI*2/48),cos=Math.cos(a),sin=Math.sin(a);
+  let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+  const xs=[x0,x1],ys=[-halfH,halfH];
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+    const x=xs[i]*cos-ys[j]*sin,y=xs[i]*sin+ys[j]*cos;
+    if(x<minX)minX=x;if(x>maxX)maxX=x;
+    if(y<minY)minY=y;if(y>maxY)maxY=y;
+  }
+  b={x:Math.floor(minX)-2,y:Math.floor(minY)-2,
+     w:Math.ceil(maxX-minX)+4,h:Math.ceil(maxY-minY)+4};
+  cache[bucket]=b;return b;
+}
+const _turretBarrelBounds=new Array(48),_mechaBarrelBounds=new Array(48);
+const _B={
+  tBody:{x:-78,y:-118,w:156,h:130},tHead:{x:-38,y:-108,w:76,h:62},
+  tBodyMini:{x:-46,y:-69,w:92,h:76},tHeadMini:{x:-23,y:-63,w:46,h:37},
+  tWreck:{x:-88,y:-92,w:176,h:100},
+  mHull:{x:-72,y:-98,w:144,h:124},mWreck:{x:-98,y:-82,w:196,h:134},
+};
+function _mPlateBounds(dir){return dir>0?{x:18,y:-50,w:40,h:34}:{x:-58,y:-50,w:40,h:34};}
+const _mPlateBoundsR=_mPlateBounds(1),_mPlateBoundsL=_mPlateBounds(-1);
+/* objetos sintéticos p/ assar partes (origem local, sem timers/nomes) */
+const _BAND_FRAC=[0.9,0.6,0.35];
+function _synthTurret(dir,st,dmg,mini){
+  return {x:0,y:0,active:true,mini:!!mini,angle:dir>0?0:Math.PI,
+    hp:260*_BAND_FRAC[dmg],maxHp:260,
+    occupant:(st===1||st>=3)?{facing:dir,name:""}:null,
+    useT:st>=3?3:20,rechargeT:st===2?10:0,respawnT:10,
+    muzzleT:0,recoilT:0};
+}
+function _synthMecha(dir,st,dmg){
+  return {x:0,y:0,active:true,kind:"mecha",facing:dir,angle:0,
+    vx:0,vy:0,phase:0,onGround:true,hp:MECHA_HP*_BAND_FRAC[dmg],
+    maxHp:MECHA_HP,occupant:(st===1||st>=3)?{facing:dir,name:""}:null,
+    useT:st>=3?3:MECHA_USE_TIME,rechargeT:st===2?10:0,respawnT:10,
+    muzzleT:0,recoilT:0,enterT:0,exitT:0,landT:0};
+}
+function _bakePart(key,slot,bounds,drawFn,blinkState){
+  const S=_equipmentScale();
+  const cv=makeCanvas(bounds.w*S,bounds.h*S),g=cv.getContext("2d");
+  g.imageSmoothingEnabled=true;
+  g.translate(-bounds.x*S,-bounds.y*S);g.scale(S,S);
+  const prevCtx=ctx,prevTime=state.time;
+  ctx=g;
+  /* tempo fixo por estado de pisca: parte não depende do relógio */
+  state.time=blinkState===3?0.1:blinkState===4?0.4:0;
+  try{drawFn();}finally{ctx=prevCtx;state.time=prevTime;}
+  const entry={canvas:cv,x:bounds.x,y:bounds.y,w:bounds.w,h:bounds.h,
+    _bounds:bounds,_pinnedUntil:perfStats.frames+2};
+  equipmentSpriteCache.set(key,entry,canvasBytes(cv));
+  _equipStale[slot]=entry;
+  _equipStats.bake++;perfStats.equipmentBake++;
+  if(_equipPreloading)_equipStats.preloadBake++;
+  return entry;
+}
+function _ensurePart(slot,key,bounds,drawFn,blinkState){
+  let entry=equipmentSpriteCache.get(key);
+  if(entry){
+    entry._pinnedUntil=perfStats.frames+2;
+    _equipStale[slot]=entry;_equipStats.hit++;perfStats.equipmentHit++;
+    return entry;
+  }
+  if(_equipmentLocked()){
+    _equipStats.lockedMiss++;
+    return null;
+  }
+  if(!_equipPreloading&&typeof _spriteBakeBudget!=="undefined"){
+    if(_spriteBakeBudget<=0)return null;
+    _spriteBakeBudget--;
+  }
+  return _bakePart(key,slot,bounds,drawFn,blinkState);
+}
+/* ---- pools de partes/primitivas (sem alocação no hot path) ---- */
+const _partPool=[],_primPool=[];
+let _partCount=0,_primCount=0;
+const _spr={entry:null,key:"",parts:[],sequence:[],overlayBack:[],
+  overlayMid:[],overlayFront:[],stale:false,misses:0};
+let _curOverlay=null;
+function _nextPart(){
+  let p=_partPool[_partCount];
+  if(!p){p={kind:"part"};_partPool[_partCount]=p;}
+  _partCount++;return p;
+}
+function _prim(type){
+  let p=_primPool[_primCount];
+  if(!p){p={kind:"prim",points:[]};_primPool[_primCount]=p;}
+  _primCount++;
+  p.type=type;p.x=0;p.y=0;p.w=0;p.h=0;p.r=0;p.rx=0;p.ry=0;
+  p.x1=0;p.y1=0;p.x2=0;p.y2=0;p.width=1;p.color=null;p.fill=null;
+  p.stroke=null;p.alpha=1;p.text="";p.size=11;p.weight=900;
+  p.align="center";p.pointCount=0;
+  _spr.sequence.push(p);
+  if(_curOverlay)_curOverlay.push(p);
+  return p;
+}
+/* transform corrente p/ primitivas: mode 0 identidade×escala,
+   1 casco do mecha (bob/lean), 2 perna da frente (lean+bob) */
+let _xfMode=0,_xfScale=1,_xfBob=0,_xfCos=1,_xfSin=0,_tx=0,_ty=0;
+function _xf(x,y){
+  if(_xfMode===0){_tx=x*_xfScale;_ty=y*_xfScale;return;}
+  const py=12+_xfBob;
+  const dx=x,dy=y-(_xfMode===1?12:12+_xfBob);
+  _tx=dx*_xfCos-dy*_xfSin;
+  _ty=py+dx*_xfSin+dy*_xfCos;
+}
+function _pLine(obj,x1,y1,x2,y2,width,color,alpha){
+  _xf(x1,y1);const ax=obj.x+_tx,ay=obj.y+_ty;
+  _xf(x2,y2);
+  const p=_prim("line");
+  p.x1=ax;p.y1=ay;p.x2=obj.x+_tx;p.y2=obj.y+_ty;
+  p.width=width*_xfScale;p.color=color;p.alpha=alpha==null?1:alpha;
+  return p;
+}
+function _pCircle(obj,x,y,r,fill,stroke,width,alpha){
+  _xf(x,y);
+  const p=_prim("circle");
+  p.x=obj.x+_tx;p.y=obj.y+_ty;p.r=r*_xfScale;
+  p.fill=fill;p.stroke=stroke||null;p.width=(width||1)*_xfScale;
+  p.alpha=alpha==null?1:alpha;
+  return p;
+}
+function _pBolt(obj,x,y,r){
+  return _pCircle(obj,x,y,r||2.2,"#dbeafe","rgba(10,7,22,.65)",1,1);
+}
+function _pPoly(obj,fill,alpha,stroke,width){
+  const p=_prim("poly");
+  p.fill=fill;p.alpha=alpha==null?1:alpha;
+  p.stroke=stroke||null;p.width=(width||1)*_xfScale;
+  p._obj=obj;
+  return p;
+}
+function _pPt(p,x,y){
+  _xf(x,y);
+  let pt=p.points[p.pointCount];
+  if(!pt){pt=[0,0];p.points[p.pointCount]=pt;}
+  pt[0]=p._obj.x+_tx;pt[1]=p._obj.y+_ty;
+  p.pointCount++;
+}
+function _pRoundRect(x,y,w,h,r,fill,stroke,width,alpha){
+  const p=_prim("roundRect");
+  p.x=x;p.y=y;p.w=w;p.h=h;p.r=r;p.fill=fill;p.stroke=stroke||null;
+  p.width=width||1;p.alpha=alpha==null?1:alpha;
+  return p;
+}
+function _pText(text,x,y,size,color,align){
+  const p=_prim("text");
+  p.text=text;p.x=x;p.y=y;p.size=size;p.color=color;
+  p.align=align||"center";p.weight=900;
+  return p;
+}
+function _pRing(obj,x,y,rx,ry,width,color,alpha){
+  _xf(x,y);
+  const p=_prim("ring");
+  p.x=obj.x+_tx;p.y=obj.y+_ty;p.rx=rx*_xfScale;p.ry=ry*_xfScale;
+  p.width=width*_xfScale;p.color=color;p.alpha=alpha==null?1:alpha;
+  return p;
+}
+/* resolve uma parte e entra na sequence na ordem de desenho.
+   place={pivotX,pivotY,offX,offY,sx,sy,rot} relativos ao objeto;
+   local = bounds.x*sx+offX (bounds da entry stale se for o caso). */
+function _addPart(obj,slot,key,bounds,drawFn,blinkState,place,fb){
+  const entry=_ensurePart(slot,key,bounds,drawFn,blinkState);
+  const p=_nextPart();
+  p.slot=slot;p.key=key;p.stale=false;p.entry=entry;
+  p.fbKind=fb?fb[0]:null;p.fbObj=obj;p.fbPart=fb?fb[1]:null;
+  p.fbAngle=fb&&fb.length>2?fb[2]:null;
+  let useEntry=entry;
+  if(!useEntry){
+    useEntry=_equipStale[slot]||null;
+    if(useEntry){p.stale=true;_spr.stale=true;_equipStats.stale++;}
+    else _spr.misses++;
+    p.entry=useEntry;
+  }
+  const b=useEntry?useEntry._bounds:bounds;
+  const sx=place.sx||1,sy=place.sy||1;
+  p.pivotX=place.pivotX||0;p.pivotY=place.pivotY||0;
+  p.localX=b.x*sx+(place.offX||0);p.localY=b.y*sy+(place.offY||0);
+  p.w=b.w*sx;p.h=b.h*sy;p.rot=place.rot||0;
+  p.x=obj.x+p.pivotX+p.localX;p.y=obj.y+p.pivotY+p.localY;
+  if(p.rot){
+    const cos=Math.cos(p.rot),sin=Math.sin(p.rot);
+    const cx=p.localX+p.w/2,cy=p.localY+p.h/2;
+    p.glX=p.pivotX+cx*cos-cy*sin-p.w/2;
+    p.glY=p.pivotY+cx*sin+cy*cos-p.h/2;
+  }else{p.glX=p.pivotX+p.localX;p.glY=p.pivotY+p.localY;}
+  _spr.parts.push(p);_spr.sequence.push(p);
+  return p;
+}
+/* ---- overlay dinâmico compartilhado ---- */
+function _smokeSparksPrims(obj,cx,stepX,smokeY,smokeH,sparkX,sparkY){
+  for(let i=0;i<4;i++){
+    const ph=(state.time*.55+i*.23)%1;
+    _pCircle(obj,cx+i*stepX+Math.sin(state.time*2+i)*4,smokeY-ph*smokeH,
+      7+ph*13,"rgb(40,40,52)",null,1,0.42*(1-ph));
+  }
+  for(let i=0;i<5;i++){
+    const a=state.time*7+i*1.7;
+    _pLine(obj,sparkX,sparkY,sparkX+Math.cos(a)*15,
+      sparkY+Math.sin(a)*11,2,"#ffd76a",1);
+  }
+}
+function _wreckFxPrims(obj,sparkX,sparkY,smokeX,smokeStep,smokeBaseY,smokeH,sparkLen,smokeR){
+  for(let i=0;i<5;i++){
+    const a=state.time*7+i*1.6;
+    _pLine(obj,sparkX,sparkY,sparkX+Math.cos(a)*sparkLen,
+      sparkY+Math.sin(a)*(sparkLen-6),2,"#ffd76a",1);
+  }
+  for(let i=0;i<5;i++){
+    const ph=(state.time*.5+i*.21)%1;
+    _pCircle(obj,smokeX+i*smokeStep+Math.sin(state.time*2+i)*4,
+      smokeBaseY-ph*smokeH,8+ph*smokeR,"rgb(35,35,48)",null,1,0.45*(1-ph));
+  }
+}
+function _labelPrims(obj,label,labelY,accent,frac,s,textColor,minW){
+  ctx.font="900 11px system-ui";
+  const tw=Math.max(minW,measureTextCached(ctx,label)+20);
+  _pRoundRect(obj.x-tw/2*s,obj.y+(labelY-14)*s,tw*s,20*s,10*s,
+    "rgba(5,3,18,.78)",accent,1.8*s,1);
+  _pText(label,obj.x,obj.y+labelY*s,11*s,textColor,"center");
+  _pRoundRect(obj.x-52*s,obj.y+(labelY+9)*s,104*s,8*s,4*s,
+    "rgba(0,0,0,.68)",null,1,1);
+  if(frac>0.005)
+    _pRoundRect(obj.x-51*s,obj.y+(labelY+10)*s,102*frac*s,6*s,3*s,
+      frac>0.4?"#51ff8a":"#ff5c5c",null,1,1);
+}
+function _muzzlePrims(obj,pivotX,pivotY,angle,s,recoil,base){
+  /* base: 88 torreta / 66 mecha (local do cano) */
+  const turret=base===88;
+  const fl=(turret?30:34)+Math.sin(state.time*95)*(turret?7:8);
+  const cos=Math.cos(angle),sin=Math.sin(angle);
+  const push=(poly,lx,ly)=>{
+    const x=(lx-recoil)*s,y=ly*s;
+    let pp=poly.points[poly.pointCount];
+    if(!pp){pp=[0,0];poly.points[poly.pointCount]=pp;}
+    pp[0]=obj.x+pivotX+x*cos-y*sin;
+    pp[1]=obj.y+pivotY+x*sin+y*cos;
+    poly.pointCount++;
+  };
+  const c=_prim("circle");
+  const cx=(base+6-recoil)*s;
+  c.x=obj.x+pivotX+cx*cos;c.y=obj.y+pivotY+cx*sin;
+  c.r=(turret?13:14)*s;
+  c.fill="rgb(255,138,42)";c.alpha=turret?0.78:0.8;
+  let poly=_prim("poly");poly.fill="rgb(255,224,140)";poly.alpha=0.98;
+  push(poly,base,-(turret?11:12));push(poly,base+fl,0);
+  push(poly,base,turret?11:12);push(poly,base+8,0);
+  poly=_prim("poly");poly.fill="#fff";poly.alpha=1;
+  push(poly,base+2,-(turret?4:4.4));push(poly,base+fl*.62,0);
+  push(poly,base+2,turret?4:4.4);
+}
+function _warnRingPrim(obj,x,y,baseR,color){
+  const alpha=.35+.3*Math.abs(Math.sin(state.time*8));
+  const r=baseR+3*Math.sin(state.time*8);
+  _pRing(obj,x,y,r,r,3,color,alpha);
+}
+/* ---- sequence da torreta/minitorreta ---- */
+function _turretSequence(t){
+  const q=_equipQualitySig(),mini=!!t.mini,s=mini?0.58:1;
+  _xfMode=0;_xfScale=s;
+  if(!t.active){
+    if(mini)return;
+    _addPart(t,"tWreck","tWreck|"+q,_B.tWreck,()=>{
+      const w=_synthTurret(1,0,2,false);w.active=false;
+      drawTurretVector(w,"wreck");
+    },0,{pivotX:0,pivotY:0},["turret","wreck"]);
+    _curOverlay=_spr.overlayFront;
+    _xfScale=1;
+    _wreckFxPrims(t,-14,-72,-18,8,-58,44,16,14);
+    const near=player&&equipmentDistance(player,"turret",t)<=TURRET_USE_RADIUS;
+    const label=near?"TORRETA DESTRUÍDA · "+
+      Math.max(0,Math.ceil(t.respawnT||0))+"s":"TORRETA";
+    ctx.font="900 11px system-ui";
+    const tw=Math.max(150,measureTextCached(ctx,label)+20);
+    _pRoundRect(t.x-tw/2,t.y-128,tw,20,10,"rgba(5,3,18,.8)",
+      "#ff8a5c",1.8,1);
+    _pText(label,t.x,t.y-114,11,"#ffb35c","center");
+    return;
+  }
+  const dir=t.occupant?(t.occupant.facing||1):
+    (Math.cos(t.angle||0)>=0?1:-1);
+  const frac=clamp(t.hp/(t.maxHp||260),0,1);
+  const st=mini?0:_equipStateOf(t,5),dmg=_equipDmgBand(frac);
+  const bucket=_angleBucket(t.angle),angleQ=bucket*(Math.PI*2/48);
+  const sig=(mini?1:0)|(dir>0?2:0)|(st<<2)|(dmg<<5)|(bucket<<7)|
+    (q==="p"?1<<13:0);
+  if(t._equipSig!==sig){
+    t._equipSig=sig;
+    t._equipKeys=[
+      "tBody|"+dir+"|"+st+"|"+dmg+"|"+(mini?1:0)+"|"+q,
+      "tBarrel|"+bucket+"|"+q,
+      "tHead|"+dir+"|"+st+"|"+dmg+"|"+(mini?1:0)+"|"+q];
+  }
+  const keys=t._equipKeys;
+  _addPart(t,mini?"tBodyMini":"tBody",keys[0],
+    mini?_B.tBodyMini:_B.tBody,
+    ()=>drawTurretVector(_synthTurret(dir,st,dmg,mini),"body"),
+    st,{pivotX:0,pivotY:0},["turret","body"]);
+  const recoil=(t.recoilT||0)>0?Math.min(1,t.recoilT/0.12)*8:0;
+  _addPart(t,"tBarrel",keys[1],
+    _barrelBounds(_turretBarrelBounds,bucket,4,92,14),
+    ()=>{
+      const w=_synthTurret(1,0,0,false);w.y=68;
+      drawTurretVector(w,"barrel",angleQ);
+    },0,{pivotX:0,pivotY:-68*s,sx:s,sy:s,
+      offX:-recoil*s*Math.cos(angleQ),offY:-recoil*s*Math.sin(angleQ)},
+    ["turret","barrel",angleQ]);
+  _addPart(t,mini?"tHeadMini":"tHead",keys[2],
+    mini?_B.tHeadMini:_B.tHead,
+    ()=>drawTurretVector(_synthTurret(dir,st,dmg,mini),"head"),
+    st,{pivotX:0,pivotY:0},["turret","head"]);
+  _curOverlay=_spr.overlayFront;
+  const warning=st>=3;
+  const accent=warning?(st===3?"#ff5c5c":"#ffd76a"):
+    (mini?"#c4b5fd":"#ffb35c");
+  const status=st===2?"#ff8a5c":warning?"#ff5c5c":
+    t.occupant?"#51ff8a":"#7df3ff";
+  if(warning||st===2)_warnRingPrim(t,-dir*31,-102,10,status);
+  if(frac<0.48)_smokeSparksPrims(t,-8,7,-88,42,4,-66);
+  if((t.muzzleT||0)>0)
+    _muzzlePrims(t,0,-68*s,angleQ,s,recoil,88);
+  const rechargeT=t.rechargeT||0;
+  const near=player&&equipmentDistance(player,"turret",t)<=TURRET_USE_RADIUS;
+  const labelKey=(mini?1:0)|(near?2:0)|(Math.ceil(rechargeT)<<2)|
+    (t.occupant&&!t.occupant.isPlayer?1<<9:0);
+  if(t._equipLabelKey!==labelKey||t._equipLabelName!==(t.occupant?t.occupant.name:null)){
+    t._equipLabelKey=labelKey;
+    t._equipLabelName=t.occupant?t.occupant.name:null;
+    t._equipLabel=mini?"MINITORRETA":
+      rechargeT>0?(near?"TORRETA RECARREGANDO "+Math.ceil(rechargeT)+"s":"TORRETA"):
+      t.occupant&&!t.occupant.isPlayer?
+        "TORRETA · "+(t.occupant.name||"EM USO"):"TORRETA";
+  }
+  const label=t._equipLabel;
+  _labelPrims(t,label,t.occupant&&!mini?-132:-122,accent,frac,s,
+    warning?"#ffb35c":"#fff",104);
+}
+/* ---- overlay do mecha: pernas, garra, capota ---- */
+const _legScratch={hip:{x:0,y:0},knee:{x:0,y:0},ankle:{x:0,y:0},
+  foot:{x:0,y:0},amp:0};
+function _legPrims(v,i,bob,accent){
+  const p=mechaLegPose(v,i,_legScratch),dir=v.facing||1,dark=i===0;
+  const armor=dark?"#7a3c14":"#c85a16",plate=dark?"#5b2d10":"#e86a17",
+    joint=dark?"#1a2436":"#263856";
+  const hipY=p.hip.y+bob,kneeY=p.knee.y+bob*0.5;
+  _pLine(v,p.hip.x,hipY,p.knee.x,kneeY,15,joint,1);
+  _pLine(v,p.hip.x,hipY,p.knee.x,kneeY,11,armor,1);
+  _pLine(v,p.knee.x,kneeY,p.ankle.x,p.ankle.y,12,joint,1);
+  _pLine(v,p.knee.x,kneeY,p.ankle.x,p.ankle.y,8,plate,1);
+  _pLine(v,p.knee.x-dir*7,kneeY+4,p.ankle.x-dir*6,p.ankle.y-2,
+    3.4,"#cbd5e1",1);
+  _pCircle(v,p.hip.x,hipY,9,joint,accent,2.2,1);
+  _pBolt(v,p.hip.x,hipY,2.6);
+  _pCircle(v,p.knee.x,kneeY,8,joint,accent,2.2,1);
+  _pBolt(v,p.knee.x,kneeY,2.6);
+  const fx=p.foot.x,fy=p.foot.y;
+  let poly=_pPoly(v,dark?"#1c2942":"#2b3d5f",1,accent,2.2);
+  _pPt(poly,fx-dir*11,fy);_pPt(poly,fx-dir*9,fy-7);
+  _pPt(poly,fx+dir*7,fy-8);_pPt(poly,fx+dir*17,fy-2);
+  _pPt(poly,fx+dir*17,fy);
+  poly=_pPoly(v,dark?"#0f172a":"#17233d",1,null,1);
+  const soleX=Math.min(fx-dir*11,fx+dir*17);
+  _pPt(poly,soleX,fy-2.4);_pPt(poly,soleX+28,fy-2.4);
+  _pPt(poly,soleX+28,fy);_pPt(poly,soleX,fy);
+  _pBolt(v,fx+dir*9,fy-4.5,1.8);
+}
+function _clawPrims(v,amp,accent){
+  const dir=v.facing||1;
+  const swing=Math.sin((v.phase||0)+Math.PI)*9*amp;
+  _pLine(v,-dir*30,-24,-dir*42,-2+swing*0.4,11,"#263856",1);
+  _pLine(v,-dir*42,-2+swing*0.4,-dir*38,16+swing,8,"#8a4515",1);
+  _pCircle(v,-dir*30,-24,10,"#1c2942",accent,2.2,1);
+  _pBolt(v,-dir*30,-24,2.6);
+  for(let s=-1;s<=1;s++)
+    _pLine(v,-dir*38,16+swing,-dir*38+dir*s*7,
+      27+swing-Math.abs(s)*3,3.6,"#cbd5e1",1);
+}
+function _canopyPrims(v,open,accent){
+  const dir=v.facing||1;
+  let poly=_pPoly(v,"rgb(125,243,255)",0.20,"#7df3ff",2.2);
+  _pPt(poly,dir*36,-42-open*12);_pPt(poly,dir*52,-14);
+  _pPt(poly,dir*52,2);_pPt(poly,dir*38,-4);
+  _pLine(v,dir*41,-34-open*10,dir*48,-16,2.4,
+    "rgba(255,255,255,0.55)",1);
+  /* arco da capota: quadrática amostrada em segmentos */
+  const x0=-dir*36,y0=-52,cx=0,cy=-78-open*16,
+    x1=dir*40,y1=-44-open*12;
+  for(let pass=0;pass<2;pass++){
+    const width=pass===0?6:2.2,color=pass===0?"#1c2942":accent;
+    let prevX=x0,prevY=y0;
+    for(let i=1;i<=10;i++){
+      const t=i/10,u=1-t;
+      const x=u*u*x0+2*u*t*cx+t*t*x1;
+      const y=u*u*y0+2*u*t*cy+t*t*y1;
+      _pLine(v,prevX,prevY,x,y,width,color,1);
+      prevX=x;prevY=y;
+    }
+  }
+}
+/* ---- sequence do mecha ---- */
+function _mechaSequence(v){
+  const q=_equipQualitySig(),dir=v.facing||1;
+  _xfScale=1;
+  if(!v.active){
+    _xfMode=0;
+    _addPart(v,"mWreck","mWreck|"+q,_B.mWreck,()=>{
+      const w=_synthMecha(1,0,2);w.active=false;
+      drawVehicleVector(w,"wreck");
+    },0,{pivotX:0,pivotY:0},["vehicle","wreck"]);
+    _curOverlay=_spr.overlayFront;
+    _wreckFxPrims(v,-6,-42,-16,9,-24,48,17,15);
+    const near=player&&equipmentDistance(player,"vehicle",v)<=MECHA_USE_RADIUS;
+    _labelPrims(v,near?"MECHA DESTRUÍDO · "+
+      Math.max(0,Math.ceil(v.respawnT||0))+"s":"MECHA",
+      -112,"#ff8a5c",0,1,"#fff",112);
+    return;
+  }
+  const frac=clamp(v.hp/(v.maxHp||MECHA_HP),0,1);
+  const st=_equipStateOf(v,MECHA_WARN_TIME),dmg=_equipDmgBand(frac);
+  const amp=v.onGround?clamp(Math.abs(v.vx||0)/170,0,1):0;
+  const bob=v.onGround?-Math.abs(Math.sin(v.phase||0))*2.4*amp
+    +((v.landT||0)>0?Math.sin(clamp(v.landT/0.22,0,1)*Math.PI)*4.5:0)
+    :clamp((v.vy||0)*0.004,-2,3);
+  const lean=clamp((v.vx||0)*0.00032,-0.055,0.055);
+  const bucket=_angleBucket((v.angle||0)+lean);
+  const angleQ=bucket*(Math.PI*2/48);
+  const sig=(dir>0?1:0)|(st<<1)|(dmg<<4)|(bucket<<6)|(q==="p"?1<<12:0);
+  if(v._equipSig!==sig){
+    v._equipSig=sig;
+    v._equipKeys=[
+      "mHull|"+dir+"|"+st+"|"+dmg+"|"+q,
+      "mBarrel|"+bucket+"|"+q,
+      "mPlate|"+dir+"|"+st+"|"+q];
+  }
+  const keys=v._equipKeys;
+  const warning=st>=3;
+  const accent=warning?(st===3?"#ff5c5c":"#ffd76a"):"#ffb35c";
+  const status=st===2?"#ff8a5c":warning?"#ff5c5c":
+    v.occupant?"#51ff8a":"#7df3ff";
+  _xfBob=bob;_xfCos=Math.cos(lean);_xfSin=Math.sin(lean);
+  /* fundo: sombra, perna de trás, garra */
+  _curOverlay=_spr.overlayBack;_xfMode=0;
+  const sh=_prim("ellipse");
+  sh.x=v.x;sh.y=v.y+45;sh.rx=v.onGround?68:54;sh.ry=9;
+  sh.fill="rgb(0,0,0)";sh.alpha=0.38;
+  _legPrims(v,0,bob,accent);
+  _xfMode=1;_clawPrims(v,amp,accent);
+  /* casco assado com bob/lean como transform */
+  _addPart(v,"mHull",keys[0],_B.mHull,
+    ()=>drawVehicleVector(_synthMecha(dir,st,dmg),"hull"),
+    st,{pivotX:0,pivotY:12+bob,offY:-12,rot:lean},["vehicle","hull"]);
+  /* meio: para-brisa/capota + perna da frente */
+  _curOverlay=_spr.overlayMid;_xfMode=1;
+  _canopyPrims(v,clamp(Math.max(v.enterT||0,v.exitT||0)/0.5,0,1),accent);
+  _xfMode=2;_legPrims(v,1,bob,accent);
+  /* cano (48 ângulos) + ombreira */
+  const px=dir*38,py=-30;
+  _xfMode=1;_xf(px,py);
+  const pivotX=_tx,pivotY=_ty;
+  const recoil=(v.recoilT||0)>0?Math.min(1,v.recoilT/0.16)*9:0;
+  _addPart(v,"mBarrel",keys[1],
+    _barrelBounds(_mechaBarrelBounds,bucket,6,72,14),
+    ()=>{
+      const w=_synthMecha(1,0,0);w.x=-38;w.y=30;
+      drawVehicleVector(w,"barrel",angleQ);
+    },0,{pivotX,pivotY,
+      offX:-recoil*Math.cos(angleQ),offY:-recoil*Math.sin(angleQ)},
+    ["vehicle","barrel",angleQ]);
+  _addPart(v,"mPlate",keys[2],
+    dir>0?_mPlateBoundsR:_mPlateBoundsL,
+    ()=>drawVehicleVector(_synthMecha(dir,st,0),"plate"),
+    st,{pivotX:0,pivotY:12+bob,offY:-12,rot:lean},
+    ["vehicle","plate"]);
+  /* frente: anel, fumaça/faísca/fogo, clarão, rótulo/vida */
+  _curOverlay=_spr.overlayFront;_xfMode=1;
+  if(warning||st===2)_warnRingPrim(v,-dir*52,-73,11,status);
+  if(frac<0.48)_smokeSparksPrims(v,-dir*36,6,-44,44,dir*30,4);
+  if(frac<0.28){
+    const fl=10+Math.sin(state.time*17)*4;
+    let poly=_pPoly(v,"rgb(255,110,30)",0.85,null,1);
+    _pPt(poly,-dir*44,-34);_pPt(poly,-dir*38,-34-fl);
+    _pPt(poly,-dir*31,-32);
+    poly=_pPoly(v,"rgb(255,214,110)",0.95,null,1);
+    _pPt(poly,-dir*41,-34);_pPt(poly,-dir*38,-34-fl*0.6);
+    _pPt(poly,-dir*34,-33);
+  }
+  if((v.muzzleT||0)>0)
+    _muzzlePrims(v,pivotX,pivotY,angleQ,1,recoil,66);
+  const rechargeT=v.rechargeT||0;
+  const near=player&&equipmentDistance(player,"vehicle",v)<=MECHA_USE_RADIUS;
+  const labelKey=(near?1:0)|(Math.ceil(rechargeT)<<1)|
+    (v.occupant&&!v.occupant.isPlayer?1<<8:0);
+  if(v._equipLabelKey!==labelKey||v._equipLabelName!==(v.occupant?v.occupant.name:null)){
+    v._equipLabelKey=labelKey;
+    v._equipLabelName=v.occupant?v.occupant.name:null;
+    v._equipLabel=rechargeT>0?(near?"MECHA RECARREGANDO "+Math.ceil(rechargeT)+"s":"MECHA"):
+      v.occupant&&!v.occupant.isPlayer?
+        "MECHA · "+(v.occupant.name||"PILOTO"):"MECHA";
+  }
+  const label=v._equipLabel;
+  _xfMode=0;
+  _labelPrims(v,label,-104,accent,frac,1,"#fff",112);
+}
+function _equipmentSequence(kind,obj){
+  _partCount=0;_primCount=0;
+  _spr.parts.length=0;_spr.sequence.length=0;
+  _spr.overlayBack.length=0;_spr.overlayMid.length=0;
+  _spr.overlayFront.length=0;
+  _spr.stale=false;_spr.misses=0;_spr.entry=null;
+  _curOverlay=null;
+  if(kind==="turret")_turretSequence(obj);
+  else _mechaSequence(obj);
+  _curOverlay=null;
+  _spr.entry=_spr.parts.length?_spr.parts[0].entry:null;
+  _spr.key=kind+"|"+(obj._equipSig||0);
+  return _spr;
+}
+function equipmentSpriteForGL(kind,obj){
+  return _equipmentSequence(kind,obj);
+}
+/* ---- desenho Canvas da sequence (fallback sem GL) ---- */
+function _drawPrimCanvas(p){
+  ctx.globalAlpha=p.alpha==null?1:p.alpha;
+  const type=p.type;
+  if(type==="line"){
+    ctx.strokeStyle=p.color;ctx.lineWidth=p.width;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(p.x1,p.y1);ctx.lineTo(p.x2,p.y2);ctx.stroke();
+  }else if(type==="circle"){
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    if(p.fill){ctx.fillStyle=p.fill;ctx.fill();}
+    if(p.stroke){ctx.strokeStyle=p.stroke;ctx.lineWidth=p.width;ctx.stroke();}
+  }else if(type==="ellipse"||type==="ring"){
+    ctx.beginPath();ctx.ellipse(p.x,p.y,p.rx,p.ry,0,0,Math.PI*2);
+    if(type==="ellipse"){ctx.fillStyle=p.fill;ctx.fill();}
+    else{ctx.strokeStyle=p.color;ctx.lineWidth=p.width;ctx.stroke();}
+  }else if(type==="poly"){
+    if(p.pointCount<2)return;
+    ctx.beginPath();
+    ctx.moveTo(p.points[0][0],p.points[0][1]);
+    for(let i=1;i<p.pointCount;i++)ctx.lineTo(p.points[i][0],p.points[i][1]);
+    ctx.closePath();
+    if(p.fill){ctx.fillStyle=p.fill;ctx.fill();}
+    if(p.stroke){
+      ctx.strokeStyle=p.stroke;ctx.lineWidth=p.width;
+      ctx.lineJoin="round";ctx.stroke();
+    }
+  }else if(type==="roundRect"){
+    rr(ctx,p.x,p.y,p.w,p.h,p.r);
+    if(p.fill){ctx.fillStyle=p.fill;ctx.fill();}
+    if(p.stroke){ctx.strokeStyle=p.stroke;ctx.lineWidth=p.width;ctx.stroke();}
+  }else if(type==="rect"){
+    ctx.fillStyle=p.fill;ctx.fillRect(p.x,p.y,p.w,p.h);
+  }else if(type==="text"){
+    ctx.font=p.weight+" "+p.size+"px system-ui";
+    ctx.textAlign=p.align;ctx.fillStyle=p.color;
+    ctx.fillText(p.text,p.x,p.y);
+  }
+}
+function _drawEquipmentSequenceCanvas(spr,obj){
+  const seq=spr.sequence;
+  for(let i=0;i<seq.length;i++){
+    const it=seq[i];
+    if(it.kind==="prim"){_drawPrimCanvas(it);continue;}
+    if(it.entry){
+      ctx.globalAlpha=1;
+      if(it.rot){
+        ctx.save();
+        ctx.translate(obj.x+it.pivotX,obj.y+it.pivotY);
+        ctx.rotate(it.rot);
+        ctx.drawImage(it.entry.canvas,it.localX,it.localY,it.w,it.h);
+        ctx.restore();
+      }else{
+        ctx.drawImage(it.entry.canvas,obj.x+it.glX,obj.y+it.glY,it.w,it.h);
+      }
+    }else if(it.fbKind==="turret"){
+      ctx.globalAlpha=1;
+      drawTurretVector(obj,it.fbPart,it.fbAngle);
+    }else{
+      ctx.globalAlpha=1;
+      drawVehicleVector(obj,it.fbPart,it.fbAngle);
+    }
+  }
+  ctx.globalAlpha=1;
+}
+function drawTurret(t){
+  _drawEquipmentSequenceCanvas(_equipmentSequence("turret",t),t);
+}
+function drawVehicle(v){
+  _drawEquipmentSequenceCanvas(_equipmentSequence("vehicle",v),v);
+}
+/* Preload síncrono e idempotente (por qualidade): assa o working set
+   atual + estados prováveis completos das partes finitas e liga o
+   lock interno. Retorna stats com entries p/ upload GL na janela de
+   preload. Depois dele, gameplay não assa nem sobe equipamento. */
+function preloadEquipmentForGL(){
+  const sig=_equipQualitySig(),q=sig;
+  if(_equipPreloadSig===sig&&_equipPreloadStats)return _equipPreloadStats;
+  const t0=(typeof performance!=="undefined"&&performance.now)?
+    performance.now():Date.now();
+  const entries=[],seen={};
+  let baked=0,hits=0,bytes=0;
+  const bakeBefore=_equipStats.bake;
+  const add=(slot,key,bounds,drawFn,blinkState)=>{
+    if(seen[key])return;
+    seen[key]=1;
+    const had=!!equipmentSpriteCache.get(key);
+    const entry=_ensurePart(slot,key,bounds,drawFn,blinkState);
+    if(!entry)return;
+    if(had)hits++;
+    entries.push({key,slot,entry});
+    bytes+=canvasBytes(entry.canvas);
+  };
+  _equipPreloading=true;
+  try{
+    /* torreta: body/head direção×estado×dano (+mini), cano 48, destroço */
+    for(const dir of[-1,1])for(let st=0;st<5;st++)for(let dmg=0;dmg<3;dmg++){
+      add("tBody","tBody|"+dir+"|"+st+"|"+dmg+"|0|"+q,_B.tBody,
+        ()=>drawTurretVector(_synthTurret(dir,st,dmg,false),"body"),st);
+      add("tHead","tHead|"+dir+"|"+st+"|"+dmg+"|0|"+q,_B.tHead,
+        ()=>drawTurretVector(_synthTurret(dir,st,dmg,false),"head"),st);
+    }
+    for(const dir of[-1,1])for(let dmg=0;dmg<3;dmg++){
+      add("tBodyMini","tBody|"+dir+"|0|"+dmg+"|1|"+q,_B.tBodyMini,
+        ()=>drawTurretVector(_synthTurret(dir,0,dmg,true),"body"),0);
+      add("tHeadMini","tHead|"+dir+"|0|"+dmg+"|1|"+q,_B.tHeadMini,
+        ()=>drawTurretVector(_synthTurret(dir,0,dmg,true),"head"),0);
+    }
+    for(let bucket=0;bucket<48;bucket++){
+      const angleQ=bucket*(Math.PI*2/48);
+      add("tBarrel","tBarrel|"+bucket+"|"+q,
+        _barrelBounds(_turretBarrelBounds,bucket,4,92,14),
+        ()=>{
+          const w=_synthTurret(1,0,0,false);w.y=68;
+          drawTurretVector(w,"barrel",angleQ);
+        },0);
+    }
+    add("tWreck","tWreck|"+q,_B.tWreck,()=>{
+      const w=_synthTurret(1,0,2,false);w.active=false;
+      drawTurretVector(w,"wreck");
+    },0);
+    /* mecha: hull facing×estado×dano, cano 48, ombreira, destroço */
+    for(const dir of[-1,1])for(let st=0;st<5;st++)for(let dmg=0;dmg<3;dmg++){
+      add("mHull","mHull|"+dir+"|"+st+"|"+dmg+"|"+q,_B.mHull,
+        ()=>drawVehicleVector(_synthMecha(dir,st,dmg),"hull"),st);
+    }
+    for(let bucket=0;bucket<48;bucket++){
+      const angleQ=bucket*(Math.PI*2/48);
+      add("mBarrel","mBarrel|"+bucket+"|"+q,
+        _barrelBounds(_mechaBarrelBounds,bucket,6,72,14),
+        ()=>{
+          const w=_synthMecha(1,0,0);w.x=-38;w.y=30;
+          drawVehicleVector(w,"barrel",angleQ);
+        },0);
+    }
+    for(const dir of[-1,1])for(let st=0;st<5;st++){
+      add("mPlate","mPlate|"+dir+"|"+st+"|"+q,
+        dir>0?_mPlateBoundsR:_mPlateBoundsL,
+        ()=>drawVehicleVector(_synthMecha(dir,st,0),"plate"),st);
+    }
+    add("mWreck","mWreck|"+q,_B.mWreck,()=>{
+      const w=_synthMecha(1,0,2);w.active=false;
+      drawVehicleVector(w,"wreck");
+    },0);
+  }finally{_equipPreloading=false;}
+  baked=_equipStats.bake-bakeBefore;
+  _equipPreloadSig=sig;
+  /* working set atual: resolve sem assar (lock já ligado) e popula
+     os slots stale com as partes certas de cada objeto presente */
+  let currentMisses=0,currentStale=0;
+  for(const t of P.turrets){
+    const spr=_equipmentSequence("turret",t);
+    currentMisses+=spr.misses;if(spr.stale)currentStale++;
+  }
+  for(const v of P.vehicles){
+    const spr=_equipmentSequence("vehicle",v);
+    currentMisses+=spr.misses;if(spr.stale)currentStale++;
+  }
+  const t1=(typeof performance!=="undefined"&&performance.now)?
+    performance.now():Date.now();
+  const labelTexts=["TORRETA","MECHA","MINITORRETA"];
+  for(let sec=1;sec<=25;sec++){
+    labelTexts.push("TORRETA RECARREGANDO "+sec+"s");
+    labelTexts.push("MECHA RECARREGANDO "+sec+"s");
+  }
+  for(let sec=1;sec<=30;sec++){
+    labelTexts.push("TORRETA DESTRUÍDA · "+sec+"s");
+    labelTexts.push("MECHA DESTRUÍDO · "+sec+"s");
+  }
+  if(typeof state!=="undefined"&&state.fighters)
+    for(const f of state.fighters)if(f&&f.name){
+      labelTexts.push("TORRETA · "+f.name);
+      labelTexts.push("MECHA · "+f.name);
+    }
+  _equipPreloadStats={
+    version:VERSION,quality:settings.quality,scale:_equipmentScale(),
+    labelTexts,
+    entries,count:entries.length,baked,hits,bytes,
+    cacheEntries:equipmentSpriteCache.size,
+    cacheBytes:equipmentSpriteCache.bytes,
+    cacheCapBytes:24*1024*1024,angles:48,
+    currentMisses,currentStale,ms:Math.round((t1-t0)*10)/10,
+    locked:_equipmentLocked(),
+  };
+  return _equipPreloadStats;
+}
+const _DASH_8_7=[8,7];
 function drawWorld(){
   const wView=viewRect(220);
-  const inW=(x,y)=>x>=wView.l&&x<=wView.r&&y>=wView.t-80&&y<=wView.b+80;
-  for(const t of P.turrets)if(inW(t.x,t.y))drawTurret(t);
-  for(const v of P.vehicles)if(inW(v.x,v.y))drawVehicle(v);
+  const wl=wView.l,wr=wView.r,wt=wView.t-80,wb=wView.b+80;
+  for(let i=0;i<P.turrets.length;i++){
+    const t=P.turrets[i];
+    if(t.x>=wl&&t.x<=wr&&t.y>=wt&&t.y<=wb)drawTurret(t);
+  }
+  for(let i=0;i<P.vehicles.length;i++){
+    const v=P.vehicles[i];
+    if(v.x>=wl&&v.x<=wr&&v.y>=wt&&v.y<=wb)drawVehicle(v);
+  }
   drawInteractPrompt();
-  for(const d of P.drones){
-    if(!d.active||!inW(d.x,d.y))continue;
+  for(let i=0;i<P.drones.length;i++){
+    const d=P.drones[i];
+    if(!d.active||d.x<wl||d.x>wr||d.y<wt||d.y>wb)continue;
     ctx.save();ctx.translate(d.x,d.y);
     ctx.fillStyle="#172033";ctx.strokeStyle="#7df3ff";ctx.lineWidth=2.5;
     rr(ctx,-24,-13,48,26,10);ctx.fill();ctx.stroke();
@@ -2216,9 +3372,10 @@ function drawWorld(){
     ctx.fillStyle="#51ff8a";ctx.beginPath();ctx.arc(0,0,6,0,Math.PI*2);ctx.fill();
     ctx.restore();
   }
-  for(const s of P.strikes){
-    if(!inW(s.x,s.y))continue;
-    ctx.save();ctx.strokeStyle="rgba(255,92,92,0.9)";ctx.lineWidth=3;ctx.setLineDash([8,7]);
+  for(let i=0;i<P.strikes.length;i++){
+    const s=P.strikes[i];
+    if(s.x<wl||s.x>wr||s.y<wt||s.y>wb)continue;
+    ctx.save();ctx.strokeStyle="rgba(255,92,92,0.9)";ctx.lineWidth=3;ctx.setLineDash(_DASH_8_7);
     ctx.beginPath();ctx.arc(s.x,s.y,92+Math.sin(state.time*12)*8,0,Math.PI*2);ctx.stroke();
     ctx.setLineDash([]);ctx.font="900 13px system-ui";ctx.textAlign="center";ctx.fillStyle="#ff8a5c";
     ctx.fillText("BOMBARDEIO",s.x,s.y-104);ctx.restore();
@@ -2232,14 +3389,18 @@ function drawWorld(){
     ctx.font="900 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#fff";ctx.fillText("SONDA",0,-28);
     ctx.restore();
   }
-  for(const f of state.fighters){
+  for(let i=0;i<state.fighters.length;i++){
+    const f=state.fighters[i];
     // espada é desenhada no rig, na mão do personagem (sem círculo solto)
-    if(f.abilityT>0&&f.alive&&inW(f.x,f.y)){
+    if(f.abilityT>0&&f.alive&&f.x>=wl&&f.x<=wr&&f.y>=wt&&f.y<=wb){
       ctx.save();ctx.globalAlpha=Math.min(0.75,f.abilityT*1.6);ctx.strokeStyle="#c4b5fd";ctx.lineWidth=3;
       ctx.beginPath();ctx.arc(f.x,f.y-8,52+(0.45-f.abilityT)*70,0,Math.PI*2);ctx.stroke();ctx.restore();
     }
   }
 }
+const _missionScratch={};
+let _missionLabel="",_missionLabelValue=-1,_missionLabelTitle="",
+  _lanLabel="",_lanLabelKey="";
 function drawScreen(){
   if(state.mode!=="playing"&&state.mode!=="paused")return;
   const W=VW,H=VH;
@@ -2250,7 +3411,8 @@ function drawScreen(){
   let y=64+(state.event?36:0)
     +((state.banner&&!state.banner.event)?((state.banner.sub?34:24)+8):0)
     +(equipHud?36:0)+((state.feed&&state.feed.length)?state.feed.length*22:0);
-  for(const n of P.notices){
+  for(let i=0;i<P.notices.length;i++){
+    const n=P.notices[i];
     ctx.globalAlpha=clamp(n.t/0.45,0,1);
     ctx.font="900 12px system-ui";ctx.textAlign="left";
     const w=Math.min(264,measureTextCached(ctx,n.text)+24);
@@ -2261,10 +3423,9 @@ function drawScreen(){
   }
   ctx.globalAlpha=1;
   if(player&&player.alive){
-    const active=Object.entries(player.buffs||{});
     let x=12;const by=H-112;
-    for(const [id,t] of active){
-      const b=BUFFS[id];if(!b)continue;
+    for(const id in player.buffs){
+      const t=player.buffs[id],b=BUFFS[id];if(!b)continue;
       ctx.fillStyle="rgba(5,3,18,0.78)";rr(ctx,x,by,92,28,13);ctx.fill();
       ctx.strokeStyle=b.color;ctx.stroke();
       ctx.fillStyle=b.color;ctx.font="900 11px system-ui";ctx.textAlign="left";
@@ -2276,15 +3437,25 @@ function drawScreen(){
       ctx.fillText("🔥 Sequência "+player.streak,22,by-16);
     }
   }
-  const prog=missionProgress();
+  const prog=P.mission?missionProgress(_missionScratch):null;
   if(prog&&P.mission){
-    const label="◆ "+P.mission.data.title+" · "+prog.label+" ("+Math.min(prog.value,prog.target)+"/"+prog.target+")";
+    const shown=Math.min(prog.value,prog.target);
+    if(_missionLabelValue!==shown||_missionLabelTitle!==P.mission.data.title){
+      _missionLabelValue=shown;_missionLabelTitle=P.mission.data.title;
+      _missionLabel="◆ "+P.mission.data.title+" · "+prog.label+
+        " ("+shown+"/"+prog.target+")";
+    }
+    const label=_missionLabel;
     ctx.font="900 12px system-ui";const w=Math.min(W-24,measureTextCached(ctx,label)+28);
     ctx.fillStyle="rgba(35,22,82,0.84)";rr(ctx,W/2-w/2,48,w,28,14);ctx.fill();
     ctx.strokeStyle="#c4b5fd";ctx.stroke();ctx.fillStyle="#fff";ctx.textAlign="center";
     ctx.fillText(label,W/2,66);
   }
-  const boss=state.fighters.find(f=>f.isBoss&&f.alive);
+  let boss=null;
+  for(let i=0;i<state.fighters.length;i++){
+    const f=state.fighters[i];
+    if(f.isBoss&&f.alive){boss=f;break;}
+  }
   if(boss){
     const w=Math.min(560,W-150),x=W/2-w/2,by=H-96;
     ctx.fillStyle="rgba(5,3,18,0.86)";rr(ctx,x,by,w,38,13);ctx.fill();
@@ -2295,7 +3466,12 @@ function drawScreen(){
     ctx.fillStyle=boss.bossDef.color;rr(ctx,x+12,by+22,(w-24)*clamp(boss.hp/boss.hpMax,0,1),9,5);ctx.fill();
   }
   if(P.lan.role){
-    const label=P.lan.connected?"⌁ LAN "+(P.lan.role==="host"?"anfitrião":"convidado")+" · "+lanRelationLabel(lanRelation()).toLowerCase()+" conectado":"⌁ LAN aguardando conexão";
+    const lanKey=P.lan.role+"|"+(P.lan.connected?lanRelation():"off");
+    if(_lanLabelKey!==lanKey){
+      _lanLabelKey=lanKey;
+      _lanLabel=P.lan.connected?"⌁ LAN "+(P.lan.role==="host"?"anfitrião":"convidado")+" · "+lanRelationLabel(lanRelation()).toLowerCase()+" conectado":"⌁ LAN aguardando conexão";
+    }
+    const label=_lanLabel;
     ctx.font="800 11px system-ui";const w=measureTextCached(ctx,label)+22;
     ctx.fillStyle="rgba(5,3,18,0.72)";rr(ctx,W-w-12,44,w,25,12);ctx.fill();
     ctx.fillStyle=P.lan.connected?"#51ff8a":"#ffd76a";ctx.textAlign="left";ctx.fillText(label,W-w,60);
@@ -3161,6 +4337,10 @@ function fighterSnap(f){
   return {name:f.name,look:f.look,x:Math.round(f.x),y:Math.round(f.y),vx:Math.round(f.vx),vy:Math.round(f.vy),
     hp:Math.round(f.hp*10)/10,hpMax:f.hpMax||100,shield:Math.round(f.shield*10)/10,alive:f.alive,facing:f.facing,aim:+f.aim.toFixed(3),
     spawnProtectT:Math.round((f.spawnProtectT||0)*100)/100,
+    auraShieldT:Math.round((f.auraShieldT||0)*100)/100,
+    auraHealT:Math.round((f.auraHealT||0)*100)/100,
+    auraHitT:Math.round((f.auraHitT||0)*100)/100,
+    auraHitX:Math.round(f.auraHitX||0),auraHitY:Math.round(f.auraHitY||0),
     shieldRegenT:Math.round((f.shieldRegenT||0)*100)/100,
     meleeT:Math.round((f.meleeT||0)*1000)/1000,meleeDur:f.meleeDur||0.46,
     meleeCd:Math.round((f.meleeCd||0)*100)/100,
@@ -3228,6 +4408,10 @@ function ensureGuestMatch(msg){
 }
 function applySnapSword(f,sf){
   if(sf.spawnProtectT!=null)f.spawnProtectT=sf.spawnProtectT;
+  if(sf.auraShieldT!=null)f.auraShieldT=sf.auraShieldT;
+  if(sf.auraHealT!=null)f.auraHealT=sf.auraHealT;
+  if(sf.auraHitT!=null){f.auraHitT=sf.auraHitT;
+    f.auraHitX=sf.auraHitX||f.x;f.auraHitY=sf.auraHitY||f.y;}
   if(sf.shieldRegenT!=null)f.shieldRegenT=sf.shieldRegenT;
   if(sf.meleeDur!=null)f.meleeDur=sf.meleeDur;
   if(sf.meleeT!=null)f.meleeT=sf.meleeT;
@@ -3611,6 +4795,9 @@ function updateGuest(dt){
     // mudam pelo snapshot do anfitrião (autoritativo, sem regen local)
     if(f.spawnProtectT>0)f.spawnProtectT-=dt;
     if(f.shieldRegenT>0)f.shieldRegenT-=dt;
+    if(f.auraShieldT>0)f.auraShieldT-=dt;
+    if(f.auraHealT>0)f.auraHealT-=dt;
+    if(f.auraHitT>0)f.auraHitT-=dt;
     if(f.meleeT>0)f.meleeT=Math.max(0,f.meleeT-dt);
     if(f.meleeCd>0)f.meleeCd-=dt;
   }
@@ -3943,6 +5130,7 @@ function closeTutorial(){
   if(touchUI)touchUI.classList.remove("tutorial-locked");
   const useBtn=$("btnUse");
   if(useBtn&&useBtn.classList)useBtn.classList.remove("tutorial-force");
+  _useBtnBits=-1; // tutorial mexeu nas classes: reavalia o USAR
   if(typeof updateUseButton==="function")updateUseButton();
 }
 function tutorialSkip(){
@@ -4094,6 +5282,7 @@ loadProfile();
 bindPrivateUI();
 if(window.__SALTO__){window.__SALTO__.resumeGame=resumeGame;window.__SALTO__.goMenu=goMenu;window.__SALTO__.startGame=startGame;}
 window.SaltoFeatures={
+  interpObjects(){return [...P.turrets,...P.vehicles,...P.drones];},
   version:VERSION,P,CAMPAIGN,RARITIES,BUFFS,ABILITIES,
   profile:()=>P.profile,levelInfo,addXp,notice,openCampaign,openProfile,openLocal,renderCampaign,renderProfile,renderLocal,
   startMission,missionProgress,finishMission,bossDef,makeBoss,
@@ -4101,7 +5290,7 @@ window.SaltoFeatures={
   preparePickup,upgradeRarity,applyBuffPickup,damageMultiplier,rateMultiplier,reloadMultiplier,magCapacity,
   wearMultiplier,speedMultiplier,bulletColor,rarityColor,rarityLabel,raritySuffix,rollRarity,
   adjustDamage,beforeKill,afterKill,afterPickup,bulletHitSolid,bulletHitEntity,explosionHit,damageCover,
-  updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,handleBack,showMissionBriefing,onAimAssistChanged,refreshLanDifficulty,lanEffectiveDifficulty,lanDifficultyNote,useButtonShouldShow,updateUseButton,
+  updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,equipmentSpriteForGL,equipmentSequenceForGL:equipmentSpriteForGL,preloadEquipmentForGL,equipmentCacheStats,handleBack,showMissionBriefing,onAimAssistChanged,refreshLanDifficulty,lanEffectiveDifficulty,lanDifficultyNote,useButtonShouldShow,updateUseButton,
   lanAvailable,hostLan,joinLan,closeLan,startLanMatch,startSoloFromLan,openLanPicker,closeLanPicker,startLanDiscovery,stopLanDiscovery,snapshot,applySnapshot,handleLanMessage,pollLan,
   LAN_NET,lanNetStats,resetLanNet,applyLanInterpolation,lanSnapRateHz,lanSampleBuffer,
   setLanRelation,applyLanRelation,lanRelation,lanRelationLabel,lanRelationNote,lanRelationHtml,

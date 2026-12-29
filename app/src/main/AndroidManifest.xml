@@ -13,7 +13,12 @@
          descoberta automática de salas por UDP broadcast na LAN (alguns
          aparelhos só entregam broadcast ao app com o lock ativo); o lock
          é liberado ao parar a descoberta, fechar a sala ou destruir a tela.
-         VIBRATE: vibração opcional via ponte JS. -->
+         VIBRATE: vibração opcional via ponte JS.
+         Diagnóstico (saveDiagnostic/shareDiagnostic) NÃO pede permissão
+         de armazenamento: API 29+ salva em Downloads via MediaStore,
+         abaixo disso na pasta externa do próprio app; compartilhar usa
+         o provider próprio abaixo (cache do app, só leitura, com grant
+         temporário para o app escolhido no chooser). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
@@ -21,14 +26,14 @@
 
     <application
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SaltoZero"
-        android:usesCleartextTraffic="false"
-        android:enableOnBackInvokedCallback="true">
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
@@ -43,5 +48,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Provider próprio e mínimo para compartilhar o arquivo de
+             diagnóstico que está no cache do app (shareDiagnostic).
+             Não exportado: só lê quem receber o grant temporário do
+             chooser, e só arquivos validados dentro de cache/diagnostics. -->
+        <provider
+            android:name=".DiagnosticFileProvider"
+            android:authorities="com.gabriel.saltozero.diagnostics"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

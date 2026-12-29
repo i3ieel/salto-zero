@@ -1,17 +1,36 @@
 package com.gabriel.saltozero;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
+import android.content.res.AssetFileDescriptor;
+import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Point;
+import android.hardware.display.DisplayManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Debug;
+import android.os.Environment;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -30,7 +49,9 @@ import android.webkit.WebViewClient;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -55,6 +76,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
@@ -91,6 +113,24 @@ import org.json.JSONObject;
  *                                jogadores são contados no nativo)
  *   lanDiscoverStart()    -> JSON string (convidado ouve salas na LAN)
  *   lanDiscoverStop()     -> JSON string
+ *
+ * Diagnóstico (privado.3, só quando o jogo chama — nada automático):
+ *   diagnosticInfo()      -> JSON string com fabricante/modelo/Android,
+ *                            tela px/densidade/refresh atual e modos,
+ *                            WebView, memória, thermal/bateria, sustained
+ *                            performance, ABI e versão do app. SEM dados
+ *                            pessoais: sem conta, localização, IP, serial
+ *                            ou identificador do aparelho.
+ *   saveDiagnostic(filename, content, mime)
+ *                         -> JSON string {ok, uri, path, error}; salva em
+ *                            Downloads via MediaStore (API 29+) ou na
+ *                            pasta externa do app (API 26-28).
+ *   shareDiagnostic(filename, content, mime)
+ *                         -> JSON string {ok, uri, mode, error}; grava no
+ *                            cache do app e abre o chooser ACTION_SEND
+ *                            com grant temporário de leitura.
+ * Nome/conteúdo/MIME são validados (teto de 2 MiB) antes de qualquer
+ * escrita; conteúdo nunca é executado nem enviado sozinho.
  *
  * Descoberta automática (UDP broadcast, mesma LAN):
  *  - o host anuncia a sala a cada 1s (255.255.255.255 + broadcast das
@@ -134,7 +174,13 @@ public class MainActivity extends Activity {
     private static final int MIN_PORT = 1024;
     private static final int MAX_PORT = 65535;
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private static final String VERSION_NAME = "0.9.5-beta.1";
+    private static final String VERSION_NAME = "0.9.6-beta.1";
+    private static final int VERSION_CODE = 19;
+
+    // ---- Diagnóstico (ponte JS, só sob chamada do jogo) ----
+    private static final int MAX_DIAGNOSTIC_BYTES = 2 * 1024 * 1024;
+    // Texto só é fallback do share se couber folgado numa transação Binder.
+    private static final int MAX_DIAGNOSTIC_TEXT_SHARE_BYTES = 100 * 1024;
 
     // ---- Descoberta automática de salas (UDP broadcast na LAN) ----
     private static final int DISCOVERY_UDP_PORT = 47811;
@@ -147,6 +193,17 @@ public class MainActivity extends Activity {
     private WebView webView;
     private OnBackInvokedCallback backCallback;
     private long lastBackAtMs;
+
+    // ---- Refresh da tela (preenchido no onCreate, lido no diagnóstico) ----
+    // preferredDisplayModeId é só uma PREFERÊNCIA ao sistema (não força):
+    // pedimos o modo de maior refresh com a MESMA resolução física do
+    // modo atual, então layout/escala não mudam; se o sistema recusar
+    // (economia de bateria, limite do OEM), o modo atual continua e o
+    // diagnosticInfo() mostra o refresh real. Ver applyPreferredRefresh().
+    private volatile boolean preferredModeApplied = false;
+    private volatile int preferredModeId = -1;
+    private volatile float preferredModeRefreshHz = 0f;
+    private volatile String preferredModeDecision = "not_evaluated";
 
     // ---- Estado LAN (tudo sob lanLock, exceto filas próprias) ----
     private final Object lanLock = new Object();
@@ -194,21 +251,30 @@ public class MainActivity extends Activity {
 
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams lp = window.getAttributes();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            WindowManager.LayoutParams lp = window.getAttributes();
             lp.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            window.setAttributes(lp);
         }
+        // Maior refresh na MESMA resolução física, como preferência ao
+        // sistema (preferredDisplayModeId não força; ver o método).
+        applyPreferredRefresh(lp);
+        window.setAttributes(lp);
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(0x12, 0x08, 0x26));
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // Sem camada hardware extra na View: a WebView já é acelerada
+        // por hardware; a camada forçava um alvo offscreen fullscreen e
+        // um passe de composição a mais por quadro (privado v0.9.6).
         setContentView(webView);
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);          // localStorage (save do jogo)
+        // Database (WebSQL legado) mantido como estava: desligar não
+        // ganha performance (só abre se o JS pedir) e poderia esconder
+        // dado antigo; save atual é localStorage/IndexedDB, que não
+        // dependem desta flag. Ajuste avaliado e recusado por segurança.
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); // sons do jogo
         s.setAllowFileAccess(false);           // tudo vem da interceptação
@@ -223,7 +289,10 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setTextZoom(100);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setOffscreenPreRaster(true);
+        // Jogo fullscreen, sem rolagem: pré-rasterizar conteúdo fora da
+        // tela só gastaria memória/GPU. Desligado explicitamente
+        // (privado.3); o conteúdo visível rasteriza normalmente.
+        s.setOffscreenPreRaster(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             s.setSafeBrowsingEnabled(true);
         }
@@ -240,6 +309,78 @@ public class MainActivity extends Activity {
             webView.restoreState(savedInstanceState);
         }
         applyImmersive();
+    }
+
+    /** Display principal via DisplayManager (seguro de qualquer thread). */
+    private Display defaultDisplay() {
+        try {
+            DisplayManager dm =
+                    (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+            if (dm != null) return dm.getDisplay(Display.DEFAULT_DISPLAY);
+        } catch (Exception ignored) {
+            // diagnóstico/refresh são best-effort
+        }
+        return null;
+    }
+
+    /**
+     * Pede ao sistema o modo de MAIOR refresh com a MESMA resolução
+     * física do modo atual (ex.: 2400x1080@60 -> 2400x1080@120).
+     *
+     * Segurança da escolha:
+     *  - preferredDisplayModeId é preferência, não força: o sistema pode
+     *    recusar (economia de bateria, teto por app do OEM, thermal) e
+     *    aí o modo atual continua — nada quebra;
+     *  - mesma resolução física = layout, densidade e escala do jogo
+     *    não mudam; só o ritmo de vsync/rAF pode subir;
+     *  - se não houver modo maior na mesma resolução, ou a leitura dos
+     *    modos falhar, não pede nada (decisão registrada p/ diagnóstico).
+     * O refresh REAL depois disso é o que diagnosticInfo() reporta em
+     * display.refreshRateHz/currentMode — é ele que prova no aparelho
+     * se o sistema aceitou. Não pedimos sustained performance mode:
+     * ele limita clocks de forma sustentada e pode piorar picos; só
+     * reportamos o suporte no diagnóstico.
+     */
+    private void applyPreferredRefresh(WindowManager.LayoutParams lp) {
+        preferredModeApplied = false;
+        preferredModeId = -1;
+        preferredModeRefreshHz = 0f;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            preferredModeDecision = "unsupported_api";
+            return;
+        }
+        try {
+            Display display = defaultDisplay();
+            if (display == null) {
+                preferredModeDecision = "no_display";
+                return;
+            }
+            Display.Mode current = display.getMode();
+            Display.Mode best = null;
+            for (Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() != current.getPhysicalWidth()
+                        || mode.getPhysicalHeight() != current.getPhysicalHeight()) {
+                    continue;   // resolução diferente: nunca pedir
+                }
+                if (best == null
+                        || mode.getRefreshRate() > best.getRefreshRate()) {
+                    best = mode;
+                }
+            }
+            if (best == null
+                    || best.getRefreshRate() <= current.getRefreshRate() + 1f) {
+                preferredModeDecision = "already_highest_same_resolution";
+                return;
+            }
+            lp.preferredDisplayModeId = best.getModeId();
+            preferredModeApplied = true;
+            preferredModeId = best.getModeId();
+            preferredModeRefreshHz = best.getRefreshRate();
+            preferredModeDecision = "requested_highest_same_resolution";
+        } catch (Exception e) {
+            preferredModeApplied = false;
+            preferredModeDecision = "error";
+        }
     }
 
     private void applyImmersive() {
@@ -378,6 +519,57 @@ public class MainActivity extends Activity {
             runOnUiThread(MainActivity.this::finish);
         }
 
+        // ---- Diagnóstico: JSON string, nunca lança, nada automático ----
+
+        /**
+         * Aparelho/tela/WebView/memória/thermal/ABI/versão do app.
+         * Sem dados pessoais: sem conta, localização, IP, serial ou
+         * identificador do aparelho (ver diagnosticInfoInternal).
+         */
+        @JavascriptInterface
+        public String diagnosticInfo() {
+            try {
+                return diagnosticInfoInternal();
+            } catch (Exception e) {
+                return diagnosticErrorJson("internal",
+                        "Falha interna ao ler o diagnóstico.");
+            }
+        }
+
+        /**
+         * Salva o conteúdo (ex.: JSON de diagnóstico montado pelo jogo)
+         * em Downloads via MediaStore (API 29+) ou na pasta externa do
+         * app (API 26-28). Retorna {ok, uri, path, filename, bytes,
+         * mime, error}. Só grava quando o jogo chama.
+         */
+        @JavascriptInterface
+        public String saveDiagnostic(String filename, String content, String mime) {
+            try {
+                return saveDiagnosticInternal(filename, content, mime);
+            } catch (Exception e) {
+                return diagnosticErrorJson("internal",
+                        "Falha interna ao salvar o diagnóstico.");
+            }
+        }
+
+        /**
+         * Grava no cache do app e abre o chooser ACTION_SEND com o
+         * arquivo (provider próprio, grant temporário de leitura).
+         * Se o arquivo não puder ser gravado e o conteúdo for pequeno,
+         * compartilha como texto. Retorna {ok, uri, mode, error}.
+         * Só compartilha quando o jogo chama; quem recebe é escolha
+         * do usuário no chooser.
+         */
+        @JavascriptInterface
+        public String shareDiagnostic(String filename, String content, String mime) {
+            try {
+                return shareDiagnosticInternal(filename, content, mime);
+            } catch (Exception e) {
+                return diagnosticErrorJson("internal",
+                        "Falha interna ao compartilhar o diagnóstico.");
+            }
+        }
+
         // ---- LAN: todas retornam JSON string, nunca lançam para o JS ----
 
         /** Hospeda sala. port 0 = porta efêmera; code vazio/null = gera código. */
@@ -486,6 +678,511 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return errorJson("internal", "Falha interna ao parar a procura.");
             }
+        }
+    }
+
+    // =====================================================================
+    // Diagnóstico — info do aparelho, salvar e compartilhar (privado.3)
+    // Só roda quando o jogo chama a ponte. Nada é coletado, salvo ou
+    // enviado automaticamente, e nenhum dado pessoal entra no retorno:
+    // sem conta/e-mail, localização, IP, SSID, serial, Android ID ou
+    // qualquer identificador único do aparelho/usuário.
+    // =====================================================================
+
+    private String diagnosticInfoInternal() throws JSONException {
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("schema", 1);
+        out.put("generatedAtEpochMs", System.currentTimeMillis());
+
+        JSONObject app = new JSONObject();
+        app.put("packageName", getPackageName());
+        app.put("versionName", VERSION_NAME);
+        app.put("versionCode", VERSION_CODE);
+        app.put("privateVariant", false);
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (info.versionName != null) app.put("installedVersionName", info.versionName);
+            app.put("installedVersionCode", Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? info.getLongVersionCode() : info.versionCode);
+        } catch (Exception ignored) {
+            // constantes acima já identificam a versão do wrapper
+        }
+        out.put("app", app);
+
+        JSONObject device = new JSONObject();
+        device.put("manufacturer", Build.MANUFACTURER);
+        device.put("brand", Build.BRAND);
+        device.put("model", Build.MODEL);
+        device.put("device", Build.DEVICE);
+        device.put("hardware", Build.HARDWARE);
+        device.put("androidVersion", Build.VERSION.RELEASE);
+        device.put("sdkInt", Build.VERSION.SDK_INT);
+        device.put("securityPatch", Build.VERSION.SECURITY_PATCH);
+        device.put("cpuCores", Runtime.getRuntime().availableProcessors());
+        JSONArray abis = new JSONArray();
+        for (String abi : Build.SUPPORTED_ABIS) abis.put(abi);
+        device.put("abis", abis);
+        device.put("primaryAbi", Build.SUPPORTED_ABIS.length > 0
+                ? Build.SUPPORTED_ABIS[0] : JSONObject.NULL);
+        out.put("device", device);
+
+        JSONObject displayJson = new JSONObject();
+        try {
+            DisplayMetrics metrics = getResources().getDisplayMetrics();
+            displayJson.put("density", metrics.density);
+            displayJson.put("densityDpi", metrics.densityDpi);
+            displayJson.put("fontScale", getResources().getConfiguration().fontScale);
+            displayJson.put("windowWidthPx", metrics.widthPixels);
+            displayJson.put("windowHeightPx", metrics.heightPixels);
+            Display display = defaultDisplay();
+            if (display != null) {
+                Point realSize = new Point();
+                display.getRealSize(realSize);
+                displayJson.put("widthPx", realSize.x);
+                displayJson.put("heightPx", realSize.y);
+                displayJson.put("refreshRateHz", display.getRefreshRate());
+                displayJson.put("rotation", display.getRotation());
+                displayJson.put("currentMode", displayModeJson(display.getMode()));
+                JSONArray modes = new JSONArray();
+                for (Display.Mode mode : display.getSupportedModes()) {
+                    modes.put(displayModeJson(mode));
+                }
+                displayJson.put("supportedModes", modes);
+            } else {
+                displayJson.put("widthPx", metrics.widthPixels);
+                displayJson.put("heightPx", metrics.heightPixels);
+            }
+        } catch (Exception ignored) {
+            displayJson.put("unavailable", true);
+        }
+        JSONObject preferred = new JSONObject();
+        preferred.put("applied", preferredModeApplied);
+        preferred.put("modeId", preferredModeApplied
+                ? preferredModeId : JSONObject.NULL);
+        preferred.put("refreshRateHz", preferredModeApplied
+                ? preferredModeRefreshHz : JSONObject.NULL);
+        preferred.put("decision", preferredModeDecision);
+        preferred.put("policy", "highest_refresh_same_physical_resolution");
+        displayJson.put("preferredMode", preferred);
+        out.put("display", displayJson);
+
+        JSONObject webViewJson = new JSONObject();
+        try {
+            PackageInfo wv = WebView.getCurrentWebViewPackage();
+            if (wv == null) {
+                webViewJson.put("available", false);
+            } else {
+                webViewJson.put("available", true);
+                webViewJson.put("packageName", wv.packageName);
+                webViewJson.put("versionName",
+                        wv.versionName == null ? JSONObject.NULL : wv.versionName);
+                webViewJson.put("versionCode",
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                                ? wv.getLongVersionCode() : wv.versionCode);
+            }
+        } catch (Exception e) {
+            webViewJson.put("available", false);
+        }
+        out.put("webView", webViewJson);
+
+        JSONObject memory = new JSONObject();
+        try {
+            ActivityManager am =
+                    (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                memory.put("totalBytes", mi.totalMem);
+                memory.put("availableBytes", mi.availMem);
+                memory.put("lowMemory", mi.lowMemory);
+                memory.put("thresholdBytes", mi.threshold);
+                memory.put("memoryClassMb", am.getMemoryClass());
+                memory.put("largeMemoryClassMb", am.getLargeMemoryClass());
+            }
+        } catch (Exception ignored) {
+            memory.put("unavailable", true);
+        }
+        JSONObject appMemory = new JSONObject();
+        try {
+            Debug.MemoryInfo dmi = new Debug.MemoryInfo();
+            Debug.getMemoryInfo(dmi);
+            appMemory.put("totalPssKb", dmi.getTotalPss());
+            appMemory.put("totalPrivateDirtyKb", dmi.getTotalPrivateDirty());
+            Runtime runtime = Runtime.getRuntime();
+            appMemory.put("javaHeapUsedBytes",
+                    runtime.totalMemory() - runtime.freeMemory());
+            appMemory.put("javaHeapMaxBytes", runtime.maxMemory());
+            appMemory.put("nativeHeapAllocatedBytes",
+                    Debug.getNativeHeapAllocatedSize());
+        } catch (Exception ignored) {
+            appMemory.put("unavailable", true);
+        }
+        memory.put("app", appMemory);
+        out.put("memory", memory);
+
+        JSONObject thermal = new JSONObject();
+        JSONObject sustained = new JSONObject();
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                int status = pm.getCurrentThermalStatus();
+                thermal.put("status", status);
+                thermal.put("statusName", thermalStatusName(status));
+            } else {
+                thermal.put("status", JSONObject.NULL);
+                thermal.put("statusName", "unavailable");
+            }
+            sustained.put("supported",
+                    pm != null && pm.isSustainedPerformanceModeSupported());
+        } catch (Exception e) {
+            thermal.put("status", JSONObject.NULL);
+            thermal.put("statusName", "unavailable");
+            sustained.put("supported", false);
+        }
+        // Nunca ligamos sustained performance: ele achata os clocks de
+        // forma sustentada e pode piorar os picos do jogo. Só suporte.
+        sustained.put("requested", false);
+        out.put("thermal", thermal);
+        out.put("sustainedPerformance", sustained);
+
+        JSONObject battery = new JSONObject();
+        try {
+            // Intent sticky da bateria: sem permissão, sem dado pessoal.
+            Intent batteryIntent = registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (batteryIntent != null) {
+                int tenths = batteryIntent.getIntExtra(
+                        BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+                battery.put("temperatureC", tenths == Integer.MIN_VALUE
+                        ? JSONObject.NULL : tenths / 10.0);
+                int level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+                battery.put("levelPercent", level >= 0 && scale > 0
+                        ? Math.round(level * 100f / scale) : JSONObject.NULL);
+                int status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                battery.put("charging",
+                        status == BatteryManager.BATTERY_STATUS_CHARGING
+                                || status == BatteryManager.BATTERY_STATUS_FULL);
+            }
+        } catch (Exception ignored) {
+            battery.put("unavailable", true);
+        }
+        out.put("battery", battery);
+
+        return out.toString();
+    }
+
+    private JSONObject displayModeJson(Display.Mode mode) throws JSONException {
+        JSONObject json = new JSONObject();
+        if (mode == null) return json;
+        json.put("id", mode.getModeId());
+        json.put("widthPx", mode.getPhysicalWidth());
+        json.put("heightPx", mode.getPhysicalHeight());
+        json.put("refreshRateHz", mode.getRefreshRate());
+        return json;
+    }
+
+    private String thermalStatusName(int status) {
+        switch (status) {
+            case PowerManager.THERMAL_STATUS_NONE: return "none";
+            case PowerManager.THERMAL_STATUS_LIGHT: return "light";
+            case PowerManager.THERMAL_STATUS_MODERATE: return "moderate";
+            case PowerManager.THERMAL_STATUS_SEVERE: return "severe";
+            case PowerManager.THERMAL_STATUS_CRITICAL: return "critical";
+            case PowerManager.THERMAL_STATUS_EMERGENCY: return "emergency";
+            case PowerManager.THERMAL_STATUS_SHUTDOWN: return "shutdown";
+            default: return "unknown";
+        }
+    }
+
+    /** Pedido de diagnóstico já validado (nome, MIME efetivo e bytes). */
+    private static class DiagnosticRequest {
+        String filename;
+        String mime;
+        byte[] bytes;
+        String errorJson;   // != null: pedido recusado, nada foi gravado
+    }
+
+    /**
+     * Nome seguro de arquivo de diagnóstico: só basename, sem caminho,
+     * sem "..", charset fechado e extensão de texto conhecida.
+     * Usado também pelo DiagnosticFileProvider ao servir o cache.
+     */
+    static boolean isValidDiagnosticFilename(String filename) {
+        if (filename == null || filename.length() < 5 || filename.length() > 96) {
+            return false;
+        }
+        if (filename.contains("..") || filename.contains("/")
+                || filename.contains("\\")) {
+            return false;
+        }
+        if (!filename.matches("[A-Za-z0-9][A-Za-z0-9._-]*")) return false;
+        String lower = filename.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".json") || lower.endsWith(".txt")
+                || lower.endsWith(".log") || lower.endsWith(".md")
+                || lower.endsWith(".csv");
+    }
+
+    private String canonicalDiagnosticMime(String filename) {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".csv")) return "text/csv";
+        if (lower.endsWith(".md")) return "text/markdown";
+        return "text/plain";
+    }
+
+    /**
+     * Valida filename/content/mime antes de qualquer escrita.
+     * O MIME efetivo é o canônico da extensão (o parâmetro, se vier,
+     * precisa estar na lista permitida); conteúdo tem teto de 2 MiB.
+     */
+    private DiagnosticRequest validateDiagnosticRequest(
+            String filename, String content, String mime) {
+        DiagnosticRequest request = new DiagnosticRequest();
+        String name = filename == null ? "" : filename.trim();
+        String requestedMime = mime == null ? "" : mime.trim().toLowerCase(Locale.ROOT);
+        if (!requestedMime.isEmpty()
+                && !Arrays.asList("application/json", "text/plain", "text/csv",
+                        "text/markdown").contains(requestedMime)) {
+            request.errorJson = diagnosticErrorJson("invalid_mime",
+                    "MIME deve ser application/json, text/plain, text/csv ou text/markdown.");
+            return request;
+        }
+        if (!name.contains(".")) {
+            // Sem extensão: completa a partir do MIME pedido (ou .txt).
+            if ("application/json".equals(requestedMime)) name += ".json";
+            else if ("text/csv".equals(requestedMime)) name += ".csv";
+            else if ("text/markdown".equals(requestedMime)) name += ".md";
+            else name += ".txt";
+        }
+        if (!isValidDiagnosticFilename(name)) {
+            request.errorJson = diagnosticErrorJson("invalid_filename",
+                    "Nome deve ser um arquivo simples (letras, números, '.', '_' ou '-'), "
+                            + "sem caminho, terminando em .json, .txt, .log, .md ou .csv.");
+            return request;
+        }
+        if (content == null || content.isEmpty()) {
+            request.errorJson = diagnosticErrorJson("invalid_content",
+                    "Conteúdo do diagnóstico está vazio.");
+            return request;
+        }
+        if (content.length() > MAX_DIAGNOSTIC_BYTES) {
+            request.errorJson = diagnosticErrorJson("content_too_large",
+                    "Diagnóstico acima de " + MAX_DIAGNOSTIC_BYTES + " bytes.");
+            return request;
+        }
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_DIAGNOSTIC_BYTES) {
+            request.errorJson = diagnosticErrorJson("content_too_large",
+                    "Diagnóstico acima de " + MAX_DIAGNOSTIC_BYTES + " bytes.");
+            return request;
+        }
+        request.filename = name;
+        request.mime = canonicalDiagnosticMime(name);
+        request.bytes = bytes;
+        return request;
+    }
+
+    private String diagnosticErrorJson(String error, String message) {
+        try {
+            JSONObject out = new JSONObject();
+            out.put("ok", false);
+            out.put("error", error);
+            out.put("message", message);
+            out.put("uri", JSONObject.NULL);
+            out.put("path", JSONObject.NULL);
+            return out.toString();
+        } catch (JSONException e) {
+            return "{\"ok\":false,\"error\":\"internal\",\"uri\":null,\"path\":null}";
+        }
+    }
+
+    private String saveDiagnosticInternal(String filename, String content, String mime)
+            throws JSONException {
+        DiagnosticRequest request = validateDiagnosticRequest(filename, content, mime);
+        if (request.errorJson != null) return request.errorJson;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                return saveDiagnosticToDownloads(request);
+            }
+            return saveDiagnosticToAppFolder(request);
+        } catch (Exception e) {
+            return diagnosticErrorJson("save_failed",
+                    "Não foi possível salvar o diagnóstico neste aparelho.");
+        }
+    }
+
+    /** API 29+: Downloads público via MediaStore, sem permissão alguma. */
+    private String saveDiagnosticToDownloads(DiagnosticRequest request)
+            throws Exception {
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, request.filename);
+        values.put(MediaStore.Downloads.MIME_TYPE, request.mime);
+        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("MediaStore recusou o arquivo");
+        try {
+            try (OutputStream output = resolver.openOutputStream(uri, "w")) {
+                if (output == null) throw new IOException("sem stream de escrita");
+                output.write(request.bytes);
+                output.flush();
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Downloads.IS_PENDING, 0);
+            resolver.update(uri, done, null, null);
+        } catch (Exception e) {
+            try {
+                resolver.delete(uri, null, null);
+            } catch (Exception ignored) {
+                // arquivo pendente órfão é limpo pelo sistema
+            }
+            throw e;
+        }
+        // Em colisão de nome o MediaStore renomeia ("nome (1).json"):
+        // reporta o nome real gravado.
+        String actualName = request.filename;
+        try (Cursor cursor = resolver.query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String displayName = cursor.getString(0);
+                if (displayName != null && !displayName.isEmpty()) {
+                    actualName = displayName;
+                }
+            }
+        } catch (Exception ignored) {
+            // nome pedido continua sendo a melhor informação
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("error", JSONObject.NULL);
+        out.put("uri", uri.toString());
+        out.put("path", "Downloads/" + actualName);
+        out.put("filename", actualName);
+        out.put("bytes", request.bytes.length);
+        out.put("mime", request.mime);
+        out.put("storage", "mediastore_downloads");
+        return out.toString();
+    }
+
+    /** API 26-28: pasta externa do próprio app (sem permissão). */
+    private String saveDiagnosticToAppFolder(DiagnosticRequest request)
+            throws Exception {
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        String storage = "app_external_downloads";
+        if (dir == null) {
+            dir = new File(getFilesDir(), DiagnosticFileProvider.DIAGNOSTICS_DIR);
+            storage = "app_internal";
+        }
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("pasta do app indisponível");
+        }
+        File file = new File(dir, request.filename).getCanonicalFile();
+        if (!dir.getCanonicalFile().equals(file.getParentFile())) {
+            throw new IOException("nome fora da pasta do app");
+        }
+        try (OutputStream output = new FileOutputStream(file)) {
+            output.write(request.bytes);
+            output.flush();
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("error", JSONObject.NULL);
+        out.put("uri", Uri.fromFile(file).toString());
+        out.put("path", file.getAbsolutePath());
+        out.put("filename", request.filename);
+        out.put("bytes", request.bytes.length);
+        out.put("mime", request.mime);
+        out.put("storage", storage);
+        return out.toString();
+    }
+
+    private String shareDiagnosticInternal(String filename, String content, String mime)
+            throws JSONException {
+        DiagnosticRequest request = validateDiagnosticRequest(filename, content, mime);
+        if (request.errorJson != null) return request.errorJson;
+        if (isFinishing() || isDestroyed()) {
+            return diagnosticErrorJson("not_available",
+                    "O jogo não está em primeiro plano para compartilhar.");
+        }
+        try {
+            File dir = new File(getCacheDir(), DiagnosticFileProvider.DIAGNOSTICS_DIR);
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                throw new IOException("cache indisponível");
+            }
+            // Cache de diagnóstico guarda só o arquivo atual.
+            File[] old = dir.listFiles();
+            if (old != null) {
+                for (File stale : old) {
+                    if (stale.isFile()
+                            && !stale.getName().equals(request.filename)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        stale.delete();
+                    }
+                }
+            }
+            File file = new File(dir, request.filename).getCanonicalFile();
+            if (!dir.getCanonicalFile().equals(file.getParentFile())) {
+                throw new IOException("nome fora do cache");
+            }
+            try (OutputStream output = new FileOutputStream(file)) {
+                output.write(request.bytes);
+                output.flush();
+            }
+            Uri uri = new Uri.Builder()
+                    .scheme("content")
+                    .authority(DiagnosticFileProvider.AUTHORITY)
+                    .appendPath(DiagnosticFileProvider.DIAGNOSTICS_DIR)
+                    .appendPath(request.filename)
+                    .build();
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(request.mime);
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_SUBJECT, request.filename);
+            send.setClipData(ClipData.newRawUri(request.filename, uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    startActivity(Intent.createChooser(send, "Compartilhar diagnóstico"));
+                }
+            });
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("error", JSONObject.NULL);
+            out.put("uri", uri.toString());
+            out.put("path", JSONObject.NULL);
+            out.put("filename", request.filename);
+            out.put("bytes", request.bytes.length);
+            out.put("mime", request.mime);
+            out.put("mode", "file");
+            return out.toString();
+        } catch (Exception e) {
+            // Fallback texto, só se couber folgado no Binder do chooser.
+            if (request.bytes.length > MAX_DIAGNOSTIC_TEXT_SHARE_BYTES) {
+                return diagnosticErrorJson("share_failed",
+                        "Não foi possível preparar o arquivo para compartilhar.");
+            }
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, content);
+            send.putExtra(Intent.EXTRA_SUBJECT, request.filename);
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    startActivity(Intent.createChooser(send, "Compartilhar diagnóstico"));
+                }
+            });
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("error", JSONObject.NULL);
+            out.put("uri", JSONObject.NULL);
+            out.put("path", JSONObject.NULL);
+            out.put("filename", request.filename);
+            out.put("bytes", request.bytes.length);
+            out.put("mime", "text/plain");
+            out.put("mode", "text");
+            return out.toString();
         }
     }
 
@@ -709,7 +1406,7 @@ public class MainActivity extends Activity {
         List<LanAddress> addresses = localLanAddresses();
         JSONObject out = new JSONObject();
         out.put("ok", true);
-        out.put("privateVariant", true);
+        out.put("privateVariant", false);
         out.put("applicationId", "com.gabriel.saltozero");
         out.put("versionName", VERSION_NAME);
         out.put("ips", ipArray(addresses));
@@ -2047,21 +2744,41 @@ public class MainActivity extends Activity {
                         new HashMap<>(), null);
             }
             try {
-                InputStream in = getAssets().open(assetPath);
+                AssetData asset = openAsset(assetPath);
                 String mime = mimeType(path);
                 String encoding = mime.startsWith("text/")
                         || mime.contains("javascript") || mime.contains("json")
                         ? "utf-8" : null;
                 Map<String, String> headers = new HashMap<>();
-                headers.put("Cache-Control", "no-cache");
+                // Cache imutável SÓ para atlas versionado: /atlas/* com
+                // ?v=<versão-ou-hash> na URL. Sem versão, no-cache —
+                // senão um atlas novo do próximo APK poderia ser
+                // mascarado pelo cache do APK anterior (mesma URL).
+                // Todo o resto (HTML/JS/CSS/JSON) é sempre no-cache.
+                if (isVersionedAtlasRequest(path, url)) {
+                    headers.put("Cache-Control",
+                            "public, max-age=31536000, immutable");
+                } else {
+                    headers.put("Cache-Control", "no-cache");
+                }
+                if (asset.length >= 0) {
+                    headers.put("Content-Length", Long.toString(asset.length));
+                }
                 headers.put("Access-Control-Allow-Origin", "*");
-                return new WebResourceResponse(mime, encoding, 200, "OK", headers, in);
+                return new WebResourceResponse(
+                        mime, encoding, 200, "OK", headers, asset.stream);
             } catch (FileNotFoundException e) {
                 if (!path.contains(".")) {
                     try {
-                        InputStream in = getAssets().open(ASSET_ROOT + "/index.html");
+                        AssetData asset = openAsset(ASSET_ROOT + "/index.html");
+                        Map<String, String> headers = new HashMap<>();
+                        headers.put("Cache-Control", "no-cache");
+                        if (asset.length >= 0) {
+                            headers.put("Content-Length",
+                                    Long.toString(asset.length));
+                        }
                         return new WebResourceResponse(
-                                "text/html", "utf-8", 200, "OK", new HashMap<>(), in);
+                                "text/html", "utf-8", 200, "OK", headers, asset.stream);
                     } catch (IOException ignored) {
                         // cai no 404 abaixo
                     }
@@ -2072,6 +2789,58 @@ public class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "utf-8", 500, "Error",
                         new HashMap<>(), null);
             }
+        }
+
+        private class AssetData {
+            final InputStream stream;
+            final long length;   // -1 quando desconhecido
+
+            AssetData(InputStream stream, long length) {
+                this.stream = stream;
+                this.length = length;
+            }
+        }
+
+        /**
+         * Abre o asset e descobre o tamanho quando possível, para o
+         * Content-Length: openFd() dá o comprimento exato dos arquivos
+         * stored (atlas webp/png/jpg); para os deflated (JS/CSS/JSON)
+         * openFd falha e o available() do stream de asset devolve os
+         * bytes restantes. Sem tamanho confiável, length = -1 e o
+         * header simplesmente não vai.
+         */
+        private AssetData openAsset(String assetPath) throws IOException {
+            long length = -1;
+            try (AssetFileDescriptor fd = getAssets().openFd(assetPath)) {
+                length = fd.getLength();
+            } catch (IOException ignored) {
+                // asset deflated não abre como fd; tenta pelo stream
+            }
+            InputStream in = getAssets().open(assetPath);
+            if (length < 0) {
+                try {
+                    int available = in.available();
+                    if (available > 0) length = available;
+                } catch (IOException ignored) {
+                    length = -1;
+                }
+            }
+            return new AssetData(in, length);
+        }
+
+        /**
+         * Atlas versionado = /atlas/* pedido com ?v=<versão-ou-hash>
+         * (ou ?version=...). É o contrato com o jogo: mudou o atlas,
+         * muda o v=; URL sem versão nunca vira cache imutável.
+         */
+        private boolean isVersionedAtlasRequest(String path, Uri url) {
+            if (path == null || !path.startsWith("/atlas/")) return false;
+            String version = url.getQueryParameter("v");
+            if (version == null || version.isEmpty()) {
+                version = url.getQueryParameter("version");
+            }
+            return version != null
+                    && version.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
         }
 
         private String mimeType(String path) {
