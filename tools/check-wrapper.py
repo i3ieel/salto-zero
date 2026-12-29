@@ -76,7 +76,7 @@ for needle in ["appassets.androidplatform.net", "FLAG_KEEP_SCREEN_ON",
                '"salto-zero"', '"room_found"', '"requiresCode"'] :
     if needle not in java:
         errors.append(f"MainActivity.java sem {needle!r}")
-if 'VERSION_NAME = "0.9.4-beta.1"' not in java:
+if 'VERSION_NAME = "0.9.5-beta.1"' not in java:
     errors.append("VERSION_NAME do MainActivity fora de sincronia com build.gradle")
 if "enableOnBackInvokedCallback" not in manifest:
     errors.append("manifesto sem enableOnBackInvokedCallback (voltar preditivo)")
@@ -102,16 +102,16 @@ if "i3ieel/salto-zero" not in notify:
 # v0.8: sem atlas/mascara/manifest - personagens sao rig em codigo.
 if (root / "app/src/main/assets/www/assets").exists():
     errors.append("assets antigos dentro do APK (peso morto da v0.7)")
-if "gameVersionCode = 17" not in gradle or '"0.9.4-beta.1"' not in gradle:
-    errors.append("versão do wrapper não é 17 / 0.9.4-beta.1")
+if "gameVersionCode = 18" not in gradle or '"0.9.5-beta.1"' not in gradle:
+    errors.append("versão do wrapper não é 18 / 0.9.5-beta.1")
 
 for rel in ["app/src/main/assets/www/campaign-data.js",
             "app/src/main/assets/www/features.js",
             "app/src/main/assets/www/features.css"]:
     read(rel)
 index = read("app/src/main/assets/www/index.html")
-if index and "0.9.4-beta.1" not in index:
-    errors.append("assets/www/index.html sem a versão 0.9.4-beta.1 (copiar o jogo)")
+if index and "0.9.5-beta.1" not in index:
+    errors.append("assets/www/index.html sem a versão 0.9.5-beta.1 (copiar o jogo)")
 if "SALTO-ZERO-WRAPPER-PLACEHOLDER" in index:
     warnings.append("assets/www ainda é o PLACEHOLDER (jogo não copiado)")
 if re.search(r'(src|href)=["\']https?://', index):

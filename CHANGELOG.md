@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.9.5-beta.1
+
+- Otimização profunda de desempenho, sem mudar o visual nem as
+  mecânicas: o jogo parou de derrubar a resolução interna até ficar
+  borrado. No modo Qualidade a imagem fica nítida, perto da resolução
+  real da tela, e a qualidade dinâmica agora corta primeiro o custo
+  dos efeitos antes de mexer na resolução — com um piso alto, para
+  nunca voltar à imagem lavada da versão anterior.
+- O cenário parado (nave, salas, plataformas, paredes e fundo) agora
+  é pré-desenhado em camadas reutilizáveis, do mesmo jeito que jogos
+  grandes fazem: a cada quadro o jogo copia a parte visível em vez de
+  redesenhar milhares de linhas e gradientes. Portas, elevadores,
+  armadilhas, itens, personagens e efeitos continuam dinâmicos.
+- Brilhos, gradientes, aura/contorno dos lutadores, minimapa, armas e
+  textos reutilizam desenhos prontos em cache; só é desenhado o que a
+  câmera realmente vê; partículas, projéteis e textos são
+  reaproveitados em vez de criados e apagados sem parar. Menos
+  travamento no tiroteio, nos eventos e com a aura ativa.
+- Compatibilidade: o caminho oficial continua funcionando em GPUs
+  diferentes (Adreno, Mali, PowerVR) pelo desenho otimizado atual.
+  Um caminho WebGL experimental existe apenas para a camada de fundo
+  e continua desligado por padrão, com retorno automático ao desenho
+  normal se algo falhar — nada muda para quem joga.
+- Quem já jogava não perde nada: atualizar por cima da v0.9.4 mantém
+  save, campanha, perfil, personalização, layout e configurações.
+- Cruzador Aurora, personagens, aura segunda pele, portas que abrem
+  para cima, recarga no card, Assistência Preditiva 2.0, bots
+  humanizados, espada automática e as 12 espadas/foices, campanha/
+  chefes/dash/habilidades, torreta e mecha balanceados, 8 mapas,
+  5 modos, 24 eventos, 24 armadilhas, tutorial com a partida parada,
+  multiplayer local suave com equipes, personalização por gênero,
+  mapas legíveis e zoom por pinça preservados. Sem teleportes.
+
 ## v0.9.4-beta.1
 
 - Multiplayer local muito mais suave: o Jogador 2 não anda mais aos

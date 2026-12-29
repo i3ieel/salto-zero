@@ -1,6 +1,8 @@
-# SALTO ZERO — v0.9.4-beta.1 (beta na i3-Store)
+# SALTO ZERO — v0.9.5-beta.1 (beta na i3-Store)
 
-Novidades da v0.9.4: LAN suave com equipes (anfitrião escolhe ALIADO/OPONENTE), personalização filtrada por gênero, mapas mais legíveis e zoom de câmera contínuo por pinça de dois dedos (detalhes abaixo). Atualizar por cima da v0.9.3 mantém save, campanha, perfil, personalização, layout e configurações.
+Novidades da v0.9.5: otimização profunda sem mudar visual nem mecânicas — imagem nítida sem o borrão da resolução dinâmica antiga, cenário parado pré-desenhado em camadas, brilhos/gradientes reutilizados, culling completo e reaproveitamento de partículas/projéteis. Atualizar por cima da v0.9.4 mantém save, campanha, perfil, personalização, layout e configurações. WebGL1 experimental continua desligado por padrão (só fundo, com fallback Canvas); o caminho oficial é o Canvas otimizado.
+
+Histórico da v0.9.4: LAN suave com equipes (anfitrião escolhe ALIADO/OPONENTE), personalização filtrada por gênero, mapas mais legíveis e zoom de câmera contínuo por pinça de dois dedos (detalhes abaixo). Atualizar por cima da v0.9.3 mantém save, campanha, perfil, personalização, layout e configurações.
 
 Histórico da v0.9.3: multiplayer local (LAN) corrigido — a sala
 encontrada fica selecionada de verdade (o IP dela não é apagado pelo

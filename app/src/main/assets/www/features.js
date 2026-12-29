@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.4-beta.1"; // beta oficial
+const VERSION="0.9.5-beta.1"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -500,8 +500,8 @@ function doAbility(f){
   const aim=f.aim||(f.facing>0?0:Math.PI);
   if(ab.id==="grenade"){
     const m=fighterGunPose(f).muzzle;
-    state.bullets.push({x:m.x,y:m.y,vx:Math.cos(aim)*760+f.vx*0.25,vy:Math.sin(aim)*760-120,r:7,
-      dmg:58,owner:f,weapon:"grenade",color:"#ffb020",life:2.2,grav:980,explosive:true,pierce:false,hitSet:new Set(),trail:[]});
+    spawnBullet({x:m.x,y:m.y,vx:Math.cos(aim)*760+f.vx*0.25,vy:Math.sin(aim)*760-120,r:7,
+      dmg:58,owner:f,weapon:"grenade",color:"#ffb020",life:2.2,grav:980,explosive:true,pierce:false});
   }else if(ab.id==="shield"){
     f.shield=Math.min(150,f.shield+90);f.armorT=Math.max(f.armorT,5);f.shieldFxT=1;f.shieldFxKind="shield";
   }else if(ab.id==="emp"||ab.id==="shockwave"){
@@ -516,7 +516,7 @@ function doAbility(f){
       }
     }
     burst(f.x,f.y,42,ab.id==="emp"?"#7df3ff":"#a3e635",520,0.55,4);
-    state.fx.push({x:f.x,y:f.y,t:0,dur:0.45,type:"ring",color:ab.id==="emp"?"#7df3ff":"#a3e635",r:radius});
+    spawnFx({x:f.x,y:f.y,t:0,dur:0.45,type:"ring",color:ab.id==="emp"?"#7df3ff":"#a3e635",r:radius});
   }else if(ab.id==="turret"){
     spawnMiniTurret(f,f.x+f.facing*42,f.y+28,18);
   }else if(ab.id==="rage"){
@@ -574,8 +574,9 @@ function updateFighterFeature(f,dt){
   f.invisibleT=Math.max(0,(f.invisibleT||0)-dt);f.armorT=Math.max(0,(f.armorT||0)-dt);
   f.rageT=Math.max(0,(f.rageT||0)-dt);f.overclockT=Math.max(0,(f.overclockT||0)-dt);
   f.dashTrailT=Math.max(0,(f.dashTrailT||0)-dt);
-  if(f.dashTrailT>0&&Math.random()<0.75)state.particles.push({x:f.x-f.dashDir*16,y:f.y+rand(-24,26),
-    vx:-f.dashDir*rand(80,220),vy:rand(-30,30),life:rand(0.16,0.3),maxLife:0.3,color:"#7df3ff",size:rand(2,4.5),grav:0});
+  if(f.dashTrailT>0&&Math.random()<0.75)
+    spawnParticle(f.x-f.dashDir*16,f.y+rand(-24,26),
+      -f.dashDir*rand(80,220),rand(-30,30),rand(0.16,0.3),0.3,"#7df3ff",rand(2,4.5),0);
   if(f.buffs)for(const id of Object.keys(f.buffs)){f.buffs[id]-=dt;if(f.buffs[id]<=0)delete f.buffs[id];}
   if(isHumanFighter(f))tryAutoSword(f);
   if(f.isPlayer)updateActionButtons();
@@ -606,16 +607,24 @@ function updateActionButtons(){
 function useButtonShouldShow(prompt){
   return !!(prompt&&(prompt.usable||prompt.occupied));
 }
+let _useBtnState="";
 function updateUseButton(){
   const useBtn=$("btnUse");
   if(!useBtn)return;
   const prompt=player?interactPromptState(player):null;
   const show=useButtonShouldShow(prompt);
-  useBtn.classList.toggle("use-hidden",!show);
-  useBtn.classList.toggle("use-ready",!!(prompt&&prompt.usable));
-  useBtn.classList.toggle("use-exit",!!(prompt&&prompt.occupied));
-  useBtn.classList.toggle("use-blocked",!!(prompt&&prompt.visible&&!prompt.usable));
-  useBtn.setAttribute("aria-hidden",show?"false":"true");
+  // chamado todo frame pelo drawScreen: só toca o DOM quando muda
+  const key=(show?"1":"0")+(prompt&&prompt.usable?"r":"")+
+    (prompt&&prompt.occupied?"x":"")+
+    (prompt&&prompt.visible&&!prompt.usable?"b":"");
+  if(key!==_useBtnState){
+    _useBtnState=key;
+    useBtn.classList.toggle("use-hidden",!show);
+    useBtn.classList.toggle("use-ready",!!(prompt&&prompt.usable));
+    useBtn.classList.toggle("use-exit",!!(prompt&&prompt.occupied));
+    useBtn.classList.toggle("use-blocked",!!(prompt&&prompt.visible&&!prompt.usable));
+    useBtn.setAttribute("aria-hidden",show?"false":"true");
+  }
   return show;
 }
 function botActions(f,target,distT,los,dt){
@@ -963,7 +972,7 @@ function drawInteractPrompt(){
   const o=p.obj,x=o.x,y=p.kind==="mecha"?o.y-140:o.y-158;
   ctx.save();
   ctx.font="900 11px system-ui,sans-serif";ctx.textAlign="center";
-  const w=Math.max(96,ctx.measureText(p.label).width+24),h=24;
+  const w=Math.max(96,measureTextCached(ctx,p.label)+24),h=24;
   const color=p.usable?"#51ff8a":"#ff8a5c";
   ctx.fillStyle="rgba(5,3,18,0.82)";rr(ctx,x-w/2,y-h/2,w,h,12);ctx.fill();
   ctx.strokeStyle=color;ctx.lineWidth=1.6;rr(ctx,x-w/2,y-h/2,w,h,12);ctx.stroke();
@@ -1086,9 +1095,9 @@ function fireTurret(t,owner,angle){
   const pivotY=t.y-(t.mini?39:68),len=t.mini?51:88;
   t.recoilT=0.12;t.muzzleT=0.07;
   const mx=t.x+Math.cos(angle)*len,my=pivotY+Math.sin(angle)*len;
-  state.bullets.push({x:mx,y:my,
+  spawnBullet({x:mx,y:my,
     vx:Math.cos(angle)*1120,vy:Math.sin(angle)*1120,r:4,dmg,owner,weapon:"turret",color:t.mini?"#c4b5fd":"#ffd76a",
-    life:1.15,grav:0,explosive:false,pierce:false,hitSet:new Set(),trail:[]});
+    life:1.15,grav:0,explosive:false,pierce:false});
   burst(mx,my,5,"#ffd76a",180,0.18,2.6);
 }
 function updateTurrets(dt){
@@ -1168,10 +1177,10 @@ function fireMecha(v,owner){
   breakSpawnImmunity(owner); // atirar do mecha encerra a imunidade
   const c=mechaCannon(v),a=c.angle;
   v.recoilT=0.16;v.muzzleT=0.09;v.cd=MECHA_FIRE_CD;
-  state.bullets.push({x:c.muzzle.x,y:c.muzzle.y,
+  spawnBullet({x:c.muzzle.x,y:c.muzzle.y,
     vx:Math.cos(a)*MECHA_SHELL_SPEED,vy:Math.sin(a)*MECHA_SHELL_SPEED,
     r:6,dmg:MECHA_DAMAGE,owner,weapon:"vehicle",color:"#ff8a2a",
-    life:1.4,grav:60,explosive:false,pierce:false,hitSet:new Set(),trail:[]});
+    life:1.4,grav:60,explosive:false,pierce:false});
   burst(c.muzzle.x,c.muzzle.y,9,"#ffb35c",300,0.22,3.4);
   v.vx-=Math.cos(a)*26; // recuo empurra o robô de leve
   try{sfxAt("rocket",c.muzzle.x,c.muzzle.y,owner&&owner.isPlayer?0.85:0.6);}catch(e){}
@@ -1419,8 +1428,8 @@ function updateStreakEntities(dt){
       .sort((a,b)=>dist(d.x,d.y,a.x,a.y)-dist(d.x,d.y,b.x,b.y))[0];
     if(target&&dist(d.x,d.y,target.x,target.y)<620&&lineOfSight(d.x,d.y,target.x,target.y)&&d.cd<=0){
       const a=Math.atan2(target.y-d.y,target.x-d.x);
-      state.bullets.push({x:d.x,y:d.y+8,vx:Math.cos(a)*980,vy:Math.sin(a)*980,r:3.5,dmg:11,owner:d.owner,
-        weapon:"drone",color:"#7df3ff",life:1,grav:0,explosive:false,pierce:false,hitSet:new Set(),trail:[]});
+      spawnBullet({x:d.x,y:d.y+8,vx:Math.cos(a)*980,vy:Math.sin(a)*980,r:3.5,dmg:11,owner:d.owner,
+        weapon:"drone",color:"#7df3ff",life:1,grav:0,explosive:false,pierce:false});
       d.cd=0.34;
     }
   }
@@ -1491,8 +1500,8 @@ function bossActions(b,target,distT,los,dt){
     if(kind==="robo"){
       for(let i=-2;i<=2;i++){
         const a=Math.atan2(target.y-b.y,target.x-b.x)+i*0.11;
-        state.bullets.push({x:b.x,y:b.y-34,vx:Math.cos(a)*760,vy:Math.sin(a)*760,r:7,dmg:24,owner:b,
-          weapon:"rocket",color:"#ffb020",life:2,grav:120,explosive:true,pierce:false,hitSet:new Set(),trail:[]});
+        spawnBullet({x:b.x,y:b.y-34,vx:Math.cos(a)*760,vy:Math.sin(a)*760,r:7,dmg:24,owner:b,
+          weapon:"rocket",color:"#ffb020",life:2,grav:120,explosive:true,pierce:false});
       }
       addText(b.x,b.y-105,"SALVA DE MÍSSEIS","#ffb020",14);
     }else if(kind==="mutante"){
@@ -1500,7 +1509,7 @@ function bossActions(b,target,distT,los,dt){
         for(const v of state.fighters)if(v!==b&&v.alive&&!isFriendly(b,v)&&dist(b.x,b.y,v.x,v.y)<330){
           damage(v,34,b,"ability",v.x,v.y);v.vx+=(v.x>=b.x?1:-1)*620;v.vy=Math.min(v.vy,-360);
         }
-        state.fx.push({x:b.x,y:b.y,t:0,dur:0.55,type:"ring",color:"#a3e635",r:330});
+        spawnFx({x:b.x,y:b.y,t:0,dur:0.55,type:"ring",color:"#a3e635",r:330});
         addText(b.x,b.y-105,"ONDA SÍSMICA","#a3e635",14);shakeFx(9);
       }else{b.vx+=(target.x>b.x?1:-1)*760;b.vy=-880;addText(b.x,b.y-105,"SALTO PREDATÓRIO","#a3e635",14);}
     }else{
@@ -1705,11 +1714,12 @@ function trackPanels(){
 function drawBuffPickup(p){
   const b=BUFFS[p.buff]||BUFFS.damage;
   const bobY=Math.sin(state.time*3+p.bob)*5;
+  if(typeof perfFx==="function"&&perfFx()>=PERF_CFG.shadowCutFx)
+    drawGlowCircle(ctx,p.x,p.y+bobY,62,b.color,0.55);
   ctx.save();ctx.translate(p.x,p.y+bobY);
-  ctx.shadowColor=b.color;ctx.shadowBlur=perfShadow(18);
   ctx.fillStyle="rgba(8,10,28,0.88)";ctx.strokeStyle=b.color;ctx.lineWidth=2.5;
   rr(ctx,-34,-34,68,68,14);ctx.fill();ctx.stroke();
-  ctx.shadowBlur=0;ctx.fillStyle=b.color;ctx.font="900 27px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillStyle=b.color;ctx.font="900 27px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
   ctx.fillText(b.icon,0,-5);
   ctx.font="900 9px system-ui";ctx.fillStyle="#fff";ctx.fillText(b.label,0,20);
   ctx.restore();
@@ -1739,7 +1749,7 @@ function drawTurret(t){
     const nearDestroyed=player&&equipmentDistance(player,"turret",t)<=TURRET_USE_RADIUS;
     const label=nearDestroyed?"TORRETA DESTRUÍDA · "+Math.max(0,Math.ceil(t.respawnT||0))+"s":"TORRETA";
     ctx.font="900 11px system-ui";ctx.textAlign="center";
-    const tw=Math.max(150,ctx.measureText(label).width+20);
+    const tw=Math.max(150,measureTextCached(ctx,label)+20);
     ctx.fillStyle="rgba(5,3,18,.8)";rr(ctx,-tw/2,-104,tw,20,10);ctx.fill();
     ctx.strokeStyle="#ff8a5c";ctx.lineWidth=1.8;rr(ctx,-tw/2,-104,tw,20,10);ctx.stroke();
     ctx.fillStyle="#ffb35c";ctx.fillText(label,0,-90);
@@ -1890,7 +1900,7 @@ function drawTurret(t){
   const label=mini?"MINITORRETA":rechargeT>0?(nearTurret?"TORRETA RECARREGANDO "+Math.ceil(rechargeT)+"s":"TORRETA"):t.occupant&&!t.occupant.isPlayer?"TORRETA · "+(t.occupant.name||"EM USO"):"TORRETA";
   const labelY=t.occupant&&!mini?-132:-122;
   ctx.font="900 11px system-ui";ctx.textAlign="center";
-  const tw=Math.max(104,ctx.measureText(label).width+20);
+  const tw=Math.max(104,measureTextCached(ctx,label)+20);
   ctx.fillStyle="rgba(5,3,18,.78)";rr(ctx,-tw/2,labelY-14,tw,20,10);ctx.fill();
   ctx.strokeStyle=accent;ctx.lineWidth=1.8;rr(ctx,-tw/2,labelY-14,tw,20,10);ctx.stroke();
   ctx.fillStyle=warning?"#ffb35c":"#fff";ctx.fillText(label,0,labelY);
@@ -1933,7 +1943,7 @@ function drawVehicle(v){
   const bolt=(x,y,r)=>{ctx.fillStyle="#dbeafe";ctx.beginPath();ctx.arc(x,y,r||2.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle="rgba(10,7,22,.65)";ctx.lineWidth=1;ctx.stroke();};
   const labelBar=(label,labelY,accent,frac,timeFrac,timeColor)=>{
     ctx.font="900 11px system-ui";ctx.textAlign="center";
-    const tw=Math.max(112,ctx.measureText(label).width+20);
+    const tw=Math.max(112,measureTextCached(ctx,label)+20);
     ctx.fillStyle="rgba(5,3,18,.78)";rr(ctx,-tw/2,labelY-14,tw,20,10);ctx.fill();
     ctx.strokeStyle=accent;ctx.lineWidth=1.8;rr(ctx,-tw/2,labelY-14,tw,20,10);ctx.stroke();
     ctx.fillStyle="#fff";ctx.fillText(label,0,labelY);
@@ -2243,7 +2253,7 @@ function drawScreen(){
   for(const n of P.notices){
     ctx.globalAlpha=clamp(n.t/0.45,0,1);
     ctx.font="900 12px system-ui";ctx.textAlign="left";
-    const w=Math.min(264,ctx.measureText(n.text).width+24);
+    const w=Math.min(264,measureTextCached(ctx,n.text)+24);
     ctx.fillStyle="rgba(5,3,18,0.76)";rr(ctx,12,y,w,27,13);ctx.fill();
     ctx.strokeStyle=n.color;ctx.lineWidth=1.4;rr(ctx,12,y,w,27,13);ctx.stroke();
     ctx.fillStyle=n.color;ctx.fillText(n.text,24,y+18);
@@ -2269,7 +2279,7 @@ function drawScreen(){
   const prog=missionProgress();
   if(prog&&P.mission){
     const label="◆ "+P.mission.data.title+" · "+prog.label+" ("+Math.min(prog.value,prog.target)+"/"+prog.target+")";
-    ctx.font="900 12px system-ui";const w=Math.min(W-24,ctx.measureText(label).width+28);
+    ctx.font="900 12px system-ui";const w=Math.min(W-24,measureTextCached(ctx,label)+28);
     ctx.fillStyle="rgba(35,22,82,0.84)";rr(ctx,W/2-w/2,48,w,28,14);ctx.fill();
     ctx.strokeStyle="#c4b5fd";ctx.stroke();ctx.fillStyle="#fff";ctx.textAlign="center";
     ctx.fillText(label,W/2,66);
@@ -2286,7 +2296,7 @@ function drawScreen(){
   }
   if(P.lan.role){
     const label=P.lan.connected?"⌁ LAN "+(P.lan.role==="host"?"anfitrião":"convidado")+" · "+lanRelationLabel(lanRelation()).toLowerCase()+" conectado":"⌁ LAN aguardando conexão";
-    ctx.font="800 11px system-ui";const w=ctx.measureText(label).width+22;
+    ctx.font="800 11px system-ui";const w=measureTextCached(ctx,label)+22;
     ctx.fillStyle="rgba(5,3,18,0.72)";rr(ctx,W-w-12,44,w,25,12);ctx.fill();
     ctx.fillStyle=P.lan.connected?"#51ff8a":"#ffd76a";ctx.textAlign="left";ctx.fillText(label,W-w,60);
   }
@@ -3322,7 +3332,7 @@ function applySnapshot(msg,nowMs){
         old.owner=(sb.owner>=0&&state.fighters[sb.owner])||old.owner;return old;}
       return Object.assign({},sb,{_nid:sb.id,
         owner:(sb.owner>=0&&state.fighters[sb.owner])||state.fighters[1]||player,
-        life:0.6,hitSet:new Set(),trail:[]});
+        life:0.6});
     });
   }
   (msg.pickups||[]).forEach((sp,i)=>{const p=state.pickups[i];if(p)Object.assign(p,sp);});

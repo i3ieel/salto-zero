@@ -3,7 +3,7 @@
 Transforma o jogo HTML5 Canvas/JS puro (offline, sem CDN) em APK Android
 instalável: landscape travado, imersivo (sem barras), tela acesa, save em
 `localStorage` e sem nenhuma dependência (sem npm, Expo, Capacitor ou
-Firebase). A v0.9.3-beta.1 (versionCode 16) pede só 4 permissões:
+Firebase). A v0.9.5-beta.1 (versionCode 18) pede só 4 permissões:
 INTERNET + ACCESS_NETWORK_STATE + CHANGE_WIFI_MULTICAST_STATE para o
 multiplayer local Wi-Fi/LAN (sockets na rede local, descoberta automática
 de salas; a WebView continua sem rede externa) e VIBRATE.
@@ -72,7 +72,25 @@ Contrato opcional com o jogo (nada obrigatório):
 
 ## Estado
 
-v0.9.3-beta.1: LAN corrigido (sala selecionada/IP, código/teclado sem
+v0.9.5-beta.1: otimização profunda aprovada por Gabriel (imagem nítida, camadas estáticas pré-renderizadas, caches de gradiente/glow, culling e pooling; WebGL1 experimental desligado por padrão, Canvas otimizado oficial), sem mudar visual/mecânicas e preservando save ao atualizar da v0.9.4.
+
+Histórico: v0.9.4-beta.1: LAN suave (snapshot 30/24/20/s, interpolação,
+previsão+reconciliação) com equipes ALIADO/OPONENTE escolhidas pelo
+anfitrião sem fogo amigo, personalização filtrada por gênero com
+loadouts separados, mapas legíveis nos 8 cenários e zoom de câmera
+contínuo por pinça de dois dedos (920–1920, suave com inércia leve,
+indicador discreto, preferência salva, presets sincronizados, zoom só
+local). Publicada em 2026-12-28/29 após prévias aprovadas, pinça
+pedida antes de compilar e liberação de Gabriel: prerelease
+https://github.com/i3ieel/salto-zero/releases/tag/v0.9.4-beta.1
+(commit ea8c9f6b17, build run 52428565439 em 68 s, publish run
+52428783171, custo zero; APK 1.065.989 bytes, versionCode 17, mesma
+assinatura da v0.9.3). Galeria v11 + catálogo 0.9.4-beta.1 BETA na
+i3-Store (servidor v57/D1, dois endereços) e push único sem duplicar.
+Detalhes no documento `SALTO-ZERO-v0.9.4-beta.1.md` do objetivo.
+Teste no POCO (pinça real) e LAN com dois celulares reais pendentes.
+
+Histórico: v0.9.3-beta.1: LAN corrigido (sala selecionada/IP, código/teclado sem
 quebrar layout, sala não some), caixas/coberturas removidas, 10
 personalizações femininas novas, 24 armadilhas (3 por mapa, 9 tipos,
 aviso antes de ativar, bots desviam, LAN sincronizado), tutorial em
