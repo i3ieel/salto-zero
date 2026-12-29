@@ -168,6 +168,14 @@
 .lan-players{display:flex;justify-content:center;gap:7px;margin-top:6px}
 .lan-players span{font-size:10.5px;font-weight:900;border-radius:999px;padding:4px 8px;border:1px solid rgba(255,255,255,.25);color:#cfc6ff;background:rgba(0,0,0,.3)}
 .lan-players span.on{color:#07131f;background:#51ff8a;border-color:#b7ffc9}
+.lan-relation{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:5px}
+.lan-relation-btn{border:1.5px solid rgba(150,110,255,.45);background:rgba(10,8,34,.82);color:#fff;border-radius:12px;padding:8px 6px;cursor:pointer;text-align:center}
+.lan-relation-btn b{display:block;font-size:13px;letter-spacing:.4px}
+.lan-relation-btn small{display:block;color:#cfc6ff;font-size:10px;margin-top:2px}
+.lan-relation-btn.sel{border-color:#51ff8a;background:rgba(6,60,35,.72);box-shadow:0 0 0 1px rgba(81,255,138,.5),0 0 14px rgba(81,255,138,.25)}
+.lan-relation-btn:disabled{opacity:.75;cursor:default}
+.lan-relation-btn:disabled:not(.sel){opacity:.42}
+.lan-relation-note{margin:5px 0 0;color:#b9ffd2;font-size:11px;line-height:1.3}
 .lan-discovery{margin-top:8px;border:1px dashed rgba(125,243,255,.45);border-radius:12px;padding:8px;background:rgba(3,16,34,.55)}
 .lan-discovery h4{margin:0 0 6px;font-size:12px;color:#bffcff}
 .lan-found{width:100%;display:flex;align-items:center;gap:8px;text-align:left;margin-top:6px;border:1.5px solid rgba(81,255,138,.55);background:rgba(6,60,35,.45);color:#fff;border-radius:11px;padding:8px;cursor:pointer}
@@ -184,17 +192,41 @@
  .lan-option b{font-size:11px}.lan-option small{font-size:9px}
  .lan-room-ip{font-size:19px}.lan-room-code{font-size:24px}.lan-room-card{padding:6px;margin-top:6px}
  .local-panel p{font-size:11px}.lan-discovery{padding:6px}.lan-found{padding:6px}
- .host-active .local-panel:first-child>p,.host-active .local-panel:first-child>label{display:none}
- .host-active .lan-picker-btn{padding:5px 8px;margin-top:5px}.host-active .lan-picker-btn small{display:none}
- .host-active .local-panel .btn{padding:6px;margin-top:5px}
+ /* tela baixa (celular deitado): painel do anfitrião compacto sempre —
+    mapa/modo lado a lado e ALIADO/OPONENTE + CRIAR SALA sem rolar */
+ .local-grid .local-panel:first-child>p,.local-grid .local-panel:first-child>label{display:none}
+ .local-grid .lan-picker-btn{padding:5px 8px;margin-top:5px}.local-grid .lan-picker-btn small{display:none}
+ .local-grid .local-panel .btn{padding:6px;margin-top:5px}
+ .local-grid .local-panel:first-child{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start}
+ .local-grid .local-panel:first-child>h3,.local-grid .lan-room-card,.local-grid #lanRelationHost{grid-column:1/-1}
+ .local-grid .lan-relation-btn{padding:5px 4px}.local-grid .lan-relation-btn b{font-size:12px}
+ .local-grid .lan-relation-note{font-size:10px}
+ .local-grid .lan-picker-btn b{font-size:12px;white-space:nowrap}
+ .local-grid .lan-picker-btn .pick-swatch,.local-grid .lan-picker-btn .pick-icon{width:26px;height:22px}
+ #btnLanHost{grid-column:1/-1}
  .host-active .lan-room-card{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:10px;text-align:left}
  .host-active .room-label,.host-active .lan-players{grid-column:1/-1}
  .host-active .lan-players{justify-content:flex-start;flex-wrap:wrap}
  .host-active .local-panel:first-child{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start}
- .host-active .local-panel:first-child>h3,.host-active .lan-room-card{grid-column:1/-1}
+ .host-active .local-panel:first-child>h3,.host-active .lan-room-card,.host-active #lanRelationHost{grid-column:1/-1}
+ .host-active .lan-relation-btn{padding:5px 4px}.host-active .lan-relation-btn b{font-size:12px}
+ .host-active .lan-relation-note{font-size:10px}
  .host-active #btnLanHost{display:none}
+ /* anfitrião conectado: INICIAR tem que caber sem rolar — a nota da
+    relação sai (o card da sala já diz ALIADO/OPONENTE) */
+ .host-active .lan-relation-note{display:none}
+ .host-active .lan-relation-btn small{display:none}
+ .host-active .lan-room-card{padding:5px 8px;margin-top:0}
+ .host-active .room-label{display:none}
+ .host-active .lan-players{margin-top:3px}.host-active .lan-players span{padding:2px 7px;font-size:9.5px}
+ .host-active #lanRelationHost>label{display:none}
+ .host-active .local-panel:first-child>h3{font-size:15px;margin:0}
+ .host-active .lan-relation-btn{padding:4px}
+ .host-active .lan-room-ip{font-size:15px}.host-active .lan-room-code{font-size:19px}
+ .guest-active #btnLanHost,.guest-active #btnLanStart,.guest-active #btnLanSolo{display:none}
+ #btnLanStart,#btnLanSolo{font-size:12px;white-space:nowrap;padding:7px 4px}
  .host-active .lan-room-card{font-size:12px}
- .local-panel{max-height:calc(100dvh - 148px);overflow-y:auto}
+ .local-panel{max-height:calc(100dvh - 140px);overflow-y:auto}
  .host-active .lan-picker-btn b{font-size:12px;white-space:nowrap}
  .host-active .lan-picker-btn .pick-swatch,.host-active .lan-picker-btn .pick-icon{width:26px;height:22px}
  .host-active .lan-room-ip{font-size:17px}.host-active .lan-room-code{font-size:21px}

@@ -1,7 +1,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0b0618;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
 #wrap{position:fixed;inset:0;--btnScale:1;--btnOpacity:.55}
-#game{position:absolute;inset:0;width:100%;height:100%;display:block}
+#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hidden{display:none!important}
 
 /* ---------- telas (compactas: cabem em landscape de celular, ex. 844x390) ---------- */
@@ -256,3 +256,45 @@ h1 span{margin-left:.09em;color:#ff8a2a;text-shadow:0 0 22px rgba(255,122,26,.8)
 .sword-card svg{width:80px;height:50px;filter:drop-shadow(0 0 5px rgba(125,243,255,.35))}.sword-card strong{font-size:11.5px;line-height:1.12;text-align:center}.sword-card span{font-size:9.5px;line-height:1.15;color:#c4b5fd;text-align:center}
 .sword-card.sel{border-color:#ffb35c;background:rgba(124,58,237,.72);box-shadow:0 0 0 2px rgba(255,179,92,.35),0 0 18px rgba(124,58,237,.55)}
 @media(max-height:520px){.sword-card{min-height:88px}.sword-card svg{height:32px}.sword-card span{display:none}}
+
+/* Personalização por gênero (frente B): gênero primeiro, personagem e
+   traje filtrados, loadout separado por gênero/personagem */
+.gender-custom-section{margin:2px 0 12px;padding:9px;border:1.5px solid rgba(160,120,255,.65);border-radius:14px;background:rgba(24,12,58,.72)}
+.gender-custom-section h3{margin:0;color:#fff;font-size:16px}
+.gender-custom-section p{margin:2px 0 8px;color:#bdb1f2;font-size:11.5px;line-height:1.35}
+.gender-toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gender-btn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:12px;border:1.5px solid rgba(160,120,255,.45);background:rgba(52,32,110,.55);color:#fff;cursor:pointer}
+.gender-btn strong{font-size:16px}
+.gender-btn span{font-size:10.5px;color:#c4b5fd;text-align:center}
+.gender-btn.sel{border-color:#ffb35c;background:rgba(124,58,237,.72);box-shadow:0 0 0 2px rgba(255,179,92,.35),0 0 18px rgba(124,58,237,.55)}
+.gender-btn:active,.custom-chip:active{transform:scale(.97)}
+.custom-chip-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.custom-chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 9px;border-radius:11px;border:1.5px solid rgba(160,120,255,.45);background:rgba(52,32,110,.55);color:#fff;cursor:pointer;text-align:left}
+.custom-chip strong{font-size:12.5px;line-height:1.15}
+.custom-chip span{font-size:10px;line-height:1.25;color:#c4b5fd}
+.custom-chip.sel{border-color:#ffb35c;background:rgba(124,58,237,.72);box-shadow:0 0 0 2px rgba(255,179,92,.35)}
+@media(max-height:520px){
+  .gender-custom-section{padding:7px;margin-bottom:8px}
+  .gender-custom-section h3{font-size:14px}
+  .gender-btn{padding:7px 5px}.gender-btn strong{font-size:14px}
+  .custom-chip{padding:5px 8px}.custom-chip span{display:none}
+}
+
+/* indicador discreto do zoom da câmera (pinça/preset): pílula pequena
+   abaixo do HUD central, sem receber toque, some sozinha */
+#cameraZoomIndicator{position:absolute;left:50%;top:64px;transform:translate(-50%,-4px);
+  z-index:14;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:5px 12px 4px;border-radius:999px;background:rgba(10,5,30,.66);
+  border:1px solid rgba(125,243,255,.45);box-shadow:0 4px 14px rgba(0,0,0,.4);
+  opacity:0;transition:opacity .22s ease,transform .22s ease}
+#cameraZoomIndicator.show{opacity:1;transform:translate(-50%,0)}
+#cameraZoomLabel{font-size:11.5px;font-weight:900;letter-spacing:.04em;color:#dff8ff;
+  text-shadow:0 1px 2px #000;white-space:nowrap;line-height:1.1}
+.camera-zoom-track{position:relative;width:118px;height:4px;border-radius:2px;
+  background:rgba(255,255,255,.22);overflow:hidden}
+.camera-zoom-track i{display:block;height:100%;width:50%;border-radius:2px;
+  background:linear-gradient(90deg,#38c8ff,#51ff8a,#ffb35c)}
+.camera-zoom-marks{display:flex;justify-content:space-between;width:118px;
+  font-size:8px;font-weight:800;letter-spacing:.08em;color:rgba(207,198,255,.85);line-height:1}
+.camera-view-label{display:block;font-size:10px;font-weight:700;color:#9be9ff;
+  white-space:nowrap;line-height:1.25}

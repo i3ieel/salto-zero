@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.3-beta.1"; // beta oficial
+const VERSION="0.9.4-beta.1"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -142,7 +142,9 @@ const P={
   covers:[],turrets:[],vehicles:[],drones:[],strikes:[],notices:[],matchId:0,recordedMatchId:-1,
   lan:{role:null,connected:false,code:"",joinCode:"",host:"",hostIp:"",port:47821,map:null,mode:null,phase:"idle",
     statusTitle:"",statusDetail:"",picker:null,rooms:[],discovering:false,soloConfirm:false,
-    selectedRoom:null,manualHost:"",manualOpen:false,remoteName:"",remoteLook:null,remoteAimAssist:null,remoteDifficulty:null,remoteAutoSword:null,remoteSwordModel:null,effectiveDifficulty:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[],pending:{},tutorialPause:{local:false,remote:false,by:null,seq:0,pausedForRemote:false}},
+    selectedRoom:null,manualHost:"",manualOpen:false,remoteName:"",remoteLook:null,remoteAimAssist:null,remoteDifficulty:null,remoteAutoSword:null,remoteSwordModel:null,effectiveDifficulty:null,lastInput:null,lastSnapshotAt:0,sendT:0,inputT:0,seq:0,guestStarted:false,error:"",localIps:[],pending:{},tutorialPause:{local:false,remote:false,by:null,seq:0,pausedForRemote:false},
+    relation:"opponent", // anfitrião escolhe: "ally"|"opponent" (padrão = comportamento v0.9.3)
+    net:null}, // estado do netcode suave (buffer/relógio/métricas), ver resetLanNet
   tutorial:{open:false,index:0,steps:[],wasPlaying:false},
   dialogue:null,originalCustom:null,matchStartedAt:0,weaponKillsAtStart:{},pickupsCollected:0,panelsActivated:0,
 };
@@ -531,9 +533,17 @@ function doAbility(f){
 }
 function queueGuestAction(name){
   if(state.mode!=="playing"||P.tutorial.open||lanTutorialPauseActive())return;
-  P.lan.pending=P.lan.pending||{};P.lan.pending[name]=true;
-  sendLan({type:"input",input:Object.assign(guestInput(),P.lan.pending)});
-  P.lan.pending={};
+  const net=lanNet();
+  net.pendingActions.push({id:++net.actionSeq,name});
+  if(net.pendingActions.length>8)net.pendingActions.shift();
+  sendGuestInput();
+}
+function sendGuestInput(){
+  const net=lanNet();
+  return sendLan({type:"input",seq:++net.inputSeq,ack:net.lastSeq,
+    net:{jitterMs:Math.round(net.jitterMs),interpMs:Math.round(net.interpMs)},
+    input:guestInput(),actions:net.pendingActions.slice(),
+    autoSword:settings.autoSword,swordModel:settings.custom.sword});
 }
 function keyAction(k){
   if(state.mode!=="playing"||!player)return;
@@ -1315,6 +1325,7 @@ function damageEntity(o,amount,attacker,label){
 function bulletHitEntity(b){
   for(const t of P.turrets){
     if(!t.active||(t.occupant&&t.occupant===b.owner)||(t.mini&&t.owner===b.owner))continue;
+    if(isFriendly(b.owner,t.occupant)||isFriendly(b.owner,t.owner))continue;
     if(Math.abs(b.x-t.x)<(t.mini?36:62)&&b.y>t.y-(t.mini?72:120)&&b.y<t.y+4)
       return damageEntity(t,b.dmg,b.owner,t.mini?"MINITORRETA":"TORRETA");
   }
@@ -1328,14 +1339,19 @@ function bulletHitEntity(b){
     }
   }
   for(const d of P.drones){
-    if(!d.active||d.owner===b.owner)continue;
+    if(!d.active||d.owner===b.owner||isFriendly(b.owner,d.owner))continue;
     if(dist(b.x,b.y,d.x,d.y)<28){d.hp-=b.dmg;if(d.hp<=0){d.active=false;burst(d.x,d.y,26,"#7df3ff",380,0.5,4);}return true;}
   }
   return false;
 }
 function explosionHit(x,y,owner,radius,dmg){
-  for(const t of P.turrets)if(t.active&&dist(x,y,t.x,t.y-54)<radius+58)damageEntity(t,dmg,owner,"TORRETA");
-  for(const v of P.vehicles)if(v.active&&v.occupant!==owner&&dist(x,y,v.x,v.y-14)<radius+56)damageEntity(v,dmg,owner,"MECHA");
+  // explosão de aliado não destrói torreta/mecha ocupado por aliado
+  for(const t of P.turrets)
+    if(t.active&&!isFriendly(owner,t.occupant)&&!isFriendly(owner,t.owner)&&
+       dist(x,y,t.x,t.y-54)<radius+58)damageEntity(t,dmg,owner,"TORRETA");
+  for(const v of P.vehicles)
+    if(v.active&&v.occupant!==owner&&!isFriendly(owner,v.occupant)&&
+       dist(x,y,v.x,v.y-14)<radius+56)damageEntity(v,dmg,owner,"MECHA");
 }
 function updatePlayerFeature(dt){
   const f=player;
@@ -1531,11 +1547,13 @@ function startMission(side,m){
   P.mission={side,id:m.id,data:m};
   P.missionState={kills:0,startedAt:performance.now(),bossDefeated:false,finished:false,panelsAtStart:P.panelsActivated,pickupsAtStart:P.pickupsCollected,defendSeconds:0,escortPoints:0,escort:null,escortTarget:0,duringShown:false};
   P.originalCustom=Object.assign({},settings.custom);
+  // personagem da missão é temporário (humano/ninja base = masculino) e o
+  // visual do jogador — gênero e loadout inclusos — volta no fim da missão
   if(m.playerCharacter){
-    settings.custom=sanitizeCustom(Object.assign({},settings.custom,{character:m.playerCharacter,skin:"base"}));
+    settings.custom=sanitizeCustom(Object.assign({},settings.custom,{gender:"m",bodyType:"m",character:m.playerCharacter,skin:"base"}));
   }
   if(side==="enemy"){
-    settings.custom=sanitizeCustom(Object.assign({},settings.custom,{character:m.playerCharacter||"ninja",skin:"base",primary:"#1f2937",detail:"#4c1d95",lights:"#ff5c5c",visor:"#ff5c5c"}));
+    settings.custom=sanitizeCustom(Object.assign({},settings.custom,{gender:"m",bodyType:"m",character:m.playerCharacter||"ninja",skin:"base",primary:"#1f2937",detail:"#4c1d95",lights:"#ff5c5c",visor:"#ff5c5c"}));
   }
   startGame(m.map,m.mode);
   P.missionStarting=false;
@@ -1664,7 +1682,9 @@ function onStartGame(mapId,modeId){
   if(P.lan.role==="host"&&P.lan.connected)setupLanMatch();
 }
 function onEndMatch(won){
-  if(P.lan.role==="host"&&P.lan.connected)sendLan({type:"end",won});
+  if(P.lan.role==="host"&&P.lan.connected)
+    sendLan({type:"end",won,winnerTeam:state.winnerTeam,teamScore:state.teamScore,
+      wave:state.wave,relation:lanRelation()});
   if(P.mission&&P.missionState&&!P.missionState.finished){
     const prog=missionProgress();
     finishMission(!!(prog&&prog.done),prog?prog.label:"Fim da missão");
@@ -1693,10 +1713,8 @@ function drawBuffPickup(p){
   ctx.fillText(b.icon,0,-5);
   ctx.font="900 9px system-ui";ctx.fillStyle="#fff";ctx.fillText(b.label,0,20);
   ctx.restore();
-  ctx.save();ctx.font="900 11px system-ui";ctx.textAlign="center";
-  const label="MELHORIA · "+b.label,w=ctx.measureText(label).width+18;
-  ctx.fillStyle="rgba(5,3,18,0.78)";rr(ctx,p.x-w/2,p.y+38+bobY,w,20,10);ctx.fill();
-  ctx.fillStyle=b.color;ctx.fillText(label,p.x,p.y+49+bobY);ctx.restore();
+  // sem segundo rótulo embaixo: o nome já está dentro do ícone
+  // (rótulo único e menor, legibilidade dos mapas)
 }
 /* Sem card grande de tempo/vida embaixo: dentro do mecha/torreta os
    cards pessoais somem e quem informa é a pílula compacta do canto
@@ -2267,7 +2285,7 @@ function drawScreen(){
     ctx.fillStyle=boss.bossDef.color;rr(ctx,x+12,by+22,(w-24)*clamp(boss.hp/boss.hpMax,0,1),9,5);ctx.fill();
   }
   if(P.lan.role){
-    const label=P.lan.connected?"⌁ LAN "+(P.lan.role==="host"?"anfitrião":"convidado")+" conectado":"⌁ LAN aguardando conexão";
+    const label=P.lan.connected?"⌁ LAN "+(P.lan.role==="host"?"anfitrião":"convidado")+" · "+lanRelationLabel(lanRelation()).toLowerCase()+" conectado":"⌁ LAN aguardando conexão";
     ctx.font="800 11px system-ui";const w=ctx.measureText(label).width+22;
     ctx.fillStyle="rgba(5,3,18,0.72)";rr(ctx,W-w-12,44,w,25,12);ctx.fill();
     ctx.fillStyle=P.lan.connected?"#51ff8a":"#ffd76a";ctx.textAlign="left";ctx.fillText(label,W-w,60);
@@ -2293,8 +2311,14 @@ function afterUpdate(dt){
   P.notices=P.notices.filter(n=>n.t>0);
   checkMission(dt);
   if(P.lan.role==="host"&&P.lan.connected){
+    const net=lanNet();
+    net.snapHz=lanSnapRateHz(state.fps,net.sendFails);
     P.lan.sendT-=dt;
-    if(P.lan.sendT<=0){sendLan(snapshot());P.lan.sendT=1/15;}
+    if(P.lan.sendT<=0){
+      const ok=sendLan(snapshot());
+      net.sendFails=ok?0:net.sendFails+1;
+      P.lan.sendT=1/net.snapHz;
+    }
   }
 }
 
@@ -2324,6 +2348,65 @@ function setLanStatus(phase,title,detail){
   P.lan.error=phase==="error"?title:"";
 }
 function lanPlayersCount(){return P.lan.connected?2:(P.lan.role?1:0);}
+/* Relação do convidado (equipes LAN): só o anfitrião escolhe, antes de
+   iniciar; o convidado vê em tempo real (welcome/room/start/snap) e não
+   altera. Trocar antes do start sincroniza na hora pelo canal "room". */
+function lanRelation(){return P.lan.relation==="ally"?"ally":"opponent";}
+function lanRelationLabel(rel){return rel==="ally"?"ALIADO":"OPONENTE";}
+function lanRelationNote(modeId,rel){
+  const ally=rel==="ally";
+  if(modeId==="waves")return ally
+    ?"Coop: vocês dois + 1 bot aliado contra as ondas."
+    :"Convidado lidera as ondas contra o anfitrião + 2 bots aliados.";
+  if(modeId==="teams"||modeId==="core")return ally
+    ?"Mesma equipe: vocês + 3 bots contra 5 bots."
+    :"Equipes opostas: cada um com 4 bots (5 contra 5).";
+  if(modeId==="defend")return ally
+    ?"Mesma equipe: segurar a área soma ponto para a equipe."
+    :"Todos contra todos na área, como no solo.";
+  return ally
+    ?"Mesma equipe: placar de equipe 5 contra 5, sem fogo amigo."
+    :"Todos contra todos, como no solo.";
+}
+function setLanRelation(rel){
+  if(rel!=="ally"&&rel!=="opponent")return false;
+  if(P.lan.role==="guest")return false; // convidado não altera
+  if(state.mode==="playing"||state.mode==="paused")return false;
+  if(P.lan.relation===rel)return true;
+  P.lan.relation=rel;
+  safeSfx("ui");
+  syncLanRoomInfo(); // avisa o convidado em tempo real
+  if(state.mode==="localMulti")renderLocal(null,{force:true});
+  return true;
+}
+function applyLanRelation(rel){
+  if(rel!=="ally"&&rel!=="opponent")return false;
+  const changed=P.lan.relation!==rel;
+  P.lan.relation=rel;
+  if(changed&&P.lan.role==="guest"&&state.mode==="localMulti")renderLocal(null,{force:true});
+  return changed;
+}
+function lanRelationHtml(){
+  const rel=lanRelation(),mode=lanSelectedMode();
+  const guest=P.lan.role==="guest";
+  const btn=(value,icon,title,sub)=>
+    "<button type='button' class='lan-relation-btn"+(rel===value?" sel":"")+
+    "' data-lan-relation='"+value+"' aria-pressed='"+(rel===value)+"'"+
+    (guest?" disabled":"")+"><b>"+icon+" "+title+"</b><small>"+sub+"</small></button>";
+  return "<div id='lanRelationHost'><label>Jogador 2 entra como</label>"+
+    "<div class='lan-relation'>"+
+    btn("ally","🤝","ALIADO","mesma equipe")+
+    btn("opponent","⚔","OPONENTE","equipe rival")+
+    "</div><p class='lan-relation-note'>"+esc(lanRelationNote(mode.id,rel))+
+    (guest?" O anfitrião escolhe; você só acompanha.":"")+"</p></div>";
+}
+function bindLanRelationButtons(){
+  if(typeof document==="undefined"||!document.querySelectorAll)return;
+  document.querySelectorAll("[data-lan-relation]").forEach(btn=>{
+    if(btn._lanRelationBound)return;btn._lanRelationBound=true;
+    btn.addEventListener("click",()=>setLanRelation(btn.dataset.lanRelation));
+  });
+}
 /* LAN justo (v0.9.1): cada jogador usa a própria assistência no seu
    celular; a dificuldade efetiva dos bots é a maior entre a dificuldade
    do anfitrião e o mínimo exigido pela assistência mais forte dos dois.
@@ -2395,7 +2478,8 @@ function syncLanRoomInfo(){
     try{b.lanSetRoomInfo(P.lan.map,P.lan.mode);}catch(e){}
   }
   if(P.lan.role==="host"&&P.lan.connected)
-    sendLan({type:"room",map:P.lan.map,mode:P.lan.mode,players:lanPlayersCount()});
+    sendLan({type:"room",map:P.lan.map,mode:P.lan.mode,players:lanPlayersCount(),
+      relation:lanRelation()});
 }
 function lanMapArt(m){return "background:linear-gradient(145deg,"+m.theme.sky[1]+","+m.theme.sky[3]+" 72%);box-shadow:inset 0 -3px 0 "+m.theme.accent;}
 function lanPickerHtml(kind){
@@ -2412,6 +2496,7 @@ function lanPickerHtml(kind){
 }
 function closeLanPicker(){P.lan.picker=null;const h=$("lanPickerHost");if(h)h.innerHTML="";}
 function openLanPicker(kind){
+  if(P.lan.role==="guest")return; // mapa/modo são escolha do anfitrião
   P.lan.picker=kind;const h=$("lanPickerHost");if(!h)return;
   h.innerHTML=lanPickerHtml(kind);
   const backdrop=$("lanPickerBackdrop"),close=$("lanPickerClose");
@@ -2514,9 +2599,9 @@ function lanStatusHtml(available,ips){
   let title=P.lan.statusTitle,detail=P.lan.statusDetail;
   if(!title){
     if(!available){title="Multiplayer local só no APK Android";detail="No navegador esta tela não finge conectar. Abra o SALTO ZERO no celular.";}
-    else if(P.lan.role==="host"&&P.lan.connected){title="Jogador 2 conectado ✓";detail="Sala pronta: "+lanSelectedMap().name+" · "+lanSelectedMode().name+". Toque em INICIAR COM JOGADOR 2.";}
+    else if(P.lan.role==="host"&&P.lan.connected){title="Jogador 2 conectado ✓";detail="Sala pronta: "+lanSelectedMap().name+" · "+lanSelectedMode().name+" · Jogador 2 como "+lanRelationLabel(lanRelation())+". Toque em INICIAR COM JOGADOR 2.";}
     else if(P.lan.role==="host"){title="Sala criada — aguardando o outro celular";detail="No outro celular, abra LOCAL: a sala deve aparecer em “Salas encontradas”. Ele toca nela e digita o código abaixo.";}
-    else if(P.lan.role==="guest"&&P.lan.connected){title="Conectado ao anfitrião ✓";detail="Aguardando o anfitrião iniciar: "+lanSelectedMap().name+" · "+lanSelectedMode().name+".";}
+    else if(P.lan.role==="guest"&&P.lan.connected){title="Conectado ao anfitrião ✓";detail="Aguardando o anfitrião iniciar: "+lanSelectedMap().name+" · "+lanSelectedMode().name+" · você entra como "+lanRelationLabel(lanRelation())+".";}
     else if(P.lan.role==="guest"||phase==="connecting"){title="Conectando ao anfitrião…";detail="IP "+lanEffectiveHost()+" · conferindo o código da sala.";}
     else if(P.lan.selectedRoom){title="Sala selecionada: "+P.lan.selectedRoom.ip;detail="Digite o código de 6 caracteres mostrado no celular anfitrião e toque em ENTRAR NA SALA.";}
     else{title="Pronto para jogar em dois celulares";detail="Um celular cria a sala. O outro entra pela lista de salas encontradas e confirma com o código. Bots completam as vagas.";}
@@ -2624,6 +2709,8 @@ function updateLocalDynamic(){
   setHtml("lanStatusHost",lanStatusHtml(available,ips));
   setHtml("lanSelectedHost",lanSelectedHtml());
   setHtml("lanDiscoveryHost",lanDiscoveryHtml(available,rooms));
+  setHtml("lanRelationHost",lanRelationHtml());
+  bindLanRelationButtons();
   const join=$("btnLanJoin"),close=$("btnLanClose"),start=$("btnLanStart"),hostBtn=$("btnLanHost");
   if(join){
     join.disabled=!(available&&!P.lan.connected&&P.lan.phase!=="connecting");
@@ -2663,15 +2750,18 @@ function renderLocal(status,opts){
     "<div class='lan-room-card'><div class='room-label'>Sala aberta · passe para o outro jogador</div>"+
     "<div class='lan-room-ip'>IP "+esc(hostIp||"procurando…")+"</div>"+
     "<div class='lan-room-code'>"+esc(P.lan.code||"------")+"</div>"+
-    "<div>"+esc(map.name)+" · "+esc(mode.name)+"</div>"+
+    "<div>"+esc(map.name)+" · "+esc(mode.name)+" · Jogador 2: <b>"+lanRelationLabel(lanRelation())+"</b></div>"+
     "<div class='lan-players'><span class='on'>Jogadores: "+lanPlayersCount()+"/2 · você é o anfitrião</span><span class='"+(P.lan.connected?"on":"")+"'>"+(P.lan.connected?"● Jogador 2 conectado":"○ Aguardando jogador 2")+"</span></div></div>":"";
   $("localContent").innerHTML=
     lanStatusHtml(available,ips)+
     "<div class='lan-steps'><span class='"+(step>=1?"on":"")+"'>1 · Criar ou encontrar</span><span class='"+(step>=2?"on":"")+"'>2 · Conectar</span><span class='"+(step>=3?"on":"")+"'>3 · Iniciar</span></div>"+
-    "<div class='local-grid"+(P.lan.role==="host"?" host-active":"")+"'><div class='local-panel'><h3>1 · Criar sala neste celular</h3>"+
+    "<div class='local-grid"+(P.lan.role==="host"?" host-active":P.lan.role==="guest"?" guest-active":"")+"'><div class='local-panel'><h3>"+
+    (P.lan.role==="guest"?"Sala do anfitrião · você é o Jogador 2 ("+lanRelationLabel(lanRelation())+")":"1 · Criar sala neste celular")+"</h3>"+
     "<p>Este aparelho será o anfitrião. O outro jogador entra de <b>outro celular</b>, na mesma rede Wi-Fi.</p>"+
-    "<label>Mapa</label><button class='lan-picker-btn' id='btnLanMap'><span class='pick-swatch' style='"+lanMapArt(map)+"'></span><span><b>"+esc(map.name)+"</b><small>"+esc(map.desc)+"</small></span><span class='pick-arrow'>›</span></button>"+
-    "<label>Modo</label><button class='lan-picker-btn' id='btnLanMode'><span class='pick-icon'>"+esc(mode.icon||"◆")+"</span><span><b>"+esc(mode.name)+"</b><small>"+esc(mode.desc)+"</small></span><span class='pick-arrow'>›</span></button>"+
+    // convidado só acompanha: mapa/modo/equipe são escolha do anfitrião
+    "<label>Mapa</label><button class='lan-picker-btn' id='btnLanMap'"+(P.lan.role==="guest"?" disabled":"")+"><span class='pick-swatch' style='"+lanMapArt(map)+"'></span><span><b>"+esc(map.name)+"</b><small>"+esc(map.desc)+"</small></span><span class='pick-arrow'>›</span></button>"+
+    "<label>Modo</label><button class='lan-picker-btn' id='btnLanMode'"+(P.lan.role==="guest"?" disabled":"")+"><span class='pick-icon'>"+esc(mode.icon||"◆")+"</span><span><b>"+esc(mode.name)+"</b><small>"+esc(mode.desc)+"</small></span><span class='pick-arrow'>›</span></button>"+
+    lanRelationHtml()+
     roomCard+
     "<button id='btnLanHost' class='btn primary' "+(available&&!P.lan.role?"":"disabled")+">"+(P.lan.role==="host"?"SALA CRIADA ✓":"CRIAR SALA")+"</button>"+
     "<button id='btnLanStart' class='btn' "+(P.lan.role==="host"&&P.lan.connected?"":"disabled")+">INICIAR COM JOGADOR 2</button>"+
@@ -2700,6 +2790,7 @@ function renderLocal(status,opts){
   on("btnLanClose",cancelLanSelection);
   bindLanInputs();
   bindLanRoomButtons(rooms);
+  bindLanRelationButtons();
   for(const [key,top] of scrolls){
     if(typeof key==="number"){
       const panels=document.querySelectorAll?document.querySelectorAll("#localMulti .local-panel"):[];
@@ -2796,6 +2887,8 @@ function joinLan(room){
 function closeLan(notifyPeer){
   if(P.lan.role&&notifyPeer)sendLan({type:"bye"});
   try{if(lanBridge()&&lanBridge().lanClose)lanBridge().lanClose();}catch(e){}
+  if(P.lan.role==="guest")P.lan.relation="opponent";
+  resetLanNet();
   P.lan.tutorialPause={local:false,remote:false,by:null,seq:0,pausedForRemote:false};P.lan.pending={};P.lan.role=null;P.lan.connected=false;P.lan.remoteName="";P.lan.remoteAimAssist=null;P.lan.remoteDifficulty=null;P.lan.remoteAutoSword=null;P.lan.remoteSwordModel=null;P.lan.effectiveDifficulty=null;P.lan.lastInput=null;P.lan.guestStarted=false;
   P.lan.code="";P.lan.hostIp="";P.lan.soloConfirm=false;P.lan.phase="idle";P.lan.statusTitle="";P.lan.statusDetail="";
   for(const f of state.fighters)if(f.remote){f.remote=false;f.remoteInput=null;f.name=f._botName||f.name;}
@@ -2830,17 +2923,27 @@ function setupLanMatch(){
     remote.remoteInput={move:0,aim:Math.PI,firing:false,jump:false};
   }
   syncLanRoomInfo();P.lan.effectiveDifficulty=lanEffectiveDifficulty();state.matchDifficulty=P.lan.effectiveDifficulty;
+  resetLanNet();P.lan.sendT=0;
   sendLan({type:"start",map:currentMap.id,mode:state.matchMode,hostName:"Gabriel",hostLook:settings.custom,
+    relation:lanRelation(),
     aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty,
     autoSword:settings.autoSword,swordModel:settings.custom.sword});
-  notice("Multiplayer local iniciado · bots completam as vagas","#51ff8a",3.5);
+  notice("Multiplayer local iniciado · Jogador 2 como "+lanRelationLabel(lanRelation())+" · bots completam as vagas","#51ff8a",3.5);
 }
 function applyRemoteInput(dt){
   const f=state.fighters.find(x=>x.remote);
   if(!f||!f.alive||!f.remoteInput)return;
   const inp=f.remoteInput;
-  f.ai.moveDir=clamp(Number(inp.move)||0,-1,1);
-  if(typeof inp.aim==="number"){f.aim=inp.aim;f.facing=Math.cos(f.aim)>=0?1:-1;}
+  // input chega a 30/s: suaviza degraus de movimento/mira entre pacotes
+  // (resposta rápida, sem tranco visual no anfitrião nem no snapshot)
+  const step=Math.max(0,Math.min(dt||0,0.1));
+  const moveTarget=clamp(Number(inp.move)||0,-1,1);
+  f.ai.moveDir=lerp(f.ai.moveDir||0,moveTarget,1-Math.exp(-18*step));
+  if(Math.abs(f.ai.moveDir)<0.02&&moveTarget===0)f.ai.moveDir=0;
+  if(typeof inp.aim==="number"){
+    f.aim+=angDiff(inp.aim,f.aim)*(1-Math.exp(-24*step));
+    f.facing=Math.cos(inp.aim)>=0?1:-1;
+  }
   if(inp.jump&&!inp._jumpHeld){
     if(f.vehicleId)f._mechaJump=true; // pulo pesado do mecha, não do piloto
     else if(!f.turretId)jump(f);
@@ -2853,7 +2956,198 @@ function applyRemoteInput(dt){
   if(inp.use){useInteract(f);inp.use=false;}
   if(inp.weapon&&f.inv[inp.weapon]&&!f.turretId&&!f.vehicleId)f.weapon=inp.weapon;
 }
+/* ---------- netcode LAN suave (pós-v0.9.3) ----------
+   Host autoritativo continua, mas o convidado não teleporta mais a cada
+   snapshot: host manda snapshot adaptativo (30/s normal, 24/20 com FPS
+   baixo ou falha de envio) com seq+timestamp monotônico; convidado
+   descarta atrasado/fora de ordem, estima o relógio do host (filtro de
+   mínimo), guarda buffer curto e desenha entidades remotas/bots/mecha/
+   torreta/projéteis interpoladas ~80-170ms atrás do presente (atraso
+   cresce com jitter), extrapolando no máximo 130ms quando falta
+   snapshot (perda/atraso) e depois segurando a posição. O próprio
+   personagem é previsto localmente e reconciliado com correção suave
+   limitada (sem rubberband; teleporte só em respawn/erro enorme).
+   Estado não-posicional (vida/escudo/placar/inventário/evento) aplica
+   na hora, sem esperar o buffer. Métricas em P.lan.net.metrics e
+   lanNetStats() para testes/capturas da integração. */
+const LAN_NET={snapHz:30,snapHzMid:24,snapHzLow:20,inputHz:30,
+  interpBaseMs:80,interpMaxMs:170,extrapolateMs:130,bufferMax:32,
+  teleportDist:340,correctionRate:9,correctionMaxSpeed:460};
+function lanNowMs(){
+  return (typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+}
+function freshLanNet(){
+  return {buffer:[],lastSeq:0,lastTs:0,lastRecvAt:0,offsetMs:null,
+    jitterMs:0,intervalMs:1000/LAN_NET.snapHz,interpMs:LAN_NET.interpBaseMs,
+    received:0,discarded:0,extrapolated:0,teleports:0,bulletSeq:0,
+    correction:{x:0,y:0},predHistory:[],inputSeq:0,lastInputSeq:0,
+    actionSeq:0,pendingActions:[],lastActionId:0,sendFails:0,
+    snapHz:LAN_NET.snapHz,guestJitterMs:0,guestInterpMs:0,
+    metrics:{maxStep:0,errSum:0,errN:0,maxErr:0,lastErr:0}};
+}
+function lanNet(){if(!P.lan.net)P.lan.net=freshLanNet();return P.lan.net;}
+function resetLanNet(){P.lan.net=freshLanNet();return P.lan.net;}
+function lanSnapRateHz(fps,sendFails){
+  if(sendFails>=3)return LAN_NET.snapHzLow;
+  if(fps&&fps<35)return LAN_NET.snapHzLow;
+  if(fps&&fps<50)return LAN_NET.snapHzMid;
+  return LAN_NET.snapHz;
+}
+function lanNetStats(){
+  const n=lanNet();
+  return {snapHz:n.snapHz,inputHz:LAN_NET.inputHz,interpMs:Math.round(n.interpMs),
+    jitterMs:Math.round(n.jitterMs*10)/10,received:n.received,discarded:n.discarded,
+    extrapolated:n.extrapolated,teleports:n.teleports,buffer:n.buffer.length,
+    meanErr:n.metrics.errN?Math.round(n.metrics.errSum/n.metrics.errN*10)/10:0,
+    maxErr:Math.round(n.metrics.maxErr*10)/10,
+    maxCorrectionStep:Math.round(n.metrics.maxStep*10)/10,
+    guestJitterMs:n.guestJitterMs,guestInterpMs:n.guestInterpMs};
+}
+/* Amostra o buffer no instante de renderização (relógio do host):
+   devolve par de snapshots + fração, ou extrapolação limitada. */
+function lanSampleBuffer(net,renderTs){
+  const buf=net.buffer;
+  if(!buf.length)return null;
+  if(renderTs<=buf[0].ts)return {a:buf[0],b:buf[0],t:0,extrapMs:0};
+  const last=buf[buf.length-1];
+  if(renderTs>=last.ts)
+    return {a:last,b:last,t:0,extrapMs:Math.min(renderTs-last.ts,LAN_NET.extrapolateMs)};
+  for(let i=1;i<buf.length;i++){
+    if(renderTs<=buf[i].ts){
+      const a=buf[i-1],b=buf[i],span=Math.max(1,b.ts-a.ts);
+      return {a,b,t:clamp((renderTs-a.ts)/span,0,1),extrapMs:0};
+    }
+  }
+  return {a:last,b:last,t:0,extrapMs:0};
+}
+function lanLerpPos(a,b,t,extrapSec,grav){
+  if(!a)return null;
+  if(!b||a===b){
+    const e=extrapSec||0;
+    return {x:a.x+(a.vx||0)*e,y:a.y+(a.vy||0)*e+0.5*(grav||0)*e*e,
+      vx:a.vx||0,vy:(a.vy||0)+(grav||0)*e};
+  }
+  return {x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),
+    vx:lerp(a.vx||0,b.vx||0,t),vy:lerp(a.vy||0,b.vy||0,t)};
+}
+function lanLerpAngle(a,b,t){
+  if(a==null)return b;if(b==null)return a;
+  return a+angDiff(b,a)*t;
+}
+/* Aplica posições interpoladas/extrapoladas nas entidades remotas.
+   nowMs explícito permite teste determinístico de latência/jitter/perda. */
+function applyLanInterpolation(nowMs){
+  const net=lanNet();
+  if(!net.buffer.length)return false;
+  const now=nowMs==null?lanNowMs():nowMs;
+  const offset=net.offsetMs==null?0:net.offsetMs;
+  const renderTs=now-offset-net.interpMs;
+  const s=lanSampleBuffer(net,renderTs);
+  if(!s)return false;
+  if(s.extrapMs>0)net.extrapolated++;
+  const ex=s.extrapMs/1000;
+  const fightersA=s.a.fighters||[],fightersB=s.b.fighters||[];
+  for(let i=1;i<state.fighters.length;i++){
+    const f=state.fighters[i],a=fightersA[i],b=fightersB[i];
+    if(!f||!a)continue;
+    if(f.turretId||f.vehicleId)continue; // ocupante segue o equipamento
+    const p=lanLerpPos(a,b,s.t,ex,0);
+    if(p){f.x=p.x;f.y=p.y;f.vx=p.vx;f.vy=p.vy;}
+    if(a.aim!=null)f.aim=lanLerpAngle(a.aim,b?b.aim:a.aim,s.t);
+    if(b&&b.facing!=null&&s.t>=0.5)f.facing=b.facing;
+    else if(a.facing!=null)f.facing=a.facing;
+  }
+  const vehA=s.a.vehicles||[],vehB=s.b.vehicles||[];
+  (P.vehicles||[]).forEach((v,i)=>{
+    const a=vehA[i],b=vehB[i];if(!a)return;
+    const p=lanLerpPos(a,b,s.t,ex,0);
+    if(p){v.x=p.x;v.y=p.y;v.vx=p.vx;v.vy=p.vy;}
+    if(a.angle!=null)v.angle=lanLerpAngle(a.angle,b?b.angle:a.angle,s.t);
+    if(a.phase!=null)v.phase=lerp(a.phase,b&&b.phase!=null?b.phase:a.phase,s.t);
+  });
+  const turA=s.a.turrets||[],turB=s.b.turrets||[];
+  (P.turrets||[]).filter(t=>!t.mini).forEach((t,i)=>{
+    const a=turA[i],b=turB[i];if(!a||a.angle==null)return;
+    t.angle=lanLerpAngle(a.angle,b?b.angle:a.angle,s.t);
+  });
+  if(s.a.core&&state.core){
+    const p=lanLerpPos(s.a.core,s.b.core,s.t,ex,0);
+    if(p&&!state.core.carrier){state.core.x=p.x;state.core.y=p.y;}
+  }
+  const eleA=s.a.elevators||[],eleB=s.b.elevators||[];
+  (state.elevators||[]).forEach((e,i)=>{
+    const a=eleA[i],b=eleB[i];if(!a||a.y==null)return;
+    e.y=lerp(a.y,b&&b.y!=null?b.y:a.y,s.t)+(a.dy||0)*ex;
+  });
+  const doorA=s.a.doors||[],doorB=s.b.doors||[];
+  (state.doors||[]).forEach((d,i)=>{
+    const a=doorA[i],b=doorB[i];if(!a||a.open==null)return;
+    d.open=lerp(a.open,b&&b.open!=null?b.open:a.open,s.t);
+  });
+  // projéteis casados pelo id estável do host
+  const byId=new Map();
+  for(const bb of (s.b.bullets||[]))if(bb.id!=null)byId.set(bb.id,bb);
+  for(const bullet of state.bullets){
+    const a=(s.a.bullets||[]).find(x=>x.id!=null&&x.id===bullet._nid);
+    if(!a)continue;
+    const p=lanLerpPos(a,byId.get(bullet._nid),s.t,ex,a.grav||0);
+    if(p){bullet.x=p.x;bullet.y=p.y;bullet.vx=p.vx;bullet.vy=p.vy;}
+  }
+  // ocupantes colados no equipamento já interpolado (label único)
+  for(const t of (P.turrets||[]))if(t.occupant){
+    t.occupant.x=t.x;t.occupant.y=t.y-54;t.occupant.vx=0;t.occupant.vy=0;
+  }
+  for(const v of (P.vehicles||[]))if(v.occupant){
+    v.occupant.x=v.x;v.occupant.y=v.y-4;
+    v.occupant.vx=v.vx||0;v.occupant.vy=v.vy||0;v.occupant.onGround=!!v.onGround;
+  }
+  return true;
+}
+/* Reconciliação do convidado: compara a posição autoritativa com a
+   prevista NO MESMO instante (histórico de previsão + relógio estimado)
+   e guarda a correção para aplicar aos poucos — sem puxão/rubberband. */
+function lanReconcileSelf(sf,msg,now){
+  const net=lanNet(),f=player;
+  if(!f||!sf||sf.x==null||sf.y==null)return;
+  const authGuestT=(msg.ts!=null&&net.offsetMs!=null)?msg.ts+net.offsetMs:now;
+  let hist=null,best=1e12;
+  for(const h of net.predHistory){
+    const d=Math.abs(h.t-authGuestT);
+    if(d<best){best=d;hist=h;}
+  }
+  const base=(hist&&best<300)?hist:f;
+  const ex=sf.x-base.x,ey=sf.y-base.y,err=Math.hypot(ex,ey);
+  net.metrics.errSum+=err;net.metrics.errN++;
+  net.metrics.maxErr=Math.max(net.metrics.maxErr,err);
+  net.metrics.lastErr=err;
+  if(!sf.alive||!f.alive||f.turretId||f.vehicleId||err>LAN_NET.teleportDist){
+    if(sf.alive&&f.alive&&err>LAN_NET.teleportDist)net.teleports++;
+    f.x=sf.x;f.y=sf.y;net.correction={x:0,y:0};
+  }else if(err>1.5){
+    const cap=Math.min(err,200),k=cap/Math.max(1,err);
+    net.correction={x:ex*k,y:ey*k};
+  }else net.correction={x:0,y:0};
+  if(sf.vy!=null&&f.alive&&Math.abs(sf.vy-f.vy)>300)
+    f.vy=lerp(f.vy,sf.vy,0.6); // pouso/pulo confirmado pelo host
+}
+function lanApplyCorrection(dt){
+  const net=lanNet(),c=net.correction,f=player;
+  if(!f||!f.alive||f.turretId||f.vehicleId)return 0;
+  const mag=Math.hypot(c.x,c.y);
+  if(mag<0.05){c.x=0;c.y=0;return 0;}
+  const step=Math.min(mag,
+    Math.max(mag*(1-Math.exp(-LAN_NET.correctionRate*Math.max(0,dt))),
+      Math.min(mag,26*dt)),
+    LAN_NET.correctionMaxSpeed*Math.max(0,dt)+0.001);
+  const k=step/mag;
+  f.x+=c.x*k;f.y+=c.y*k;c.x-=c.x*k;c.y-=c.y*k;
+  net.metrics.maxStep=Math.max(net.metrics.maxStep,step);
+  return step;
+}
 function fighterSnap(f){
+  // look viaja inteiro (gênero/personagem/traje/cores/acessórios/espada);
+  // quem recebe passa por sanitizeCustom, que valida o gênero e deriva
+  // de traje/personagem se vier de uma versão antiga sem o campo gender
   return {name:f.name,look:f.look,x:Math.round(f.x),y:Math.round(f.y),vx:Math.round(f.vx),vy:Math.round(f.vy),
     hp:Math.round(f.hp*10)/10,hpMax:f.hpMax||100,shield:Math.round(f.shield*10)/10,alive:f.alive,facing:f.facing,aim:+f.aim.toFixed(3),
     spawnProtectT:Math.round((f.spawnProtectT||0)*100)/100,
@@ -2864,15 +3158,25 @@ function fighterSnap(f){
     autoSword:isHumanFighter(f)?autoSwordEnabledFor(f):null,
     weapon:f.weapon,kills:f.kills,deaths:f.deaths,team:f.team,remote:!!f.remote,isBoss:!!f.isBoss,
     bossKind:f.bossKind,featureScale:f.featureScale||1,invisibleT:f.invisibleT||0,streak:f.streak||0,turretId:f.turretId||null,vehicleId:f.vehicleId||null,
+    onGround:!!f.onGround,zonePts:Math.round((f.zonePts||0)*10)/10,
+    respawnT:Math.round(Math.min(9999,f.respawnT||0)*100)/100,
     inv:Object.fromEntries(Object.entries(f.inv).map(([id,v])=>[id,{mag:v.mag,reserve:v.reserve===Infinity?9999:v.reserve,dur:v.dur,rarity:v.rarity||"common"}]))};
 }
 function snapshot(){
   const ordered=state.fighters.length>1?[state.fighters[1],state.fighters[0],...state.fighters.slice(2)]:state.fighters;
   const remap=i=>i===0?1:i===1?0:i;
-  return {type:"snap",seq:++P.lan.seq,map:currentMap.id,mode:state.matchMode,timeLeft:state.timeLeft,effectiveDifficulty:effectiveDifficultyId(),tutorialPause:lanTutorialPauseSnapshot(),
+  const net=lanNet();
+  return {type:"snap",seq:++P.lan.seq,ts:Math.round(lanNowMs()*10)/10,
+    relation:lanRelation(),ackInputSeq:net.lastInputSeq,ackActionId:net.lastActionId,
+    ended:state.mode==="ended",winnerTeam:state.winnerTeam,
+    map:currentMap.id,mode:state.matchMode,timeLeft:state.timeLeft,effectiveDifficulty:effectiveDifficultyId(),tutorialPause:lanTutorialPauseSnapshot(),
     teamScore:state.teamScore,fighters:ordered.map(fighterSnap),
-    bullets:state.bullets.slice(0,90).map(b=>({x:Math.round(b.x),y:Math.round(b.y),vx:Math.round(b.vx),vy:Math.round(b.vy),
-      weapon:b.weapon,color:b.color,r:b.r})),
+    bullets:state.bullets.slice(0,90).map(b=>{
+      if(b._nid==null)b._nid=++net.bulletSeq;
+      return {id:b._nid,x:Math.round(b.x),y:Math.round(b.y),vx:Math.round(b.vx),vy:Math.round(b.vy),
+        weapon:b.weapon,color:b.color,r:b.r,grav:b.grav||0,
+        owner:b.owner?remap(state.fighters.indexOf(b.owner)):-1};
+    }),
     pickups:state.pickups.map(p=>({kind:p.kind,weapon:p.weapon,buff:p.buff,rarity:p.rarity,x:p.x,y:p.y,active:p.active})),
     doors:state.doors.map(d=>({open:d.open,sensor:d.sensor})),
     elevators:state.elevators.map(e=>({y:e.y,dy:e.dy})),
@@ -2889,14 +3193,17 @@ function snapshot(){
     defendZone:state.defendZone,wave:state.wave,event:state.event?JSON.parse(JSON.stringify(state.event)):null};
 }
 function ensureGuestMatch(msg){
+  if(msg.relation)applyLanRelation(msg.relation);
   if(DIFFICULTY[msg.effectiveDifficulty])P.lan.effectiveDifficulty=msg.effectiveDifficulty;
   if(AIM_ASSIST_LEVELS[msg.aimAssist])P.lan.remoteAimAssist=msg.aimAssist;
-  if(P.lan.guestStarted&&currentMap.id===msg.map&&state.matchMode===msg.mode){
+  if(P.lan.guestStarted&&currentMap.id===msg.map&&state.matchMode===msg.mode&&
+     state.mode!=="ended"){
     if(P.lan.effectiveDifficulty)state.matchDifficulty=P.lan.effectiveDifficulty;
     return;
   }
   P.lan.guestStarted=true;P.mission=null;P.missionState=null;
   P.lan.map=msg.map;P.lan.mode=msg.mode;
+  resetLanNet();
   startGame(msg.map,msg.mode);
   if(P.lan.effectiveDifficulty)state.matchDifficulty=P.lan.effectiveDifficulty;
   const host=state.fighters.find(f=>!f.isPlayer);
@@ -2907,7 +3214,7 @@ function ensureGuestMatch(msg){
     if(typeof msg.autoSword==="boolean")host.autoSword=msg.autoSword;
     applyHumanSpawn(host); // nasceu como bot: vira humano (100/3s)
   }
-  notice("Conectado ao anfitrião · partida local","#51ff8a",3.5);
+  notice("Conectado ao anfitrião · você é "+lanRelationLabel(lanRelation())+" · partida local","#51ff8a",3.5);
 }
 function applySnapSword(f,sf){
   if(sf.spawnProtectT!=null)f.spawnProtectT=sf.spawnProtectT;
@@ -2919,61 +3226,127 @@ function applySnapSword(f,sf){
     f.swordModel=(sf.swordModel&&SWORD_IDS.includes(sf.swordModel))?sf.swordModel:null;
   if(typeof sf.autoSword==="boolean")f.autoSword=sf.autoSword;
 }
-function applySnapshot(msg){
-  ensureGuestMatch(msg);
+function applySnapshot(msg,nowMs){
+  const now=nowMs==null?lanNowMs():nowMs;
+  let net=lanNet();
+  // atrasado/fora de ordem: descarta sem tocar no estado (seq e ts do host)
+  if(P.lan.guestStarted&&msg.seq!=null&&net.lastSeq&&msg.seq<=net.lastSeq){
+    net.discarded++;return false;
+  }
+  if(P.lan.guestStarted&&msg.ts!=null&&net.lastTs&&msg.ts<=net.lastTs){
+    net.discarded++;return false;
+  }
+  ensureGuestMatch(msg); // pode resetar o netcode numa partida nova
+  net=lanNet();
+  if(msg.relation)applyLanRelation(msg.relation);
   if(DIFFICULTY[msg.effectiveDifficulty]){
     P.lan.effectiveDifficulty=msg.effectiveDifficulty;
     state.matchDifficulty=msg.effectiveDifficulty;
   }
-  P.lan.lastSnapshotAt=performance.now();
+  P.lan.lastSnapshotAt=now;
+  if(msg.ackActionId!=null)
+    net.pendingActions=net.pendingActions.filter(a=>a.id>msg.ackActionId);
+  // relógio/jitter/atraso de interpolação adaptativo
+  const ts=msg.ts!=null?msg.ts:now-(net.offsetMs||0);
+  if(msg.ts!=null){
+    const rawOffset=now-msg.ts;
+    if(net.offsetMs==null)net.offsetMs=rawOffset;
+    else if(rawOffset<net.offsetMs)net.offsetMs=rawOffset;
+    else net.offsetMs+=(rawOffset-net.offsetMs)*0.01;
+    if(net.lastTs&&net.lastRecvAt){
+      const hostDelta=msg.ts-net.lastTs,recvDelta=now-net.lastRecvAt;
+      if(hostDelta>0&&hostDelta<1000){
+        net.intervalMs=lerp(net.intervalMs,hostDelta,0.25);
+        net.jitterMs=lerp(net.jitterMs,Math.abs(recvDelta-hostDelta),0.2);
+      }
+    }
+    net.interpMs=clamp(45+net.intervalMs*1.15+net.jitterMs*1.6,
+      LAN_NET.interpBaseMs,LAN_NET.interpMaxMs);
+  }
+  if(msg.seq!=null)net.lastSeq=msg.seq;
+  net.lastTs=ts;net.lastRecvAt=now;net.received++;
+  // buffer de interpolação (só posições; estado aplica já abaixo)
+  net.buffer.push({seq:msg.seq,ts,
+    fighters:(msg.fighters||[]).map(sf=>({x:sf.x,y:sf.y,vx:sf.vx||0,vy:sf.vy||0,
+      aim:sf.aim,facing:sf.facing,alive:sf.alive})),
+    vehicles:(msg.vehicles||[]).map(sv=>({x:sv.x,y:sv.y,vx:sv.vx||0,vy:sv.vy||0,
+      angle:sv.angle,phase:sv.phase||0})),
+    turrets:(msg.turrets||[]).map(st=>({angle:st.angle})),
+    bullets:(msg.bullets||[]).map(b=>({id:b.id,x:b.x,y:b.y,vx:b.vx||0,vy:b.vy||0,grav:b.grav||0})),
+    core:msg.core?{x:msg.core.x,y:msg.core.y,vx:0,vy:0}:null,
+    elevators:(msg.elevators||[]).map(se=>({y:se.y,dy:se.dy||0})),
+    doors:(msg.doors||[]).map(sd=>({open:sd.open}))});
+  const renderTs=now-(net.offsetMs||0)-net.interpMs;
+  while(net.buffer.length>2&&net.buffer[1].ts<renderTs-400)net.buffer.shift();
+  while(net.buffer.length>LAN_NET.bufferMax)net.buffer.shift();
   if(msg.tutorialPause)applyLanTutorialPauseSnapshot(msg.tutorialPause);
   state.timeLeft=msg.timeLeft;state.teamScore=msg.teamScore||[0,0];
-  msg.fighters.forEach((sf,i)=>{
+  (msg.fighters||[]).forEach((sf,i)=>{
     let f=state.fighters[i];
     if(!f){
       f=makeFighter({name:sf.name,type:"remote",look:sf.look},i);state.fighters.push(f);
     }
-    const isGuestSelf=i===0;
-    if(isGuestSelf){
-      // previsão local: corrige suavemente sem teleportar a cada snapshot
-      const dx=sf.x-f.x,dy=sf.y-f.y;
-      if(Math.hypot(dx,dy)>260){f.x=sf.x;f.y=sf.y;}
-      else{f.x+=dx*0.28;f.y+=dy*0.28;}
-      f.hp=sf.hp;f.shield=sf.shield;f.alive=sf.alive;f.kills=sf.kills;f.deaths=sf.deaths;
+    if(i===0){
+      // próprio personagem: previsão local + reconciliação suave
+      lanReconcileSelf(sf,msg,now);
+      f.hp=sf.hp;f.hpMax=sf.hpMax||f.hpMax;f.shield=sf.shield;f.alive=sf.alive;
+      f.kills=sf.kills;f.deaths=sf.deaths;f.team=sf.team;
+      if(sf.zonePts!=null)f.zonePts=sf.zonePts;
+      if(sf.respawnT!=null)f.respawnT=sf.respawnT;
       applySnapSword(f,sf);
       f.turretId=sf.turretId||null;f.vehicleId=sf.vehicleId||null;
-      f.inv=sf.inv;for(const id of Object.keys(f.inv))if(f.inv[id].reserve>=9999)f.inv[id].reserve=Infinity;
+      if(sf.inv){f.inv=sf.inv;
+        for(const id of Object.keys(f.inv))if(f.inv[id].reserve>=9999)f.inv[id].reserve=Infinity;}
       if(f.inv[sf.weapon])f.weapon=sf.weapon;
       return;
     }
-    f.name=sf.name;f.look=sanitizeCustom(sf.look||f.look);f.x=sf.x;f.y=sf.y;f.vx=sf.vx;f.vy=sf.vy;
-    f.hp=sf.hp;f.hpMax=sf.hpMax;f.shield=sf.shield;f.alive=sf.alive;f.facing=sf.facing;f.aim=sf.aim;
+    // remotos/bots: estado na hora, posição pelo buffer interpolado
+    f.name=sf.name;f.look=sanitizeCustom(sf.look||f.look);
+    if(net.buffer.length===1){f.x=sf.x;f.y=sf.y;f.vx=sf.vx;f.vy=sf.vy;f.aim=sf.aim;f.facing=sf.facing;}
+    f.hp=sf.hp;f.hpMax=sf.hpMax;f.shield=sf.shield;f.alive=sf.alive;
     applySnapSword(f,sf);
     f.weapon=sf.weapon;f.kills=sf.kills;f.deaths=sf.deaths;f.team=sf.team;f.isBoss=sf.isBoss;
+    if(sf.zonePts!=null)f.zonePts=sf.zonePts;
+    if(sf.respawnT!=null)f.respawnT=sf.respawnT;
     f.featureScale=sf.featureScale||1;f.invisibleT=sf.invisibleT||0;f.streak=sf.streak||0;
     if(sf.isBoss&&!f.bossDef)f.bossDef=bossDef(sf.bossKind);
   });
-  state.bullets=(msg.bullets||[]).map(b=>Object.assign({},b,{owner:state.fighters[1]||player,life:0.25,grav:0,hitSet:new Set()}));
+  // projéteis: conjunto casado por id; posição vem do buffer
+  {
+    const incoming=msg.bullets||[];
+    const keep=new Map();
+    for(const b of state.bullets)if(b._nid!=null)keep.set(b._nid,b);
+    state.bullets=incoming.map(sb=>{
+      const old=sb.id!=null?keep.get(sb.id):null;
+      if(old){old.weapon=sb.weapon;old.color=sb.color;old.r=sb.r;old.grav=sb.grav||0;
+        old.owner=(sb.owner>=0&&state.fighters[sb.owner])||old.owner;return old;}
+      return Object.assign({},sb,{_nid:sb.id,
+        owner:(sb.owner>=0&&state.fighters[sb.owner])||state.fighters[1]||player,
+        life:0.6,hitSet:new Set(),trail:[]});
+    });
+  }
   (msg.pickups||[]).forEach((sp,i)=>{const p=state.pickups[i];if(p)Object.assign(p,sp);});
-  (msg.doors||[]).forEach((sd,i)=>{const d=state.doors[i];if(d)Object.assign(d,sd);});
-  (msg.elevators||[]).forEach((se,i)=>{const e=state.elevators[i];if(e)Object.assign(e,se);});
+  (msg.doors||[]).forEach((sd,i)=>{const d=state.doors[i];if(d)d.sensor=sd.sensor;});
   /* msg.covers de snapshot antigo é ignorado: não recria sólidos. */
   (msg.turrets||[]).forEach((st,i)=>{const t=P.turrets.filter(x=>!x.mini)[i];if(!t)return;
     const occ=(typeof st.occupant==="number"&&st.occupant>=0)?state.fighters[st.occupant]:null;
-    Object.assign(t,{hp:st.hp,maxHp:st.maxHp||t.maxHp,active:st.active,angle:st.angle,
+    Object.assign(t,{hp:st.hp,maxHp:st.maxHp||t.maxHp,active:st.active,
       useT:st.useT==null?t.useT:st.useT,rechargeT:st.rechargeT||0,respawnT:st.respawnT||0});
+    if(net.buffer.length===1)t.angle=st.angle;
     t.occupant=occ||null;
-    if(occ){occ.turretId=t.id;occ.x=t.x;occ.y=t.y-54;occ.vx=0;occ.vy=0;}
+    if(occ)occ.turretId=t.id;
   });
   (msg.vehicles||[]).forEach((sv,i)=>{const v=P.vehicles[i];if(!v)return;
     const occ=(typeof sv.occupant==="number"&&sv.occupant>=0)?state.fighters[sv.occupant]:null;
-    Object.assign(v,{x:sv.x,y:sv.y,vx:sv.vx||0,vy:sv.vy||0,hp:sv.hp,maxHp:sv.maxHp||v.maxHp,
-      active:sv.active,angle:sv.angle,facing:sv.facing||v.facing||1,
+    Object.assign(v,{hp:sv.hp,maxHp:sv.maxHp||v.maxHp,
+      active:sv.active,facing:sv.facing||v.facing||1,
       useT:sv.useT==null?v.useT:sv.useT,rechargeT:sv.rechargeT||0,respawnT:sv.respawnT||0,
-      phase:sv.phase||0,onGround:!!sv.onGround,recoilT:sv.recoilT||0,muzzleT:sv.muzzleT||0,
+      onGround:!!sv.onGround,recoilT:sv.recoilT||0,muzzleT:sv.muzzleT||0,
       enterT:sv.enterT||0,exitT:sv.exitT||0,landT:sv.landT||0});
+    if(net.buffer.length===1){v.x=sv.x;v.y=sv.y;v.vx=sv.vx||0;v.vy=sv.vy||0;
+      v.angle=sv.angle;v.phase=sv.phase||0;}
     v.occupant=occ||null;
-    if(occ){occ.vehicleId=v.id;occ.turretId=v.id;occ.x=v.x;occ.y=v.y-4;occ.vx=v.vx;occ.vy=v.vy;occ.onGround=v.onGround;}
+    if(occ){occ.vehicleId=v.id;occ.turretId=v.id;}
   });
   // quem o host diz que NÃO está em torreta/mecha, sai também no convidado
   for(const f of state.fighters){
@@ -2985,15 +3358,26 @@ function applySnapshot(msg){
       f.turretId=null;
     }
   }
-  if(msg.core&&state.core){state.core.x=msg.core.x;state.core.y=msg.core.y;
-    state.core.carrier=msg.core.carrier>=0?state.fighters[msg.core.carrier]:null;}
+  if(msg.core&&state.core){
+    state.core.carrier=msg.core.carrier>=0?state.fighters[msg.core.carrier]:null;
+    if(net.buffer.length===1||state.core.carrier){
+      state.core.x=msg.core.x;state.core.y=msg.core.y;
+    }
+  }
   if(msg.defendZone)state.defendZone=msg.defendZone;
   if(msg.wave)state.wave=msg.wave;
   // evento do anfitrião (zonas/cópias/intensidade) manda no convidado
   state.event=(msg.event&&typeof msg.event==="object"&&typeof msg.event.id==="string")
     ?JSON.parse(JSON.stringify(msg.event)):null;
   if(state.event)state.lastEventId=state.event.id;
+  applyLanInterpolation(now);
+  if(msg.ended&&state.mode==="playing"){
+    // fim autoritativo do host: tela final local com a equipe do convidado
+    if(msg.winnerTeam!=null)state.winnerTeam=msg.winnerTeam;
+    endMatch();
+  }
   updateCards(false);
+  return true;
 }
 function handleLanMessage(msg){
   if(!msg||typeof msg!=="object")return;
@@ -3003,7 +3387,7 @@ function handleLanMessage(msg){
     P.lan.remoteDifficulty=DIFFICULTY[msg.difficulty]?msg.difficulty:null;
     applyRemoteSwordConfig(msg);
     P.lan.effectiveDifficulty=lanEffectiveDifficulty();
-    sendLan({type:"welcome",name:"Gabriel",look:settings.custom,map:P.lan.map,mode:P.lan.mode,players:2,
+    sendLan({type:"welcome",name:"Gabriel",look:settings.custom,map:P.lan.map,mode:P.lan.mode,players:2,relation:lanRelation(),
       aimAssist:settings.aimAssist,difficulty:settings.difficulty,effectiveDifficulty:P.lan.effectiveDifficulty,
       autoSword:settings.autoSword,swordModel:settings.custom.sword});
     syncLanRoomInfo();
@@ -3018,10 +3402,12 @@ function handleLanMessage(msg){
     if(msg.swordModel)P.lan.remoteSwordModel=sanitizeSwordModel(msg.swordModel);
     if(DIFFICULTY[msg.effectiveDifficulty])P.lan.effectiveDifficulty=msg.effectiveDifficulty;
     if(msg.map)P.lan.map=msg.map;if(msg.mode)P.lan.mode=msg.mode;
+    if(msg.relation)applyLanRelation(msg.relation);
     setLanStatus("connected","Conectado ao anfitrião ✓","Aguardando o anfitrião iniciar: "+lanSelectedMap().name+" · "+lanSelectedMode().name+".");
     if(state.mode==="localMulti")renderLocal(null,{force:true});
   }else if(msg.type==="room"&&P.lan.role==="guest"){
     if(msg.map)P.lan.map=msg.map;if(msg.mode)P.lan.mode=msg.mode;
+    if(msg.relation)applyLanRelation(msg.relation); // tempo real no lobby
     if(state.mode==="localMulti")renderLocal();
   }else if(msg.type==="assist"&&P.lan.role==="host"){
     P.lan.remoteAimAssist=AIM_ASSIST_LEVELS[msg.aimAssist]?msg.aimAssist:null;
@@ -3039,8 +3425,30 @@ function handleLanMessage(msg){
     applyRemoteTutorialPause(msg);
   }else if(msg.type==="input"&&P.lan.role==="host"){
     if(lanTutorialPauseActive()){clearQueuedLanInputs();return;}
+    const net=lanNet();
     const f=state.fighters.find(x=>x.remote);
-    if(f)f.remoteInput=Object.assign({},f.remoteInput||{},msg.input||{});
+    // ações (dash/espada/habilidade/usar) têm id próprio: executam uma
+    // vez mesmo se o pacote de movimento chegar fora de ordem/atrasado
+    if(f&&Array.isArray(msg.actions)){
+      for(const a of msg.actions){
+        if(a&&a.id>net.lastActionId&&["dash","melee","ability","use"].includes(a.name)){
+          net.lastActionId=a.id;
+          f.remoteInput=Object.assign({},f.remoteInput||{});
+          f.remoteInput[a.name]=true;
+        }
+      }
+    }
+    if(msg.seq!=null&&net.lastInputSeq&&msg.seq<=net.lastInputSeq){
+      net.discarded++;return; // movimento atrasado não volta no tempo
+    }
+    if(msg.seq!=null)net.lastInputSeq=msg.seq;
+    if(msg.net){net.guestJitterMs=msg.net.jitterMs||0;net.guestInterpMs=msg.net.interpMs||0;}
+    if(f){
+      const keep={};
+      for(const k of ["dash","melee","ability","use"])
+        if(f.remoteInput&&f.remoteInput[k])keep[k]=true;
+      f.remoteInput=Object.assign({},f.remoteInput||{},msg.input||{},keep);
+    }
     P.lan.lastInput=msg.input;
     applyRemoteSwordConfig(msg);
   }else if(msg.type==="start"&&P.lan.role==="guest"){
@@ -3048,7 +3456,11 @@ function handleLanMessage(msg){
   }else if(msg.type==="snap"&&P.lan.role==="guest"){
     P.lan.connected=true;applySnapshot(msg);
   }else if(msg.type==="end"&&P.lan.role==="guest"){
-    notice("Partida local encerrada pelo anfitrião","#ffd76a",4);
+    if(msg.relation)applyLanRelation(msg.relation);
+    if(msg.teamScore)state.teamScore=msg.teamScore;
+    if(msg.wave)state.wave=msg.wave;
+    if(state.mode==="playing")endMatch(); // tela final com a equipe local
+    else notice("Partida local encerrada pelo anfitrião","#ffd76a",4);
   }else if(msg.type==="bye"){
     const wasHost=P.lan.role==="host";
     P.lan.connected=false;notice("O outro celular saiu da sala local","#ff8a5c",4);
@@ -3151,44 +3563,52 @@ function updateGuest(dt){
   // projétil, dano ou câmera avança no convidado. Só o polling LAN
   // continua, para receber a retomada/snapshot congelado.
   if(state.mode!=="playing"||P.tutorial.open||lanTutorialPauseActive())return true;
+  const net=lanNet(),now=lanNowMs();
   P.lan.inputT-=dt;
-  if(P.lan.inputT<=0){sendLan({type:"input",input:guestInput(),
-    autoSword:settings.autoSword,swordModel:settings.custom.sword});P.lan.inputT=1/20;}
+  if(P.lan.inputT<=0){sendGuestInput();P.lan.inputT=1/LAN_NET.inputHz;}
   // previsão local do próprio personagem; bots/dano/objetivos vêm do host
   if(player&&player.alive){
     const move=playerMoveInput();
     if(player.vehicleId){
-      // pilotando no convidado: posição vem do snapshot do host
+      // pilotando no convidado: posição vem do mecha interpolado
       const v=P.vehicles.find(x=>x.id===player.vehicleId);
       if(v){player.x=v.x;player.y=v.y-4;player.vx=v.vx||0;player.vy=v.vy||0;player.onGround=!!v.onGround;}
       jumpQueued=false;
     }
-    else if(player.turretId){player.vx=0;player.vy=0;}
+    else if(player.turretId){
+      const t=P.turrets.find(x=>x.id===player.turretId);
+      if(t){player.x=t.x;player.y=t.y-54;}
+      player.vx=0;player.vy=0;
+    }
     else{
       if(jumpQueued||player.jumpBufferT>0){if(jump(player))jumpQueued=false;}
       moveFighter(player,dt,move);
+      lanApplyCorrection(dt); // reconciliação suave, sem rubberband
     }
     if(touch.aimJoy.active&&touch.aimJoy.mag>0.18){player.aim=touch.aimJoy.angle;player.facing=Math.cos(player.aim)>=0?1:-1;}
     if(aim.active)updateAimFromScreen(aim.x,aim.y);
     updateFighterTimers(player,dt);
     if(player.meleeT>0)player.meleeT=Math.max(0,player.meleeT-dt);
     if(player.meleeCd>0)player.meleeCd-=dt;
+    // histórico da previsão p/ reconciliar no instante certo
+    net.predHistory.push({t:now,x:player.x,y:player.y});
+    while(net.predHistory.length&&now-net.predHistory[0].t>1200)net.predHistory.shift();
   }
-  for(const f of state.fighters)if(f!==player&&f.alive){f.x+=f.vx*dt;f.y+=f.vy*dt;advanceRunPhase(f,dt);
+  // entidades remotas/bots/mecha/torreta/projéteis: buffer interpolado
+  applyLanInterpolation(now);
+  for(const f of state.fighters)if(f!==player&&f.alive){advanceRunPhase(f,dt);
     // imunidade/espera/espada descem entre snapshots; vida/escudo só
-    // mudam pelo snapshot do anfitrião (autoritaivo, sem regen local)
+    // mudam pelo snapshot do anfitrião (autoritativo, sem regen local)
     if(f.spawnProtectT>0)f.spawnProtectT-=dt;
     if(f.shieldRegenT>0)f.shieldRegenT-=dt;
     if(f.meleeT>0)f.meleeT=Math.max(0,f.meleeT-dt);
     if(f.meleeCd>0)f.meleeCd-=dt;
   }
-  for(const b of state.bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;}
+  if(!net.buffer.length)for(const b of state.bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;}
   for(const n of P.notices)n.t-=dt;
   P.notices=P.notices.filter(n=>n.t>0);
-  const zoom=cameraZoom(),viewW=VW/zoom,viewH=VH/zoom;
-  const k=1-Math.pow(0.0018,dt);
-  state.cam.x=lerp(state.cam.x,clamp(player.x+Math.cos(player.aim)*64,Math.min(viewW/2,WORLD.w/2),Math.max(WORLD.w-viewW/2,WORLD.w/2)),k);
-  state.cam.y=lerp(state.cam.y,clamp(player.y-26,Math.min(viewH/2,WORLD.h/2),Math.max(WORLD.h-viewH/2,WORLD.h/2)),k);
+  // câmera: quem suaviza é updateCamera (game.js) sobre a posição
+  // prevista+reconciliada — sem o caminho cru que competia com ela
   return true;
 }
 
@@ -3340,6 +3760,8 @@ function tutorialSteps(){
      text:aimJoy
        ?"Empurre e segure o joystick direito de mira (MIRA) na direção do alvo: você mira e atira sem cobrir a tela, com a mirinha “+”. Segurar continua atirando na cadência da arma. No computador: aponte com o mouse e segure o clique."
        :"Você escolheu atirar tocando na tela: toque e segure onde quer atirar. Nas Configurações dá para trocar pelo joystick direito de mira. No computador: aponte com o mouse e segure o clique."},
+    {id:"camera-pinca",title:"Zoom da câmera (pinça)",targets:[],
+     text:"Na partida, coloque dois dedos na área do jogo — fora dos joysticks, botões e cards — e afaste os dedos para aproximar a câmera ou junte para afastar. O zoom é suave e contínuo, um pouco além de Perto/Longe, com um indicador pequeno que some sozinho, e fica salvo neste aparelho. Segurando os joysticks com os polegares dá para pinçar com outros dedos: movimento e tiro continuam, só os dedos da pinça não miram. Nas Configurações, Perto/Normal/Longe são atalhos para a mesma câmera."},
     {id:"dash",title:"Dash",targets:["btnDash"],
      text:"Toque em DASH para um avanço rápido na direção que está correndo (ou para onde está virado). Serve para fugir, atravessar vãos e sair da mira. No computador: Shift."},
     {id:"espada",title:"Espada",targets:autoSword?[]:["btnMelee"],
@@ -3671,6 +4093,9 @@ window.SaltoFeatures={
   adjustDamage,beforeKill,afterKill,afterPickup,bulletHitSolid,bulletHitEntity,explosionHit,damageCover,
   updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,handleBack,showMissionBriefing,onAimAssistChanged,refreshLanDifficulty,lanEffectiveDifficulty,lanDifficultyNote,useButtonShouldShow,updateUseButton,
   lanAvailable,hostLan,joinLan,closeLan,startLanMatch,startSoloFromLan,openLanPicker,closeLanPicker,startLanDiscovery,stopLanDiscovery,snapshot,applySnapshot,handleLanMessage,pollLan,
+  LAN_NET,lanNetStats,resetLanNet,applyLanInterpolation,lanSnapRateHz,lanSampleBuffer,
+  setLanRelation,applyLanRelation,lanRelation,lanRelationLabel,lanRelationNote,lanRelationHtml,
+  sendGuestInput,queueGuestAction,isFriendly,
   selectLanRoom,clearLanSelection,cancelLanSelection,lanEffectiveHost,lanVisibleRooms,captureLanInputs,updateLocalDynamic,updateKeyboardViewport,lanErrorTitle,setupCovers,
   tutorial:tutorialApi,openTutorial,tutorialSteps,tutorialFreezeState,lanTutorialPauseActive,beginLanTutorialPause,endLanTutorialPause,applyRemoteTutorialPause,clearQueuedLanInputs,
   AUTO_SWORD,OFFENSIVE_ABILITIES,meleeStats,autoSwordEnabledFor,autoSwordTarget,tryAutoSword,doMelee,

@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.3-beta.1 — LAN corrigido, sem caixas, personalizações femininas, armadilhas e tutorial parado (beta oficial). arena shooter 2D original.
+/* SALTO ZERO v0.9.4-beta.1 — LAN suave com equipes, personalização por gênero, mapas legíveis e zoom por pinça (beta oficial). arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -171,6 +171,74 @@ const SKIN_DEFS={
 const FEMALE_SKIN_IDS=SKIN_IDS.filter(id=>SKIN_DEFS[id].female);
 const FEMALE_SKIN_DEFS=Object.fromEntries(FEMALE_SKIN_IDS.map(id=>[id,SKIN_DEFS[id]]));
 function skinDefOf(id){return SKIN_DEFS[id]||null;}
+// ---- gênero primeiro (frente B pós-v0.9.3) ----
+// A personalização começa escolhendo Feminino ou Masculino e SÓ mostra
+// personagens/trajes daquele gênero: feminino = humana (base + 6 trajes)
+// + as variantes femininas de ninja/alienígena/ciborgue (10 trajes novos
+// no total); masculino = humano + personagens neutros na base deles
+// (alienígena/robô/zumbi/mutante/ciborgue/ninja) + trajes masculinos.
+// Trocar traje, cabelo (vem do traje), cor ou acessório NUNCA muda o
+// gênero: opções do outro gênero nem aparecem e setCustom ignora pedidos
+// incoerentes. Cada gênero/personagem guarda o próprio loadout
+// (settings.customLoadouts); settings.custom continua sendo o visual
+// ativo (save antigo e LAN seguem lendo o mesmo campo, agora com gender).
+const GENDERS=[{id:"f",label:"Feminino"},{id:"m",label:"Masculino"}];
+const GENDER_LABELS={f:"Feminino",m:"Masculino"};
+const FEMALE_CHARACTERS=["humana","ninja","alienigena","ciborgue"];
+const MALE_CHARACTERS=["humano","alienigena","robo","zumbi","mutante","ciborgue","ninja"];
+const MALE_SKIN_IDS=SKIN_IDS.filter(id=>!SKIN_DEFS[id].female);
+function genderCharacters(gender){
+  return (gender==="f"?FEMALE_CHARACTERS:MALE_CHARACTERS).slice();
+}
+function skinGender(id){
+  if(!id||id==="base"||!SKIN_DEFS[id])return null;
+  return SKIN_DEFS[id].female?"f":"m";
+}
+// Trajes oferecidos num gênero (opcionalmente só de um personagem).
+// "base" só entra onde a base já é daquele gênero: humana no feminino;
+// todos os personagens masculinos/neutros no masculino. Ninja/
+// alienígena/ciborgue femininas só existem pelos trajes femininos.
+function genderSkins(gender,character){
+  const out=[];
+  const chars=character?[character]:genderCharacters(gender);
+  for(const ch of chars){
+    if(gender==="m"||ch==="humana")
+      out.push({id:"base",character:ch,label:"Base · "+CHARACTER_LABELS[ch]});
+    for(const id of SKIN_IDS){
+      const def=SKIN_DEFS[id];
+      if(def.character!==ch)continue;
+      if((def.female?"f":"m")!==gender)continue;
+      out.push({id,character:ch,label:def.label});
+    }
+  }
+  return out;
+}
+function genderOutfitCount(gender){return genderSkins(gender).length;}
+// Gênero de um visual: traje/personagem mandam (save antigo sem gender,
+// look de LAN de versão anterior e bots derivam daqui). Base neutra sem
+// traje feminino é masculina/neutra.
+function lookGender(c){
+  if(!c)return "m";
+  const sg=skinGender(c.skin);
+  if(sg)return sg;
+  if(c.character==="humana")return "f";
+  if(c.character==="humano")return "m";
+  return "m";
+}
+function isLookGenderCoherent(c){
+  if(!c||!CHARACTER_IDS.includes(c.character))return false;
+  const g=c.gender==="f"||c.gender==="m"?c.gender:lookGender(c);
+  if(!genderCharacters(g).includes(c.character))return false;
+  return genderSkins(g,c.character).some(s=>s.id===(c.skin||"base"));
+}
+// Personagem correspondente no outro gênero (primeira visita ao gênero:
+// mantém o mesmo personagem quando ele existe dos dois lados).
+function genderCounterpartCharacter(character,gender){
+  if(genderCharacters(gender).includes(character))return character;
+  if(character==="humano"&&gender==="f")return "humana";
+  if(character==="humana"&&gender==="m")return "humano";
+  return gender==="f"?"humana":"humano";
+}
 // Migração v0.6 -> v0.7 (manifest.customization.migrationFromV06)
 const PRIMARY_TO_SKIN={"#e8323e":"humano-vermelho","#37e08b":"humano-verde",
   "#2ec4ff":"humano-azul","#f4f6ff":"ciborgue-branco","#ffd76a":"humano-dourado"};
@@ -213,6 +281,7 @@ function swordModelFor(f){
 }
 const CUSTOM_COLORS=["#f4f6ff","#ff8a2a","#2ec4ff","#ff4d6d","#37e08b","#b26bff","#ffd76a","#ff6ee7","#2dd4bf","#9fb4c7","#334155","#e8323e","#0ea5b7","#f97316","#a3e635","#1e293b"];
 const CUSTOM_OPTIONS={
+  gender:[["f","Feminino"],["m","Masculino"]],
   character:CHARACTER_IDS.map(id=>[id,CHARACTER_LABELS[id]]),
   skin:[["base","Skin base do personagem"]].concat(SKIN_IDS.map(id=>[id,SKIN_DEFS[id].label])),
   bodyType:[["m","Masculino"],["f","Feminino"]],
@@ -228,7 +297,7 @@ const CUSTOM_OPTIONS={
   trailShape:[["chama","Rastro chama"],["aneis","Rastro anéis"],["faiscas","Rastro faíscas"],["bolhas","Rastro bolhas"]],
   weaponPattern:[["sem","Arma lisa"],["listras","Arma listrada"],["camuflado","Arma camuflada"],["carbono","Arma carbono"],["neon","Arma neon"]],
 };
-const DEFAULT_CUSTOM={character:"humano",skin:"base",bodyType:"m",primary:"#f4f6ff",detail:"#ff8a2a",visor:"#12304a",lights:"#7df3ff",
+const DEFAULT_CUSTOM={gender:"m",character:"humano",skin:"base",bodyType:"m",primary:"#f4f6ff",detail:"#ff8a2a",visor:"#12304a",lights:"#7df3ff",
   helmet:"padrao",antenna:"sem",backpack:"propulsor",shoulders:"padrao",gloves:"padrao",boots:"padrao",
   belt:"padrao",emblem:"circulo",pattern:"sem",trailColor:"#ffb35c",trailShape:"chama",
   weaponColor:"#ff8a2a",weaponPattern:"sem",sword:"basica-aurora"};
@@ -256,12 +325,52 @@ function sanitizeCustom(c){
   // Skin de outro personagem só vale trocando o personagem junto (a skin
   // é o modelo inteiro da folha); aqui, incoerência volta para a base.
   if(out.skin!=="base"&&SKIN_DEFS[out.skin].character!==out.character)out.skin="base";
-  // bodyType acompanha humano/humana para o desenho vetorial de reserva.
-  if(out.character==="humana")out.bodyType="f";
-  else if(out.character==="humano")out.bodyType="m";
-  // variante feminina (ciborgue/ninja/alienígena): corpo acompanha a skin
-  if(out.skin!=="base"&&SKIN_DEFS[out.skin].female)out.bodyType="f";
+  // --- gênero coerente (frente B) ---
+  // Save antigo/LAN antigo/bot não têm gender: deriva do traje/personagem
+  // sem mudar o que já era desenhado. Com gender salvo, ele só resolve a
+  // base neutra: Feminino + ninja/alienígena/ciborgue na base vira o
+  // primeiro traje feminino daquele personagem (nunca um visual
+  // masculino); personagem sem variante feminina (robô/zumbi/mutante)
+  // preserva o personagem e o gênero volta p/ masculino/neutro.
+  const sg=skinGender(out.skin);
+  if(sg)out.gender=sg;
+  else if(out.character==="humana")out.gender="f";
+  else if(out.character==="humano")out.gender="m";
+  else if(src.gender==="f"){
+    const fem=genderSkins("f",out.character).find(s=>s.id!=="base");
+    if(fem){out.skin=fem.id;out.gender="f";}
+    else out.gender="m";
+  }else out.gender="m";
+  // bodyType é o espelho legado do gênero (saves/leituras antigas).
+  out.bodyType=out.gender;
   return out;
+}
+// ---- loadouts separados por gênero/personagem ----
+// settings.customLoadouts = {f:{personagem:visual}, m:{...}} e
+// settings.customActive = {f:personagem, m:personagem} (último usado de
+// cada gênero). Save antigo sem esses campos migra semeando só o visual
+// atual no seu gênero/personagem; o outro gênero nasce na primeira troca
+// herdando cores/acessórios/espada (depois cada um guarda o seu).
+function sanitizeLoadouts(rawLoadouts,rawActive,activeCustom){
+  const loadouts={f:{},m:{}};
+  const active={f:"humana",m:"humano"};
+  for(const g of ["f","m"]){
+    const src=(rawLoadouts&&rawLoadouts[g])||{};
+    for(const ch of genderCharacters(g)){
+      if(!src[ch])continue;
+      const look=sanitizeCustom(Object.assign({},src[ch],{gender:g,character:ch}));
+      // só guarda se o visual sanitizado continua sendo deste
+      // gênero/personagem (entrada corrompida é descartada, não vira
+      // outro personagem escondido no loadout)
+      if(look.gender===g&&look.character===ch&&isLookGenderCoherent(look))
+        loadouts[g][ch]=look;
+    }
+    if(rawActive&&loadouts[g][rawActive[g]])active[g]=rawActive[g];
+  }
+  const cur=sanitizeCustom(activeCustom);
+  if(!loadouts[cur.gender][cur.character])loadouts[cur.gender][cur.character]=cur;
+  active[cur.gender]=cur.character;
+  return {loadouts,active};
 }
 // ---- modos de partida (v0.6) ----
 const MODES=[
@@ -272,11 +381,32 @@ const MODES=[
   {id:"waves",name:"Sobrevivência",desc:"Você + 2 aliados contra ondas cada vez piores",icon:"🌊"},
 ];
 const modeById=id=>MODES.find(m=>m.id===id)||MODES[0];
+// ---- câmera contínua (pinça) + presets compatíveis ----
+// settings.cameraView = largura do mundo visível (contínuo, salvo);
+// settings.camera = preset mais próximo (compatibilidade com save/UI
+// antigos). Limites um pouco além de Perto/Longe, mas seguros: perto
+// demais esconderia o entorno e longe demais encolheria os personagens
+// a ponto de atrapalhar a leitura no celular.
+const CAMERA_VIEWS={perto:1040,normal:1400,longe:1760};
+const CAMERA_VIEW_MIN=920,CAMERA_VIEW_MAX=1920;
+function clampCameraView(v,fallback){
+  const n=typeof v==="number"?v:Number(v);
+  return Number.isFinite(n)?clamp(n,CAMERA_VIEW_MIN,CAMERA_VIEW_MAX)
+    :(fallback!=null?fallback:CAMERA_VIEWS.normal);
+}
+function cameraPresetForView(view){
+  const v=clampCameraView(view);
+  // fronteiras na média geométrica: zoom é razão, não diferença
+  if(v<Math.sqrt(CAMERA_VIEWS.perto*CAMERA_VIEWS.normal))return "perto";
+  if(v<Math.sqrt(CAMERA_VIEWS.normal*CAMERA_VIEWS.longe))return "normal";
+  return "longe";
+}
 let settings={volume:80,mute:false,music:true,musicVolume:55,camera:"normal",
   btnSize:100,btnOpacity:55,controlScheme:"arrows",aimMode:"joystick",
   mapChoice:"aurora",lastMap:"aurora",modeChoice:"arena",
   quality:"quality",vibration:true,showFps:false,dmgNumbers:true,difficulty:"normal",aimAssist:"normal",autoSword:true,
   custom:Object.assign({},DEFAULT_CUSTOM),
+  customLoadouts:{f:{},m:{}},customActive:{f:"humana",m:"humano"},
   layout:JSON.parse(JSON.stringify(DEFAULT_LAYOUT))};
 let best=null;
 try{
@@ -284,10 +414,20 @@ try{
   if(raw){const sv=JSON.parse(raw); if(sv.settings)settings=Object.assign(settings,sv.settings); best=sv.best||null;}
 }catch(e){}
 if(!["perto","normal","longe"].includes(settings.camera))settings.camera="normal";
+// Migração da pinça: save antigo só tem o preset -> a vista contínua
+// nasce exatamente nele; save novo tem cameraView (a verdade) e o
+// preset é só o mais próximo. Valor corrompido/fora da faixa é preso
+// nos limites seguros sem apagar o resto do save.
+settings.cameraView=clampCameraView(settings.cameraView,CAMERA_VIEWS[settings.camera]);
+settings.camera=cameraPresetForView(settings.cameraView);
 if(!CONTROL_SCHEMES.includes(settings.controlScheme))settings.controlScheme="arrows";
 if(!["joystick","touch"].includes(settings.aimMode))settings.aimMode="joystick";
 if(typeof settings.musicVolume!=="number")settings.musicVolume=55;
 settings.custom=sanitizeCustom(settings.custom);
+{ // migração segura dos loadouts por gênero (save antigo sem os campos)
+  const mig=sanitizeLoadouts(settings.customLoadouts,settings.customActive,settings.custom);
+  settings.customLoadouts=mig.loadouts;settings.customActive=mig.active;
+}
 if(!MODES.some(m=>m.id===settings.modeChoice))settings.modeChoice="arena";
 if(!["quality","performance"].includes(settings.quality))settings.quality="quality";
 if(typeof settings.vibration!=="boolean")settings.vibration=true;
@@ -372,11 +512,166 @@ function resetLayout(){
 function showBest(){
   $("bestLine").textContent=best?`★ Melhor resultado: ${best.kills} abates${best.won?" · vitória 🏆":""}`:"";
 }
-const CAMERA_VIEWS={perto:1040,normal:1400,longe:1760};
-function cameraZoom(){return VW/(CAMERA_VIEWS[settings.camera]||1400);}
+// ---- zoom contínuo da câmera (pinça suave) ----
+// current = vista desenhada agora; target = vista pedida (pinça ou
+// preset); velocity = velocidade da mola em log(vista)/s (zoom é
+// razão: afastar/aproximar na mesma proporção sente igual em qualquer
+// distância). Ao soltar a pinça com movimento, uma inércia leve
+// continua o target e decai — sem passar dos limites seguros.
+// A câmera é SÓ local: nada disto entra em snapshot/input do LAN.
+let cameraViewCurrent=clampCameraView(settings.cameraView);
+let cameraViewTarget=cameraViewCurrent;
+let cameraViewVelocity=0;      // mola current -> target (log/s)
+let cameraViewInertia=0;       // embalo do target ao soltar a pinça (log/s)
+let cameraViewDirty=false;     // target mudou e ainda não salvou
+let cameraIndicatorT=0;        // tempo restante do indicador discreto
+let cameraIndicatorCache="";
+// Estado do gesto (os handlers de toque ficam na seção de entrada).
+const cameraPinch={active:false,recognized:false,ids:[],startDist:0,lastDist:0,
+  startView:cameraViewTarget,lastT:0,lastSaveT:0,velocity:0};
+function cameraZoom(){return VW/cameraViewCurrent;}
+function cameraViewLabel(view){
+  const v=clampCameraView(view==null?cameraViewCurrent:view);
+  const zoom=(CAMERA_VIEWS.normal/v).toFixed(2).replace(".",",")+"×";
+  const near=p=>Math.abs(v-CAMERA_VIEWS[p])/CAMERA_VIEWS[p]<=0.035;
+  let where;
+  if(near("perto"))where="Perto";
+  else if(near("normal"))where="Normal";
+  else if(near("longe"))where="Longe";
+  else if(v<CAMERA_VIEWS.perto)where="mais perto que Perto";
+  else if(v<CAMERA_VIEWS.normal)where="entre Perto e Normal";
+  else if(v<CAMERA_VIEWS.longe)where="entre Normal e Longe";
+  else where="mais longe que Longe";
+  return {zoom,where,text:zoom+" · "+where};
+}
+function refreshCameraIndicator(){
+  const el=$("cameraZoomIndicator");if(!el)return;
+  const lab=cameraViewLabel(cameraViewCurrent);
+  const pos=clamp((Math.log(CAMERA_VIEW_MAX)-Math.log(cameraViewCurrent))/
+    (Math.log(CAMERA_VIEW_MAX)-Math.log(CAMERA_VIEW_MIN)),0,1);
+  const key=lab.text+"|"+Math.round(pos*100);
+  if(key===cameraIndicatorCache)return;
+  cameraIndicatorCache=key;
+  const label=$("cameraZoomLabel");
+  if(label)label.textContent=lab.text;
+  const fill=$("cameraZoomFill");
+  if(fill&&fill.style)fill.style.width=Math.round(pos*100)+"%";
+}
+function showCameraIndicator(seconds){
+  cameraIndicatorT=Math.max(cameraIndicatorT,seconds==null?1.15:seconds);
+  const el=$("cameraZoomIndicator");
+  if(el&&el.classList)el.classList.add("show");
+  refreshCameraIndicator();
+}
+function hideCameraIndicator(){
+  cameraIndicatorT=0;
+  const el=$("cameraZoomIndicator");
+  if(el&&el.classList)el.classList.remove("show");
+}
+function setCameraView(view,opts){
+  const o=opts||{};
+  cameraViewTarget=clampCameraView(view,cameraViewTarget);
+  settings.cameraView=cameraViewTarget;
+  settings.camera=cameraPresetForView(cameraViewTarget);
+  if(!o.keepInertia)cameraViewInertia=0;
+  if(o.immediate){cameraViewCurrent=cameraViewTarget;cameraViewVelocity=0;}
+  syncCameraUI();
+  if(o.save===false)cameraViewDirty=true;
+  else{save();cameraViewDirty=false;}
+  if(o.showIndicator)showCameraIndicator();
+  else refreshCameraIndicator();
+  return cameraViewTarget;
+}
+// Preset das Configurações: anima suave até a vista exata do preset e
+// salva na hora (settings.camera continua sendo o preset escolhido).
 function setCamera(v){
-  if(!CAMERA_VIEWS[v])return;
-  settings.camera=v;save();syncCameraUI();
+  if(!CAMERA_VIEWS[v])return false;
+  setCameraView(CAMERA_VIEWS[v],{showIndicator:true});
+  settings.camera=v;
+  return true;
+}
+function updateCameraView(dt){
+  const step=clamp(dt||0,0,0.1);
+  if(step>0){
+    // inércia leve ao soltar a pinça: o target desliza e freia sozinho
+    if(!cameraPinch.active&&Math.abs(cameraViewInertia)>0.02){
+      const next=clampCameraView(
+        cameraViewTarget*Math.exp(cameraViewInertia*step));
+      if(next===CAMERA_VIEW_MIN||next===CAMERA_VIEW_MAX)cameraViewInertia=0;
+      cameraViewTarget=next;
+      settings.cameraView=next;
+      settings.camera=cameraPresetForView(next);
+      cameraViewInertia*=Math.exp(-3.4*step);
+      if(Math.abs(cameraViewInertia)<=0.02)cameraViewInertia=0;
+      cameraViewDirty=true;
+      cameraIndicatorT=Math.max(cameraIndicatorT,0.4);
+      syncCameraUI();
+    }
+    // mola amortecida em log(vista): responsiva na pinça, macia no preset
+    const stiff=cameraPinch.active&&cameraPinch.recognized?150:78;
+    const damp=2*0.94*Math.sqrt(stiff);
+    let rest=step;
+    while(rest>0){
+      const h=Math.min(rest,1/120);rest-=h;
+      const err=Math.log(cameraViewTarget)-Math.log(cameraViewCurrent);
+      cameraViewVelocity+=(stiff*err-damp*cameraViewVelocity)*h;
+      cameraViewCurrent=clampCameraView(
+        cameraViewCurrent*Math.exp(cameraViewVelocity*h));
+      if(cameraViewCurrent===CAMERA_VIEW_MIN&&cameraViewVelocity<0)cameraViewVelocity=0;
+      if(cameraViewCurrent===CAMERA_VIEW_MAX&&cameraViewVelocity>0)cameraViewVelocity=0;
+    }
+    const err=Math.abs(Math.log(cameraViewTarget)-Math.log(cameraViewCurrent));
+    if(err<0.0008&&Math.abs(cameraViewVelocity)<0.012&&!cameraPinch.active){
+      cameraViewCurrent=cameraViewTarget;cameraViewVelocity=0;
+      if(cameraViewDirty&&cameraViewInertia===0){
+        settings.cameraView=cameraViewTarget;
+        settings.camera=cameraPresetForView(cameraViewTarget);
+        save();cameraViewDirty=false;syncCameraUI();
+      }
+    }
+    if(cameraPinch.active&&cameraPinch.recognized)
+      cameraIndicatorT=Math.max(cameraIndicatorT,0.25);
+    if(cameraIndicatorT>0){
+      cameraIndicatorT-=step;
+      refreshCameraIndicator();
+      if(cameraIndicatorT<=0)hideCameraIndicator();
+    }
+  }
+  return cameraViewCurrent;
+}
+function cameraViewState(){
+  return {current:cameraViewCurrent,target:cameraViewTarget,
+    velocity:cameraViewVelocity,inertia:cameraViewInertia,
+    min:CAMERA_VIEW_MIN,max:CAMERA_VIEW_MAX,
+    preset:settings.camera,label:cameraViewLabel(cameraViewCurrent).text,
+    pinch:{active:cameraPinch.active,recognized:cameraPinch.recognized,
+      ids:cameraPinch.ids.slice(),velocity:cameraPinch.velocity}};
+}
+// Fator do cone de assistência pela vista CONTÍNUA: interpola em
+// log(vista) entre as âncoras dos presets (Perto 0,96 · Normal 1,12 ·
+// Longe 1,38 — os mesmos números de antes nos presets) e extrapola
+// com teto nos extremos da pinça.
+function cameraConeFactor(view){
+  const v=clampCameraView(view==null?cameraViewCurrent:view);
+  const anchors=[[CAMERA_VIEWS.perto,0.96],[CAMERA_VIEWS.normal,1.12],
+    [CAMERA_VIEWS.longe,1.38]];
+  const lv=Math.log(v);
+  let f;
+  if(v<=anchors[0][0]){
+    const slope=(anchors[1][1]-anchors[0][1])/
+      (Math.log(anchors[1][0])-Math.log(anchors[0][0]));
+    f=anchors[0][1]+slope*(lv-Math.log(anchors[0][0]));
+  }else if(v>=anchors[2][0]){
+    const slope=(anchors[2][1]-anchors[1][1])/
+      (Math.log(anchors[2][0])-Math.log(anchors[1][0]));
+    f=anchors[2][1]+slope*(lv-Math.log(anchors[2][0]));
+  }else{
+    const i=v<anchors[1][0]?0:1;
+    const t=(lv-Math.log(anchors[i][0]))/
+      (Math.log(anchors[i+1][0])-Math.log(anchors[i][0]));
+    f=lerp(anchors[i][1],anchors[i+1][1],t);
+  }
+  return clamp(f,0.90,1.48);
 }
 
 // ---------------------------------------------------------------- dificuldade (bots)
@@ -634,6 +929,10 @@ function cameraTarget(){
   return {x:tx,y:ty,bounds:b,lookX,lookY};
 }
 function updateCamera(dt){
+  // zoom contínuo primeiro: bounds/overscan/lookahead/anti-HUD abaixo
+  // já leem a vista deste frame (cameraBounds/cameraTarget usam
+  // cameraZoom() = VW/cameraViewCurrent).
+  updateCameraView(dt);
   if(!player)return state.cam;
   const t=cameraTarget();
   if(!camSmooth)camSmooth={x:state.cam.x,y:state.cam.y};
@@ -709,7 +1008,7 @@ function assistWeaponRules(weaponId){
 // FPS baixo (menos quadros para corrigir na mão = ajuda um pouco maior).
 function aimDynamicCone(cfg,dist){
   let cone=clamp(Math.atan2(cfg.coneBasePx,Math.max(60,dist)),cfg.minCone,cfg.maxCone);
-  const cam=settings.camera==="longe"?1.38:settings.camera==="normal"?1.12:0.96;
+  const cam=cameraConeFactor(cameraViewCurrent); // vista contínua da pinça
   const far=1+clamp((dist-520)/620,0,1)*0.34;
   const fps=(typeof state!=="undefined"&&state&&state.fps)||60;
   const lowFps=fps<48?1+clamp((48-fps)/48,0,1)*0.55:1;
@@ -808,6 +1107,7 @@ function applyAimAssist(rawAngle,dt,opts){
     const diff=angDiff(pred.angle,rawAngle);
     const diffNow=angDiff(Math.atan2(pred.chestY-(player.y-12),pred.chestX-player.x),rawAngle);
     const lost=!holding||!o.alive||o.invisibleT>0||player.turretId||
+      isFriendlyFighter(player,o)|| // aliado nunca fica travado na mira
       pred.dist<AIM_ASSIST.minRange||pred.dist>range||
       Math.min(Math.abs(diff),Math.abs(diffNow))>cfg.releaseCone||
       !lineOfSight(player.x,player.y-12,o.x,o.y-12);
@@ -1774,6 +2074,68 @@ function mixc(a,b,t){
   if(_shadeCache.size>600)_shadeCache.clear();
   _shadeCache.set(key,v);
   return v;
+}
+// ---- legibilidade dos mapas (frente B pós-v0.9.3) ----
+// Só desenho, zero colisão/layout/gameplay: fundo mais escuro e
+// dessaturado com véu suave (desfoque leve simulado sem ctx.filter, que
+// custaria fill-rate no celular) e parallax mais lento que o mundo;
+// plataformas sólidas e escuras com borda superior clara; neon forte só
+// em itens, armadilhas, portas e eventos; rótulos menores e únicos.
+// A identidade roxo/ciano/laranja e o Cruzador Aurora aprovado ficam:
+// o véu cobre só o fundo (céu/planeta/silhuetas/letreiros), nunca a nave.
+const MAP_READABILITY={
+  bgDesat:0.45,          // dessaturação do céu/planeta/estruturas
+  bgDark:0.62,           // escurecimento do fundo (multiplicador)
+  nebAlpha:0.42,         // nebulosas bem mais discretas
+  veil:0.30,             // véu escuro suave sobre o fundo
+  platDesat:0.22,platDark:0.80, // corpo sólido e escuro da plataforma
+  edgeLightMix:0.80,     // borda superior: acento clareado p/ quase branco
+  accentMutedDesat:0.55,accentMutedDark:0.72, // neon decorativo contido
+  labelScale:0.78,       // rótulos do mundo menores
+  // mapas claros (deserto/gelo) escurecem mais p/ o mesmo contraste
+  perMap:{deserto:{bgDark:0.48,veil:0.38},gelo:{bgDark:0.55,veil:0.34},
+    cidade:{bgDark:0.66,veil:0.28},neon:{bgDark:0.58,veil:0.34}},
+};
+function muteColor(hex,desat,dark){
+  const key="mute|"+hex+"|"+desat+"|"+dark;
+  let v=_shadeCache.get(key);
+  if(v)return v;
+  const c=_rgb(hex);
+  const gray=0.299*c[0]+0.587*c[1]+0.114*c[2];
+  const out=c.map(x=>clamp(Math.round((x+(gray-x)*desat)*dark),0,255));
+  v="rgb("+out[0]+","+out[1]+","+out[2]+")";
+  if(_shadeCache.size>600)_shadeCache.clear();
+  _shadeCache.set(key,v);
+  return v;
+}
+function muteRgba(rgba,alphaMul,desat,dark){
+  const m=/rgba?\(([^)]+)\)/.exec(String(rgba));
+  if(!m)return rgba;
+  const p=m[1].split(",").map(Number);
+  const gray=0.299*p[0]+0.587*p[1]+0.114*p[2];
+  const c=p.slice(0,3).map(x=>clamp(Math.round((x+(gray-x)*(desat||0))*(dark==null?1:dark)),0,255));
+  const a=(p.length>3?p[3]:1)*alphaMul;
+  return "rgba("+c[0]+","+c[1]+","+c[2]+","+a.toFixed(3)+")";
+}
+const _readabilityCache=new Map();
+function readabilityFor(map){
+  const cached=_readabilityCache.get(map.id);
+  if(cached)return cached;
+  const th=map.theme,over=MAP_READABILITY.perMap[map.id]||{};
+  const bgDark=over.bgDark==null?MAP_READABILITY.bgDark:over.bgDark;
+  const veil=over.veil==null?MAP_READABILITY.veil:over.veil;
+  const rt={
+    bgDark,veil,
+    sky:th.sky.map(c=>muteColor(c,MAP_READABILITY.bgDesat,bgDark)),
+    neb:th.neb.map(c=>muteRgba(c,MAP_READABILITY.nebAlpha,MAP_READABILITY.bgDesat,bgDark)),
+    planet:th.planet.map(c=>muteColor(c,MAP_READABILITY.bgDesat,bgDark*1.08)),
+    plat:th.plat.map(c=>muteColor(c,MAP_READABILITY.platDesat,MAP_READABILITY.platDark)),
+    accent:th.accent, // neon vivo reservado (itens/armadilhas/portas/eventos)
+    accentMuted:muteColor(th.accent,MAP_READABILITY.accentMutedDesat,MAP_READABILITY.accentMutedDark),
+    edge:mixc(th.accent,"#ffffff",MAP_READABILITY.edgeLightMix),
+  };
+  _readabilityCache.set(map.id,rt);
+  return rt;
 }
 // Identidade visual de cada personagem do elenco (mesma anatomia/escala;
 // mudam pele/cabelo/uniforme/equipamento/silhueta). Só o robô é mecânico;
@@ -3719,6 +4081,7 @@ function makePreviewFighter(look){
 function drawCharacterPortrait(c,lookOrId,x,y,r){
   const look=typeof lookOrId==="string"
     ?Object.assign({},DEFAULT_CUSTOM,{character:lookOrId,
+        gender:lookOrId==="humana"?"f":"m",
         bodyType:lookOrId==="humana"?"f":"m"})
     :(lookOrId||DEFAULT_CUSTOM);
   const f=makePreviewFighter(look);
@@ -3761,6 +4124,7 @@ const state={
   cam:{x:WORLD.w/2,y:WORLD.h/2}, tie:false, winner:null, winnerTeam:null,
   stats:{shots:0,dmgToPlayer:0,dmgToBots:0},
   teamScore:[0,0], core:null, bases:[], defendZone:null, wave:{n:0,remaining:0,betweenT:0},
+  lanRelation:null, // "ally"|"opponent" na partida LAN; null no solo/campanha
   event:null, eventNext:50, lastEventId:null, interactives:[], shortcut:null,
   doors:[], elevators:[], banner:null, gravityWarnT:0, fps:60,
   walls:[], wallIndex:null, traps:[], trapsMapId:null,
@@ -4143,6 +4507,54 @@ function teamForIndex(i){
   if(state.matchMode==="waves")return i<3?0:1;
   return null;
 }
+/* Equipes LAN (pós-v0.9.3): o anfitrião escolhe no lobby se o convidado
+   é ALIADO ou OPONENTE; features.js guarda em P.lan.relation e sincroniza
+   antes do start. Índices: 0 = anfitrião, 1 = convidado na simulação do
+   anfitrião (no aparelho do convidado os dois trocam de lugar, por isso
+   swapHumans espelha só os dois primeiros — os bots ficam idênticos e o
+   snapshot continua autoritativo). Solo/campanha: relation null e o
+   teamForIndex clássico manda, sem nenhuma mudança.
+   - teams/core: 5x5 sempre; aliado = humanos juntos (3 bots com eles,
+     5 contra), oponente = humanos separados (4 bots de cada lado).
+   - arena/defend aliado: vira partida de equipe 5x5 (placar de equipe);
+     oponente mantém o clássico todos-contra-todos (team null).
+   - waves aliado: coop — 2 humanos + 1 bot aliado contra as ondas
+     (mesmo tamanho de equipe do solo). Waves oponente: convidado lidera
+     o lado das ondas (equipe 1) e anfitrião fica com 2 bots aliados. */
+function lanRelationNow(){
+  const F=window.SaltoFeatures;
+  if(!F||!F.P||!F.P.lan||!F.P.lan.role||!F.P.lan.connected)return null;
+  if(F.P.mission||F.P.missionStarting)return null; // campanha nunca é LAN
+  return F.P.lan.relation==="ally"?"ally":F.P.lan.relation==="opponent"?"opponent":null;
+}
+function lanTeamPlan(mode,relation,count,swapHumans){
+  if(relation!=="ally"&&relation!=="opponent")return null;
+  const n=Math.max(2,count||10),plan=new Array(n).fill(null);
+  if(mode==="waves"){
+    if(relation==="ally"){plan[0]=0;plan[1]=0;if(n>2)plan[2]=0;
+      for(let i=3;i<n;i++)plan[i]=1;}
+    else{plan[0]=0;plan[1]=1;if(n>2)plan[2]=0;if(n>3)plan[3]=0;
+      for(let i=4;i<n;i++)plan[i]=1;}
+  }else if((mode==="arena"||mode==="defend")&&relation==="opponent"){
+    return plan; // todos contra todos clássico
+  }else{
+    plan[0]=0;plan[1]=relation==="ally"?0:1;
+    const bots=n-2,target0=Math.ceil(n/2);
+    const need0=Math.max(0,target0-plan.filter(v=>v===0).length);
+    // distribui os bots da equipe 0 espaçados (personalidades misturadas)
+    for(let k=0;k<bots;k++)
+      plan[2+k]=(bots>0&&Math.floor((k+1)*need0/bots)>Math.floor(k*need0/bots))?0:1;
+  }
+  if(swapHumans){const t=plan[0];plan[0]=plan[1];plan[1]=t;}
+  return plan;
+}
+function isTeamMatch(){
+  return state.matchMode==="teams"||state.matchMode==="core"||
+    (state.lanRelation==="ally"&&(state.matchMode==="arena"||state.matchMode==="defend"));
+}
+function isFriendlyFighter(a,b){
+  return !!(a&&b&&a!==b&&a.team!=null&&a.team===b.team);
+}
 function makeInteractives(){
   // Objetos interativos (v0.6) em plataformas alcançáveis de cada mapa.
   // na Aurora, interativos só nos conveses internos (nada no teto/quilha/fora)
@@ -4174,7 +4586,12 @@ function resetMatch(){
     }
   }
   player=state.fighters[0];
-  state.fighters.forEach((f,i)=>{f.team=teamForIndex(i);f.zonePts=0;});
+  state.lanRelation=lanRelationNow();
+  const lanPlan=state.lanRelation
+    ?lanTeamPlan(state.matchMode,state.lanRelation,state.fighters.length,
+        !!(window.SaltoFeatures&&SaltoFeatures.P.lan.role==="guest"))
+    :null;
+  state.fighters.forEach((f,i)=>{f.team=lanPlan?lanPlan[i]:teamForIndex(i);f.zonePts=0;});
   state.bullets=[];state.particles=[];state.texts=[];state.feed=[];state.fx=[];
   state.time=0;state.shake=0;state.tie=false;state.winner=null;state.winnerTeam=null;
   state.timeLeft=state.matchMode==="waves"?Infinity:MATCH.duration;
@@ -4241,10 +4658,16 @@ function startWave(n){
   state.wave.remaining=count;
   enemies.forEach((f,i)=>{
     if(i<count){
-      f.hpMax=100+(n-1)*16;f.dmgMul=1+(n-1)*0.07;f.speedMul=Math.min(1.35,1+(n-1)*0.04);
-      spawnFighter(f,true);f.hp=f.hpMax;f.shield=30+Math.min(50,n*5);
-      if(n>=3&&i===0)giveWeapon(f,"heavy");
-      if(n>=2)giveWeapon(f,["smg","rifle","energy","shotgun"][i%4]);
+      // convidado humano liderando as ondas (LAN oponente): sem escala
+      // de bot (vida/dano/velocidade de humano) e escudo de spawn humano
+      const lanGuestEnemy=state.lanRelation==="opponent"&&f.idx===1;
+      if(lanGuestEnemy){f.hpMax=100;f.dmgMul=1;f.speedMul=1;}
+      else{f.hpMax=100+(n-1)*16;f.dmgMul=1+(n-1)*0.07;f.speedMul=Math.min(1.35,1+(n-1)*0.04);}
+      spawnFighter(f,true);f.hp=f.hpMax;
+      f.shield=lanGuestEnemy?HUMAN_SURVIVAL.spawnShield:30+Math.min(50,n*5);
+      if(lanGuestEnemy)f.spawnProtectT=HUMAN_SURVIVAL.spawnImmunity;
+      if(!lanGuestEnemy&&n>=3&&i===0)giveWeapon(f,"heavy");
+      if(!lanGuestEnemy&&n>=2)giveWeapon(f,["smg","rifle","energy","shotgun"][i%4]);
     }else{f.alive=false;f.respawnT=99999;f.x=-500;f.y=-500;}
   });
   state.banner={text:"ONDA "+n,sub:count+" inimigos a caminho",t:2.6};
@@ -4309,7 +4732,7 @@ const touch={left:false,right:false,using:false,
 let jumpQueued=false;
 let layoutEditing=false, layoutSelected="jump", layoutReturn="settings", settingsFrom="menu";
 let layoutDrag=null;
-const activePointers=new Map(); // pointerId -> {x,y,origin:"button"|"joystick"|"aim"|"layout"}
+const activePointers=new Map(); // pointerId -> {x,y,origin:"button"|"joystick"|"aimJoy"|"aim"|"canvas"|"pinch"|"pinchDead"|"layout",pinchEligible}
 
 function queueJump(){
   if(state.mode==="playing"&&player&&player.alive)player.jumpBufferT=0.15;
@@ -4369,7 +4792,124 @@ function setAimPointer(id,x,y,fromTouch){
 function clearAimPointer(id){
   if(aim.pointerId===id){aim.active=false;aim.pointerId=null;}
 }
-// Tocar na área do jogo mira e atira naquela direção (estilo Raze).
+// ---- pinça de câmera (dois dedos na área do jogo) ----
+// Regras anti-conflito (pedido do Gabriel):
+// - só em partida, com os DOIS dedos começando na área do jogo (canvas
+//   livre): dedo sobre joystick/botão/HUD/cards nunca entra na pinça
+//   (esses elementos ficam acima do canvas e/ou são excluídos aqui);
+// - joystick de movimento, joystick de mira e botões segurados por
+//   OUTROS dedos continuam funcionando durante a pinça — só os dedos
+//   da pinça são cancelados (mira por toque deles para na hora, antes
+//   mesmo de reconhecer, para não atirar sem querer);
+// - reconhecer exige variar a distância entre os dedos (limiar), e a
+//   vista é rebaseada no reconhecimento: nenhum salto de zoom;
+// - ao soltar um dedo, o que ficou NÃO volta a mirar/atirar/mover:
+//   ele fica "morto" (pinchDead) até levantar — mas um dedo NOVO pode
+//   formar outra pinça com ele. Terceiro dedo durante a pinça também
+//   fica morto e não entra depois.
+function pinchEventTime(e){
+  return e&&Number.isFinite(e.timeStamp)&&e.timeStamp>0
+    ?e.timeStamp:performance.now();
+}
+function pointOverHudOrCards(x,y){
+  if(y<64)return true; // faixa do HUD superior (vida/tempo/arma/pausa)
+  for(const id of ["btnPause","weaponCards"]){
+    const el=$(id);
+    if(!el||(el.classList&&el.classList.contains("hidden")))continue;
+    const r=el.getBoundingClientRect&&el.getBoundingClientRect();
+    if(r&&r.width>0&&x>=r.left-6&&x<=r.right+6&&y>=r.top-6&&y<=r.bottom+6)
+      return true;
+  }
+  for(const key of controlsForScheme(settings.controlScheme)){
+    const el=$(CONTROL_ELS[key]);
+    if(!el||(el.style&&el.style.display==="none"))continue;
+    if(key==="use"&&el.classList.contains("use-hidden")&&!layoutEditing)continue;
+    if(key==="melee"&&el.classList.contains("melee-hidden")&&!layoutEditing)continue;
+    const r=el.getBoundingClientRect&&el.getBoundingClientRect();
+    if(r&&r.width>0&&x>=r.left-10&&x<=r.right+10&&y>=r.top-10&&y<=r.bottom+10)
+      return true;
+  }
+  return false;
+}
+function isPinchAreaPoint(x,y){
+  return state.mode==="playing"&&!layoutEditing&&!gameModalOpen()&&
+    !pointOverHudOrCards(x,y);
+}
+function cancelCameraPinch(){
+  if(cameraPinch.active){
+    for(const id of cameraPinch.ids){
+      const rec=activePointers.get(id);
+      if(rec)rec.origin="pinchDead";
+    }
+  }
+  cameraPinch.active=false;cameraPinch.recognized=false;
+  cameraPinch.ids=[];cameraPinch.velocity=0;
+  cameraViewInertia=0;
+  if(cameraViewDirty){
+    settings.cameraView=cameraViewTarget;
+    settings.camera=cameraPresetForView(cameraViewTarget);
+    save();cameraViewDirty=false;
+  }
+  hideCameraIndicator();
+}
+function endCameraPinch(releasedId,now){
+  if(!cameraPinch.active||!cameraPinch.ids.includes(releasedId))return false;
+  const remainingId=cameraPinch.ids.find(id=>id!==releasedId);
+  const remaining=remainingId!=null?activePointers.get(remainingId):null;
+  if(remaining)remaining.origin="pinchDead"; // não retoma mira/tiro/movimento
+  const wasRecognized=cameraPinch.recognized;
+  // inércia só se o gesto ainda estava andando ao soltar (segurar
+  // parado e soltar não pode dar embalo)
+  const age=now-cameraPinch.lastT;
+  let inertia=wasRecognized?cameraPinch.velocity:0;
+  if(age>250)inertia=0;
+  else if(age>120)inertia*=Math.exp(-(age-120)/90);
+  cameraViewInertia=Math.abs(inertia)<0.08?0:clamp(inertia,-1.6,1.6);
+  settings.cameraView=cameraViewTarget;
+  settings.camera=cameraPresetForView(cameraViewTarget);
+  save();cameraViewDirty=cameraViewInertia!==0;
+  syncCameraUI();
+  cameraPinch.active=false;cameraPinch.recognized=false;
+  cameraPinch.ids=[];cameraPinch.velocity=0;
+  if(wasRecognized)showCameraIndicator();
+  return true;
+}
+function moveCameraPinch(now){
+  const a=activePointers.get(cameraPinch.ids[0]);
+  const b=activePointers.get(cameraPinch.ids[1]);
+  if(!a||!b)return;
+  const dist=Math.hypot(a.x-b.x,a.y-b.y);
+  cameraPinch.lastDist=dist;
+  if(!cameraPinch.recognized){
+    const threshold=Math.max(14,cameraPinch.startDist*0.05);
+    if(Math.abs(dist-cameraPinch.startDist)<threshold)return;
+    // reconheceu: rebaseia aqui para o zoom começar sem salto
+    cameraPinch.recognized=true;
+    cameraPinch.startDist=Math.max(dist,24);
+    cameraPinch.startView=cameraViewTarget;
+    cameraPinch.lastT=now;cameraPinch.velocity=0;
+    showCameraIndicator();
+    return;
+  }
+  // afastar os dedos aproxima (vista menor); juntar afasta (vista maior)
+  const desired=cameraPinch.startView*cameraPinch.startDist/Math.max(dist,24);
+  const prevTarget=cameraViewTarget;
+  setCameraView(desired,{save:false});
+  const dt=(now-cameraPinch.lastT)/1000;
+  if(dt>0.001&&cameraViewTarget!==prevTarget){
+    const inst=clamp(Math.log(cameraViewTarget/prevTarget)/
+      clamp(dt,0.008,0.1),-2.4,2.4);
+    cameraPinch.velocity=lerp(cameraPinch.velocity,inst,0.4);
+  }
+  cameraPinch.lastT=now;
+  showCameraIndicator(0.9);
+  if(now-cameraPinch.lastSaveT>500){ // preferência salva mesmo no meio do gesto
+    cameraPinch.lastSaveT=now;save();cameraViewDirty=false;
+  }
+}
+// Tocar na área do jogo mira e atira naquela direção (estilo Raze),
+// quando o jeito de atirar é toque. Com joystick de mira, um dedo só
+// no canvas não faz nada — dois dedos viram a pinça da câmera.
 // Botões/cards/HUD ficam acima do canvas: toque neles nunca chega aqui.
 canvas.addEventListener("pointerdown",e=>{
   initAudio();
@@ -4379,9 +4919,42 @@ canvas.addEventListener("pointerdown",e=>{
     return;
   }
   touch.using=true;
-  if(state.mode==="playing"&&settings.aimMode==="touch"){
-    refreshTouchUI();
-    activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:"aim"});
+  if(state.mode!=="playing"||layoutEditing)return;
+  refreshTouchUI();
+  const now=pinchEventTime(e);
+  const eligible=isPinchAreaPoint(e.clientX,e.clientY);
+  const rec={x:e.clientX,y:e.clientY,origin:"canvas",pinchEligible:eligible};
+  if(cameraPinch.active){
+    rec.origin="pinchDead"; // terceiro dedo não entra nem atira
+    activePointers.set(e.pointerId,rec);
+    return;
+  }
+  let partnerId=null,partner=null,hasDead=false;
+  for(const [id,other] of activePointers){
+    if(other.origin==="pinchDead")hasDead=true;
+    if(partner==null&&other.pinchEligible&&
+       (other.origin==="aim"||other.origin==="canvas"||other.origin==="pinchDead")){
+      partnerId=id;partner=other;
+    }
+  }
+  if(eligible&&partner){
+    // segundo dedo na área do jogo: vira pinça potencial e a mira por
+    // toque dos dois dedos é cancelada JÁ (sem tiro acidental)
+    partner.origin="pinch";rec.origin="pinch";
+    activePointers.set(e.pointerId,rec);
+    clearAimPointer(partnerId);clearAimPointer(e.pointerId);
+    cameraPinch.active=true;cameraPinch.recognized=false;
+    cameraPinch.ids=[partnerId,e.pointerId];
+    cameraPinch.startDist=Math.hypot(partner.x-e.clientX,partner.y-e.clientY);
+    cameraPinch.lastDist=cameraPinch.startDist;
+    cameraPinch.startView=cameraViewTarget;
+    cameraPinch.lastT=now;cameraPinch.lastSaveT=now;cameraPinch.velocity=0;
+    cameraViewInertia=0;
+    return;
+  }
+  activePointers.set(e.pointerId,rec);
+  if(settings.aimMode==="touch"&&!aim.active&&!hasDead){
+    rec.origin="aim";
     setAimPointer(e.pointerId,e.clientX,e.clientY,true);
   }
 });
@@ -4401,7 +4974,9 @@ window.addEventListener("pointermove",e=>{
     applyControlSettings();
     return;
   }
-  if(rec.origin==="aim"&&aim.pointerId===e.pointerId){
+  if(rec.origin==="pinch"&&cameraPinch.active&&cameraPinch.ids.includes(e.pointerId)){
+    moveCameraPinch(pinchEventTime(e));
+  }else if(rec.origin==="aim"&&aim.pointerId===e.pointerId){
     aim.x=e.clientX;aim.y=e.clientY;updateAimFromScreen(e.clientX,e.clientY);
   }else if(rec.origin==="joystick"){
     updateJoystick(e.clientX,e.clientY);
@@ -4410,12 +4985,14 @@ window.addEventListener("pointermove",e=>{
   }else if(rec.origin==="button"){
     recomputeTouchButtons(); // deslizar entre botões troca sem perder o toque
   }
+  // canvas/pinchDead: dedo parado de propósito (não mira, não move)
 });
 function endPointer(e){
   if(e.pointerType==="mouse"){
     mouse.down=false;clearAimPointer("mouse");return;
   }
   const rec=activePointers.get(e.pointerId);
+  endCameraPinch(e.pointerId,pinchEventTime(e));
   activePointers.delete(e.pointerId);
   clearAimPointer(e.pointerId);
   if(rec&&rec.origin==="joystick"&&touch.joyPointerId===e.pointerId)resetJoystick();
@@ -4426,6 +5003,7 @@ function endPointer(e){
 window.addEventListener("pointerup",endPointer);
 window.addEventListener("pointercancel",endPointer);
 window.addEventListener("blur",()=>{
+  cancelCameraPinch();
   activePointers.clear();aim.active=false;aim.pointerId=null;mouse.down=false;
   touch.left=touch.right=false;resetJoystick();resetAimJoystick();recomputeTouchButtons();
 });
@@ -4512,6 +5090,7 @@ function updateAimJoystick(x,y){
 }
 function setAimMode(mode){
   if(!["joystick","touch"].includes(mode))return;
+  cancelCameraPinch();
   settings.aimMode=mode;
   aim.active=false;aim.pointerId=null;resetAimJoystick();
   save();syncAimModeUI();refreshTouchUI();
@@ -4819,6 +5398,7 @@ function startGame(mapId,modeId){
   state.matchDifficulty=settings.difficulty;
   resetMatch();
   layoutEditing=false;$("layoutEditor").classList.add("hidden");
+  cancelCameraPinch();
   state.mode="playing";show(null);
   $("btnPause").classList.remove("hidden");
   $("weaponCards").classList.remove("hidden");
@@ -4829,6 +5409,7 @@ function startGame(mapId,modeId){
 }
 function pauseGame(){
   if(state.mode!=="playing")return;
+  cancelCameraPinch();
   state.mode="paused";renderScore($("pauseScore"));show("pause");
   $("btnPause").classList.add("hidden");
   aim.active=false;aim.pointerId=null;mouse.down=false;
@@ -4871,6 +5452,7 @@ function syncLayoutEditorUI(){
   $("layoutOpacity").value=settings.btnOpacity;
 }
 function goMenu(){
+  cancelCameraPinch();
   finishSplash();
   layoutEditing=false;$("layoutEditor").classList.add("hidden");
   state.mode="menu";show("menu");showBest();
@@ -4887,27 +5469,40 @@ function rankedFighters(){
 }
 function endMatch(){
   if(state.mode==="ended")return;
+  cancelCameraPinch();
   state.mode="ended";
   const ranked=rankedFighters();
   const top=ranked[0], second=ranked[1];
   let won=false,title="",sub="";
   state.tie=false;state.winner=null;state.winnerTeam=null;
-  if(state.matchMode==="teams"||state.matchMode==="core"){
+  if(isTeamMatch()){
     const [a,b]=state.teamScore;
-    state.tie=a===b;state.winnerTeam=state.tie?null:(a>b?0:1);
-    won=state.winnerTeam===0;
-    const what=state.matchMode==="core"?"núcleos":"abates";
+    const fa=Math.floor(a),fb=Math.floor(b);
+    state.tie=fa===fb;state.winnerTeam=state.tie?null:(fa>fb?0:1);
+    // vitória é da equipe do jogador LOCAL (convidado oponente é a
+    // vermelha; solo continua equipe azul, como sempre)
+    won=!state.tie&&player.team!=null&&state.winnerTeam===player.team;
+    const what=state.matchMode==="core"?"núcleos"
+      :state.matchMode==="defend"?"pontos de área":"abates";
     title=state.tie?"🤝 Empate!":won?"🏆 Sua equipe venceu!":"Equipe rival venceu";
-    sub=`Placar ${a} x ${b} em ${what}. Você fez ${player.kills} abates.`;
+    sub=`Placar azul ${fa} x ${fb} vermelha em ${what}. Você fez ${player.kills} abates.`;
   }else if(state.matchMode==="defend"){
     state.tie=!!(second&&Math.floor(second.zonePts)===Math.floor(top.zonePts));
     state.winner=state.tie?null:top;won=!state.tie&&top.isPlayer;
     title=state.tie?"🤝 Empate!":won?"🏆 Você defendeu melhor!":`${top.name} venceu`;
     sub=`Você somou ${Math.floor(player.zonePts)} pontos na área e ${player.kills} abates.`;
   }else if(state.matchMode==="waves"){
-    won=false;state.winner=null;
-    title="🌊 Você caiu na onda "+state.wave.n;
-    sub=`Sobreviveu até a onda ${state.wave.n} com ${player.kills} abates. Tente ir mais longe!`;
+    state.winner=null;
+    if(player.team===1){
+      // convidado liderando as ondas: derrubar o anfitrião é a vitória
+      won=true;state.winnerTeam=1;
+      title="🏆 As ondas venceram na onda "+state.wave.n+"!";
+      sub=`Você derrubou o anfitrião com ${player.kills} abates.`;
+    }else{
+      won=false;state.winnerTeam=1;
+      title="🌊 Você caiu na onda "+state.wave.n;
+      sub=`Sobreviveu até a onda ${state.wave.n} com ${player.kills} abates. Tente ir mais longe!`;
+    }
   }else{
     state.tie=!!(second&&second.kills===top.kills);
     state.winner=state.tie?null:top;
@@ -4941,8 +5536,8 @@ function renderScore(el){
   el.innerHTML=`<table><tr><th>LUTADOR</th><th>ABATES</th><th>MORTES</th>${extra}</tr>`+
     rankedFighters().map(f=>`<tr class="${f.isPlayer?"me":""}"><td><span class="dot" style="background:${f.body}"></span>${f.name}${teamTag(f)}${persTag(f)}</td><td>${f.kills}</td><td>${f.deaths}</td>${state.matchMode==="defend"?`<td>${Math.floor(f.zonePts)}</td>`:""}</tr>`).join("")+
     "</table>"+
-    ((state.matchMode==="teams"||state.matchMode==="core")
-      ?`<p class="note" style="margin:4px 0 0">Equipe azul <b>${state.teamScore[0]}</b> x <b>${state.teamScore[1]}</b> equipe vermelha</p>`:"");
+    (isTeamMatch()
+      ?`<p class="note" style="margin:4px 0 0">Equipe azul <b>${Math.floor(state.teamScore[0])}</b> x <b>${Math.floor(state.teamScore[1])}</b> equipe vermelha${player.team!=null?` · você é ${player.team===0?"AZUL":"VERMELHA"}`:""}</p>`:"");
 }
 $("btnPlay").addEventListener("click",openModeSelect);
 $("btnMapBack").addEventListener("click",openModeSelect);
@@ -4975,9 +5570,21 @@ $("btnEndMenu").addEventListener("click",goMenu);
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&state.mode==="playing")pauseGame();});
 
 // configurações UI
+let cameraUiCache="";
 function syncCameraUI(){
-  document.querySelectorAll("#setCamera button").forEach(b=>
-    b.classList.toggle("active",b.dataset.cam===settings.camera));
+  const lab=cameraViewLabel(cameraViewTarget);
+  const key=lab.text+"|"+settings.camera;
+  if(key===cameraUiCache)return;
+  cameraUiCache=key;
+  document.querySelectorAll("#setCamera button").forEach(b=>{
+    const preset=CAMERA_VIEWS[b.dataset.cam];
+    // acende só quando a vista contínua está (quase) no preset; entre
+    // presets nenhum acende e o rótulo diz onde a pinça deixou
+    b.classList.toggle("active",!!preset&&
+      Math.abs(cameraViewTarget-preset)/preset<=0.035);
+  });
+  const label=$("cameraViewLabel");
+  if(label)label.textContent=lab.text+" · pinça na partida";
 }
 function syncAimModeUI(){
   document.querySelectorAll("#setAimMode button").forEach(b=>
@@ -5063,68 +5670,140 @@ function applyCustom(){
   }
   save();updateCards(true);
 }
-function setCustom(key,value){
-  const c=Object.assign({},settings.custom,{[key]:value});
-  // personagem/skin/corpo/cor principal andam juntos (modelo da folha)
-  if(key==="character"){
-    c.bodyType=value==="humana"?"f":"m";
-    if(c.skin!=="base"&&SKIN_DEFS[c.skin].character!==value)c.skin="base";
-  }else if(key==="skin"&&value!=="base"&&SKIN_DEFS[value]){
-    // skin manda: personagem + corpo + cores (e equipamentos padrão da
-    // coleção feminina) trocam juntos, p/ a prévia nascer coerente
-    const def=SKIN_DEFS[value];
-    c.character=def.character;
-    c.bodyType=def.female||c.character==="humana"?"f":"m";
-    c.primary=def.color;
-    if(def.detail)c.detail=def.detail;
-    if(def.visor)c.visor=def.visor;
-    if(def.lights)c.lights=def.lights;
-    if(def.defaults)Object.assign(c,def.defaults);
-  }else if(key==="bodyType"&&c.skin!=="base"&&SKIN_DEFS[c.skin].female&&
-           SKIN_DEFS[c.skin].character!=="humana"){
-    // variante feminina de ciborgue/ninja/alienígena: "Feminino" mantém
-    // personagem+skin; "Masculino" volta p/ a base do mesmo personagem
-    if(value==="m"){c.skin="base";c.bodyType="m";}
-    else c.bodyType="f";
-  }else if(key==="bodyType"){
-    c.character=value==="f"?"humana":"humano";
-    if(c.skin!=="base"&&SKIN_DEFS[c.skin].character!==c.character)c.skin="base";
-  }else if(key==="primary"){
-    const mapped=PRIMARY_TO_SKIN[String(value).toLowerCase()];
-    if(mapped&&SKIN_DEFS[mapped].character===c.character)c.skin=mapped;
+// Loadout separado por gênero/personagem: toda troca na personalização
+// grava o visual atual no seu slot antes de sair dele e restaura o slot
+// de destino (ou cria um herdando cores/acessórios/espada na 1ª visita).
+function ensureLoadouts(){
+  if(!settings.customLoadouts||!settings.customActive||
+     !settings.customLoadouts.f||!settings.customLoadouts.m){
+    const mig=sanitizeLoadouts(settings.customLoadouts,settings.customActive,settings.custom);
+    settings.customLoadouts=mig.loadouts;settings.customActive=mig.active;
   }
-  settings.custom=sanitizeCustom(c);
+}
+function storeCurrentLoadout(){
+  ensureLoadouts();
+  const cur=sanitizeCustom(settings.custom);
+  settings.customLoadouts[cur.gender][cur.character]=Object.assign({},cur);
+  settings.customActive[cur.gender]=cur.character;
+  return cur;
+}
+function applySkinDefaults(c,skinId){
+  const def=SKIN_DEFS[skinId];if(!def)return c;
+  c.skin=skinId;c.character=def.character;c.primary=def.color;
+  if(def.detail)c.detail=def.detail;
+  if(def.visor)c.visor=def.visor;
+  if(def.lights)c.lights=def.lights;
+  if(def.defaults)Object.assign(c,def.defaults);
+  return c;
+}
+// Visual novo p/ um gênero/personagem sem slot salvo: herda cores,
+// acessórios, rastro, arma e espada do visual atual; personagem sem base
+// naquele gênero (ninja/alienígena/ciborgue femininas) nasce no primeiro
+// traje feminino dele, com as cores/equipamentos padrão do traje.
+function inheritLook(gender,character){
+  const c=Object.assign({},settings.custom,
+    {gender,bodyType:gender,character,skin:"base"});
+  const skins=genderSkins(gender,character);
+  if(!skins.some(s=>s.id==="base")&&skins.length)applySkinDefaults(c,skins[0].id);
+  return sanitizeCustom(c);
+}
+function finishCustomChange(prevSword){
+  storeCurrentLoadout();
   applyCustom();renderCustomizeControls();
-  if(key==="sword"&&window.SaltoFeatures&&SaltoFeatures.onSwordConfigChanged)
-    SaltoFeatures.onSwordConfigChanged();
+  if(settings.custom.sword!==prevSword&&window.SaltoFeatures&&
+     SaltoFeatures.onSwordConfigChanged)SaltoFeatures.onSwordConfigChanged();
+  return settings.custom;
+}
+// Primeiro passo da personalização: Feminino ou Masculino. Trocar de
+// gênero restaura o último visual daquele gênero (loadout separado);
+// na primeira visita mantém o personagem correspondente, se existir.
+function switchGender(gender){
+  if(gender!=="f"&&gender!=="m")return settings.custom;
+  const prevSword=settings.custom.sword;
+  storeCurrentLoadout();
+  if(settings.custom.gender===gender){renderCustomizeControls();return settings.custom;}
+  ensureLoadouts();
+  const saved=settings.customLoadouts[gender][settings.customActive[gender]];
+  settings.custom=saved?sanitizeCustom(saved)
+    :inheritLook(gender,genderCounterpartCharacter(settings.custom.character,gender));
+  return finishCustomChange(prevSword);
+}
+function switchCharacter(character){
+  const gender=settings.custom.gender;
+  if(!genderCharacters(gender).includes(character))return settings.custom;
+  const prevSword=settings.custom.sword;
+  storeCurrentLoadout();
+  if(settings.custom.character===character){renderCustomizeControls();return settings.custom;}
+  ensureLoadouts();
+  const saved=settings.customLoadouts[gender][character];
+  settings.custom=saved?sanitizeCustom(saved):inheritLook(gender,character);
+  return finishCustomChange(prevSword);
+}
+function setCustom(key,value,characterHint){
+  const gender=settings.custom.gender;
+  // gênero primeiro: "bodyType" é o nome legado da mesma troca
+  if(key==="gender"||key==="bodyType")return switchGender(value);
+  if(key==="character")return switchCharacter(value);
+  const prevSword=settings.custom.sword;
+  if(key==="skin"){
+    // traje só do gênero atual: pedido do outro gênero é ignorado
+    // (trocar de traje nunca vira outro gênero)
+    let targetChar;
+    if(value==="base"){
+      targetChar=characterHint||settings.custom.character;
+      if(!genderSkins(gender,targetChar).some(s=>s.id==="base"))
+        return settings.custom;
+    }else{
+      const def=SKIN_DEFS[value];
+      if(!def||skinGender(value)!==gender)return settings.custom;
+      targetChar=def.character;
+    }
+    storeCurrentLoadout();ensureLoadouts();
+    const saved=targetChar!==settings.custom.character
+      ?settings.customLoadouts[gender][targetChar]:null;
+    const c=Object.assign({},saved||settings.custom,
+      {gender,bodyType:gender,character:targetChar,skin:value});
+    if(value!=="base")applySkinDefaults(c,value);
+    settings.custom=sanitizeCustom(c);
+    return finishCustomChange(prevSword);
+  }
+  const c=Object.assign({},settings.custom,{[key]:value});
+  if(key==="primary"){
+    // cor principal pode sugerir um traje clássico, mas só dentro do
+    // mesmo gênero/personagem (branco na ciborgue feminina NÃO vira o
+    // traje masculino Ciborgue Branco)
+    const mapped=PRIMARY_TO_SKIN[String(value).toLowerCase()];
+    if(mapped&&SKIN_DEFS[mapped].character===c.character&&
+       skinGender(mapped)===gender)c.skin=mapped;
+  }
+  c.gender=gender;c.bodyType=gender;
+  settings.custom=sanitizeCustom(c);
+  return finishCustomChange(prevSword);
 }
 function randomizeCustom(){
+  // aleatório DENTRO do gênero atual: sorteia um traje do gênero e os
+  // acessórios/cores; nunca troca Feminino<->Masculino
   const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
-  const c={};
-  for(const k of Object.keys(CUSTOM_OPTIONS))c[k]=pick(CUSTOM_OPTIONS[k])[0];
-  for(const k of ["primary","detail","visor","lights","trailColor","weaponColor"])c[k]=pick(CUSTOM_COLORS);
-  // sorteio coerente: skin manda no personagem (ou base do sorteado)
-  if(c.skin!=="base"&&SKIN_DEFS[c.skin]){
-    const def=SKIN_DEFS[c.skin];
-    c.character=def.character;
-    c.primary=def.color;
-    if(def.detail)c.detail=def.detail;
-    if(def.visor)c.visor=def.visor;
-    if(def.lights)c.lights=def.lights;
-    if(def.defaults)Object.assign(c,def.defaults);
-  }
-  c.bodyType=(c.skin!=="base"&&SKIN_DEFS[c.skin].female)||c.character==="humana"?"f":"m";
+  const gender=settings.custom.gender;
+  const prevSword=settings.custom.sword;
+  const outfit=pick(genderSkins(gender));
+  const c={gender,bodyType:gender,character:outfit.character,skin:outfit.id};
+  for(const k of ["helmet","antenna","backpack","shoulders","gloves","boots",
+                  "belt","emblem","pattern","trailShape","weaponPattern"])
+    c[k]=pick(CUSTOM_OPTIONS[k])[0];
+  for(const k of ["primary","detail","visor","lights","trailColor","weaponColor"])
+    c[k]=pick(CUSTOM_COLORS);
+  if(outfit.id!=="base")applySkinDefaults(c,outfit.id);
   c.sword=settings.custom.sword; // aleatório não troca a espada da coleção
   settings.custom=sanitizeCustom(c);
-  applyCustom();renderCustomizeControls();
+  finishCustomChange(prevSword);
   return settings.custom;
 }
 const CUSTOM_COLOR_FIELDS=[
   ["primary","Cor principal"],["detail","Detalhes"],["visor","Visor"],["lights","Luzes"],
   ["trailColor","Rastro do propulsor"],["weaponColor","Cor das armas"]];
 const CUSTOM_CYCLE_FIELDS=[
-  ["character","Personagem"],["skin","Skin do personagem"],
-  ["bodyType","Corpo"],["helmet","Capacete/visor"],["antenna","Antena"],["backpack","Mochila/propulsor"],
+  ["helmet","Capacete/visor"],["antenna","Antena"],["backpack","Mochila/propulsor"],
   ["shoulders","Ombreiras"],["gloves","Luvas"],["boots","Botas"],["belt","Cinto"],
   ["emblem","Emblema"],["pattern","Padrão da armadura"],["trailShape","Formato do rastro"],
   ["weaponPattern","Skin das armas"]];
@@ -5132,6 +5811,61 @@ function renderCustomizeControls(){
   const box=$("customControls");if(!box)return;
   const scrollTop=box.scrollTop||0;
   box.innerHTML="";
+  const gender=settings.custom.gender;
+  const rndBtn=$("btnCustomRandom");
+  if(rndBtn)rndBtn.textContent="🎲 ALEATÓRIO ("+GENDER_LABELS[gender]+")";
+  // 1) gênero primeiro: só aparecem personagens/trajes deste gênero e
+  // cada gênero guarda o próprio visual (loadout separado)
+  const gSec=document.createElement("div");gSec.className="gender-custom-section";
+  gSec.innerHTML="<h3>1 · Gênero</h3><p>Só personagens e trajes do gênero escolhido · cada gênero guarda seu visual</p>";
+  const gRow=document.createElement("div");gRow.className="gender-toggle";
+  for(const g of GENDERS){
+    const b=document.createElement("button");
+    b.className="gender-btn"+(gender===g.id?" sel":"");b.dataset.gender=g.id;
+    b.setAttribute("aria-pressed",gender===g.id?"true":"false");
+    b.innerHTML="<strong>"+g.label+"</strong><span>"+
+      genderCharacters(g.id).length+" personagens · "+
+      genderOutfitCount(g.id)+" trajes</span>";
+    b.addEventListener("click",()=>{initAudio();setCustom("gender",g.id);SFX.ui();});
+    gRow.appendChild(b);
+  }
+  gSec.appendChild(gRow);box.appendChild(gSec);
+  // 2) personagem (filtrado pelo gênero)
+  const cSec=document.createElement("div");cSec.className="gender-custom-section";
+  cSec.innerHTML="<h3>2 · Personagem ("+GENDER_LABELS[gender]+")</h3>"+
+    "<p>Cada personagem guarda seu traje, cores e acessórios</p>";
+  const cGrid=document.createElement("div");cGrid.className="custom-chip-grid";
+  for(const ch of genderCharacters(gender)){
+    const b=document.createElement("button");
+    b.className="custom-chip"+(settings.custom.character===ch?" sel":"");
+    b.dataset.character=ch;
+    b.setAttribute("aria-pressed",settings.custom.character===ch?"true":"false");
+    b.innerHTML="<strong>"+CHARACTER_LABELS[ch]+"</strong><span>"+
+      genderSkins(gender,ch).length+" traje(s)</span>";
+    b.addEventListener("click",()=>{initAudio();setCustom("character",ch);SFX.ui();});
+    cGrid.appendChild(b);
+  }
+  cSec.appendChild(cGrid);box.appendChild(cSec);
+  // 3) traje (filtrado pelo gênero; cabelo vem do traje)
+  const sSec=document.createElement("div");sSec.className="gender-custom-section";
+  sSec.innerHTML="<h3>3 · Traje ("+GENDER_LABELS[gender]+")</h3>"+
+    "<p>Trocar de traje nunca muda o gênero · cabelo e acessório de cabeça vêm do traje</p>";
+  const sGrid=document.createElement("div");sGrid.className="custom-chip-grid";
+  for(const outfit of genderSkins(gender)){
+    const sel=settings.custom.skin===outfit.id&&
+      settings.custom.character===outfit.character;
+    const b=document.createElement("button");
+    b.className="custom-chip"+(sel?" sel":"");
+    b.dataset.skin=outfit.id;b.dataset.character=outfit.character;
+    b.setAttribute("aria-pressed",sel?"true":"false");
+    const desc=outfit.id!=="base"&&SKIN_DEFS[outfit.id].desc
+      ?SKIN_DEFS[outfit.id].desc:CHARACTER_LABELS[outfit.character];
+    b.innerHTML="<strong>"+outfit.label+"</strong><span>"+desc+"</span>";
+    b.addEventListener("click",()=>{
+      initAudio();setCustom("skin",outfit.id,outfit.character);SFX.ui();});
+    sGrid.appendChild(b);
+  }
+  sSec.appendChild(sGrid);box.appendChild(sSec);
   const sec=document.createElement("div");sec.className="sword-custom-section";
   sec.innerHTML="<h3>⚔ Espada</h3><p>Coleção chunky e foices · mesmo dano, alcance e recarga · salva automaticamente</p>";
   const grid=document.createElement("div");grid.className="sword-grid";
@@ -5253,8 +5987,18 @@ function drawCustomizePreview(){
   const skinTxt=settings.custom.skin!=="base"?
     " · "+SKIN_DEFS[settings.custom.skin].label:"";
   pc.fillText(swordDef(settings.custom.sword).name,W/2,H-18);
+  // selo do gênero na prévia (o filtro ativo fica visível junto do modelo)
+  const gTxt=GENDER_LABELS[settings.custom.gender].toUpperCase();
+  pc.font="900 11px system-ui,sans-serif";
+  const gW=pc.measureText(gTxt).width+22;
+  pc.fillStyle=settings.custom.gender==="f"?"rgba(120,20,80,0.85)":"rgba(16,52,96,0.85)";
+  rr(pc,W-gW-10,10,gW,22,11);pc.fill();
+  pc.strokeStyle=settings.custom.gender==="f"?"#ff8ac2":"#7dd3fc";pc.lineWidth=1.4;
+  rr(pc,W-gW-10,10,gW,22,11);pc.stroke();
+  pc.fillStyle="#fff";pc.fillText(gTxt,W-gW/2-10,25);
   const label=$("customPreviewLabel");
-  if(label)label.textContent=CHARACTER_LABELS[settings.custom.character]+skinTxt+
+  if(label)label.textContent=GENDER_LABELS[settings.custom.gender]+" · "+
+    CHARACTER_LABELS[settings.custom.character]+skinTxt+
     " · "+swordDef(settings.custom.sword).name+" · salva automaticamente";
 }
 
@@ -5567,7 +6311,7 @@ function explode(x,y,owner,weaponId){
   state.shake=Math.min(16,state.shake+(nearPlayer({x,y},620)?9:3));
   sfxAt("explosion",x,y,1);
   for(const f of state.fighters){
-    if(!f.alive)continue;
+    if(!f.alive||isFriendlyFighter(owner,f))continue;
     const d=Math.hypot(f.x-x,f.y-y);
     if(d<w.splash+f.w/2&&lineOfSight(x,y,f.x,f.y-8)){ // parede protege da explosão
       const fall=1-(d/(w.splash+f.w/2))*0.65;
@@ -5587,7 +6331,7 @@ function explodeBarrel(it,owner){
   state.shake=Math.min(16,state.shake+(nearPlayer(it,620)?10:3));
   sfxAt("explosion",it.x,it.y-28,1.05);
   for(const f of state.fighters){
-    if(!f.alive)continue;
+    if(!f.alive||isFriendlyFighter(owner,f))continue;
     const d=Math.hypot(f.x-it.x,(f.y-10)-(it.y-28));
     if(d<175&&lineOfSight(it.x,it.y-28,f.x,f.y-8)){ // parede protege do barril
       const fall=1-(d/175)*0.6;
@@ -5696,7 +6440,9 @@ function kill(victim,attacker,weaponId){
   if(attacker&&attacker!==victim){
     attacker.kills++;
     if(window.SaltoFeatures&&SaltoFeatures.afterKill)SaltoFeatures.afterKill(victim,attacker,weaponId);
-    if((state.matchMode==="teams")&&attacker.team!=null)state.teamScore[attacker.team]++;
+    if(attacker.team!=null&&(state.matchMode==="teams"||
+       (state.matchMode==="arena"&&state.lanRelation==="ally")))
+      state.teamScore[attacker.team]++;
     addFeed(`${attacker.name} ▸ ${victim.name}  (${WEAPONS[weaponId]?WEAPONS[weaponId].name:""})`,
             attacker.isPlayer?"#ffd76a":victim.isPlayer?"#ff9a9a":"#d9d2ff");
     if(attacker.isPlayer){
@@ -5719,7 +6465,14 @@ function kill(victim,attacker,weaponId){
         for(const f of state.fighters)if(f.team===0&&f.alive){f.hp=Math.min(f.hpMax||100,f.hp+35);}
       }
     }
-    if(victim.isPlayer)endMatch();
+    if(victim.isPlayer){
+      // coop LAN aliado: só acaba quando os dois humanos caem; com o
+      // convidado vivo o anfitrião renasce como qualquer aliado
+      const allyHumanAlive=state.lanRelation==="ally"&&
+        state.fighters.some(f=>f.remote&&f.alive);
+      if(allyHumanAlive)victim.respawnT=2.6;
+      else endMatch();
+    }
   }
   if(state.matchMode==="teams"&&state.teamScore.some(v=>v>=25))endMatch();
 }
@@ -6253,7 +7006,8 @@ function updateFighterTimers(f,dt){
   if(!f.alive){
     f.deadT+=dt;f.respawnT-=dt;
     const wavesEnemy=state.matchMode==="waves"&&f.team===1;
-    if(f.respawnT<=0&&state.mode==="playing"&&!wavesEnemy&&!(state.matchMode==="waves"&&f.isPlayer))
+    const wavesPlayerDown=state.matchMode==="waves"&&f.isPlayer&&state.lanRelation!=="ally";
+    if(f.respawnT<=0&&state.mode==="playing"&&!wavesEnemy&&!wavesPlayerDown)
       spawnFighter(f,false);
   }
 }
@@ -6422,6 +7176,7 @@ function updateBullets(dt){
       }
       for(const f of state.fighters){
         if(!f.alive||f===b.owner||b.hitSet.has(f))continue;
+        if(isFriendlyFighter(b.owner,f))continue; // tiro atravessa aliado
         if((Math.abs(b.x-f.x)<f.w/2+4&&b.y>f.y-f.h/2-4&&b.y<f.y+f.h/2+4)||
            assistGrazeHit(b,prevX,prevY,f)){
           b.hitSet.add(f);
@@ -7196,13 +7951,22 @@ function updateModeObjectives(dt){
       placeDefendZone(false);
       addFeed("◎ A área de defesa mudou de lugar!","#7df3ff");SFX.panel(1,0);
     }
+    const teamDefend=state.lanRelation==="ally";
+    const teamInZone=[false,false];
     for(const f of state.fighters){
       if(f.alive&&Math.hypot(f.x-z.x,f.y-z.y)<z.r){
         f.zonePts+=dt*2.2;
+        if(teamDefend&&f.team!=null)teamInZone[f.team]=true;
         if(Math.random()<dt*3)
           state.particles.push({x:f.x+rand(-20,20),y:f.y+30,vx:0,vy:-120,life:0.6,maxLife:0.6,color:"#7df3ff",size:2.6,grav:-160});
-        if(f.zonePts>=100){endMatch();break;}
+        if(!teamDefend&&f.zonePts>=100){endMatch();break;}
       }
+    }
+    if(teamDefend){
+      // ponto de equipe conta uma vez por equipe na zona (não por
+      // membro): segurar a área junto não acelera além do ritmo solo
+      for(let t=0;t<2;t++)if(teamInZone[t])state.teamScore[t]+=dt*2.2;
+      if(state.teamScore.some(v=>v>=100))endMatch();
     }
   }
   if(state.matchMode==="waves"&&state.wave.betweenT>0){
@@ -7291,33 +8055,35 @@ function viewRect(margin){
 }
 function drawBackground(){
   const th=currentMap.theme;
-  const key=currentMap.id+"|"+VH;
+  // legibilidade: céu dessaturado/escuro (readabilityFor) + véu no fim
+  const rt=readabilityFor(currentMap);
+  const key=currentMap.id+"|"+VH+"|readable";
   if(skyGradCache.key!==key){
     const g=ctx.createLinearGradient(0,0,0,VH);
-    g.addColorStop(0,th.sky[0]);g.addColorStop(0.45,th.sky[1]);g.addColorStop(0.8,th.sky[2]);g.addColorStop(1,th.sky[3]);
+    g.addColorStop(0,rt.sky[0]);g.addColorStop(0.45,rt.sky[1]);g.addColorStop(0.8,rt.sky[2]);g.addColorStop(1,rt.sky[3]);
     skyGradCache={key,grad:g};
   }
   ctx.fillStyle=skyGradCache.grad;ctx.fillRect(0,0,VW,VH);
   const neb=(x,y,r,c)=>{const rg=ctx.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,c);rg.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=rg;ctx.fillRect(x-r,y-r,r*2,r*2);};
-  neb(VW*0.18-state.cam.x*0.03,VH*0.3,VW*0.42,th.neb[0]);
-  neb(VW*0.85-state.cam.x*0.02,VH*0.75,VW*0.36,th.neb[1]);
-  if(perfFx()>=PERF_CFG.shadowCutFx)neb(VW*0.55,VH*0.08,VW*0.3,"rgba(255,110,60,0.10)");
+  neb(VW*0.18-state.cam.x*0.02,VH*0.3,VW*0.42,rt.neb[0]);
+  neb(VW*0.85-state.cam.x*0.014,VH*0.75,VW*0.36,rt.neb[1]);
+  if(perfFx()>=PERF_CFG.shadowCutFx)neb(VW*0.55,VH*0.08,VW*0.3,"rgba(255,110,60,0.045)");
   const starCount=Math.round((settings.quality==="performance"?110:STARS.length)
     *(perfFx()<PERF_CFG.shadowCutFx?0.55:1));
   for(let si=0;si<starCount;si++){const s=STARS[si];
     const x=((s.x*VW*1.4-state.cam.x*s.p)%(VW+8)+VW+8)%(VW+8)-4;
     const y=((s.y*VH*1.3-state.cam.y*s.p*0.6)%(VH+8)+VH+8)%(VH+8)-4;
-    ctx.globalAlpha=0.45+0.55*Math.abs(Math.sin(state.time*1.4+s.tw));
+    ctx.globalAlpha=0.22+0.30*Math.abs(Math.sin(state.time*1.4+s.tw));
     ctx.fillStyle="#e8f6ff";ctx.beginPath();ctx.arc(x,y,s.r,0,6.29);ctx.fill();
   }
   ctx.globalAlpha=1;
   // planeta com anel (parallax) — não no deserto (tem sol) nem submerso
   const showPlanet=!["desert","underwater"].includes(th.prop);
-  const px=VW*0.78-state.cam.x*0.04, py=VH*0.30-state.cam.y*0.028,
+  const px=VW*0.78-state.cam.x*0.028, py=VH*0.30-state.cam.y*0.02,
     pr=Math.min(VW,VH)*(th.prop==="ice"||th.prop==="ruin"?0.19:0.30);
   if(showPlanet){
   const pg=ctx.createRadialGradient(px-pr*0.4,py-pr*0.4,pr*0.1,px,py,pr);
-  pg.addColorStop(0,th.planet[0]);pg.addColorStop(0.55,th.planet[1]);pg.addColorStop(1,th.planet[2]);
+  pg.addColorStop(0,rt.planet[0]);pg.addColorStop(0.55,rt.planet[1]);pg.addColorStop(1,rt.planet[2]);
   ctx.fillStyle=pg;ctx.beginPath();ctx.arc(px,py,pr,0,6.29);ctx.fill();
   ctx.save();ctx.beginPath();ctx.arc(px,py,pr,0,6.29);ctx.clip();
   const spin=backgroundAnimState(state.time);
@@ -7326,7 +8092,7 @@ function drawBackground(){
     const bandY=py-pr*0.62+i*pr*0.31;
     const speed=pr*(0.018+i*0.006), span=pr*2.7;
     const off=((state.time*speed+i*pr*0.73)%span+span)%span-pr*1.35;
-    ctx.fillStyle=i%2?"rgba(255,255,255,0.16)":"rgba(20,8,60,0.20)";
+    ctx.fillStyle=i%2?"rgba(255,255,255,0.08)":"rgba(20,8,60,0.16)";
     ctx.beginPath();ctx.ellipse(px+off,bandY,pr*0.78,pr*(0.07+i*0.012),0.1,0,6.29);ctx.fill();
     ctx.beginPath();ctx.ellipse(px+off-span,bandY,pr*0.78,pr*(0.07+i*0.012),0.1,0,6.29);ctx.fill();
   }
@@ -7334,7 +8100,7 @@ function drawBackground(){
     const span=pr*2.5,speed=pr*0.028;
     const off=((state.time*speed+i*pr*0.61)%span+span)%span-pr*1.25;
     const cy=py-pr*0.55+(i%4)*pr*0.34+Math.sin(i*2.1)*pr*0.05;
-    ctx.fillStyle="rgba(255,255,255,0.34)";
+    ctx.fillStyle="rgba(255,255,255,0.17)";
     for(const dx of [off,off-span]){
       ctx.beginPath();ctx.ellipse(px+dx,cy,pr*0.20,pr*0.055,0,0,6.29);ctx.fill();
       ctx.beginPath();ctx.ellipse(px+dx+pr*0.13,cy-pr*0.035,pr*0.13,pr*0.045,0,0,6.29);ctx.fill();
@@ -7348,21 +8114,21 @@ function drawBackground(){
   ctx.fillStyle="#d9e6ff";ctx.fillRect(satX-5,satY-3,10,6);
   ctx.fillStyle="#38c8ff";ctx.fillRect(satX-17,satY-2,10,4);ctx.fillRect(satX+7,satY-2,10,4);
   if(Math.sin(state.time*5)>0.35){ctx.fillStyle="#ff5c5c";ctx.beginPath();ctx.arc(satX,satY-6,2.4,0,6.29);ctx.fill();}
-  ctx.strokeStyle="rgba(125,243,255,0.5)";ctx.lineWidth=5;
+  ctx.strokeStyle="rgba(125,243,255,0.26)";ctx.lineWidth=5;
   ctx.beginPath();ctx.ellipse(px,py+pr*0.08,pr*1.55,pr*0.30,-0.16,0.15,Math.PI-0.15);ctx.stroke();
-  ctx.strokeStyle="rgba(255,170,90,0.35)";ctx.lineWidth=3;
+  ctx.strokeStyle="rgba(255,170,90,0.18)";ctx.lineWidth=3;
   ctx.beginPath();ctx.ellipse(px,py+pr*0.08,pr*1.72,pr*0.34,-0.16,0.15,Math.PI-0.15);ctx.stroke();
   }
   // lua
   const mx=VW*0.10-state.cam.x*0.055,my=VH*0.16-state.cam.y*0.038;
-  ctx.fillStyle="#d9e6ff";ctx.beginPath();ctx.arc(mx,my,17,0,6.29);ctx.fill();
+  ctx.fillStyle="rgba(190,205,230,0.55)";ctx.beginPath();ctx.arc(mx,my,17,0,6.29);ctx.fill();
   ctx.fillStyle="rgba(120,140,190,0.55)";
   ctx.beginPath();ctx.arc(mx-5,my-3,4,0,6.29);ctx.arc(mx+6,my+6,3,0,6.29);ctx.fill();
   // silhuetas de fundo: estação/cidade só onde faz sentido; nos outros
   // mapas, montanhas de gelo, dunas ou rochas submersas
   if(["ice","desert","underwater"].includes(th.prop)){
     for(let i=0;i<6;i++){
-      const bx=((i*430-state.cam.x*0.14)%(VW+520)+VW+520)%(VW+520)-260;
+      const bx=((i*430-state.cam.x*0.10)%(VW+520)+VW+520)%(VW+520)-260;
       const bh=120+((i*83)%170),by=VH*0.98-state.cam.y*0.03;
       ctx.fillStyle=th.prop==="desert"?"rgba(90,50,20,0.55)"
         :th.prop==="ice"?"rgba(30,80,110,0.55)":"rgba(6,40,58,0.65)";
@@ -7370,7 +8136,7 @@ function drawBackground(){
       ctx.quadraticCurveTo(bx-40,by-bh,bx+60,by-bh*0.72);
       ctx.quadraticCurveTo(bx+150,by-bh*0.4,bx+210,by);ctx.closePath();ctx.fill();
       if(th.prop==="ice"){
-        ctx.fillStyle="rgba(230,250,255,0.8)";
+        ctx.fillStyle="rgba(210,235,250,0.42)";
         ctx.beginPath();ctx.moveTo(bx-72,by-bh*0.86);ctx.lineTo(bx-40,by-bh);
         ctx.lineTo(bx-6,by-bh*0.84);ctx.lineTo(bx-30,by-bh*0.74);
         ctx.lineTo(bx-48,by-bh*0.8);ctx.closePath();ctx.fill();
@@ -7380,14 +8146,14 @@ function drawBackground(){
   ctx.fillStyle="rgba(16,8,42,0.72)";
   const baseY=VH*0.94-state.cam.y*0.045;
   for(let i=0;i<8;i++){
-    const bx=((i*330-state.cam.x*0.13)%(VW+420)+VW+420)%(VW+420)-210;
+    const bx=((i*330-state.cam.x*0.09)%(VW+420)+VW+420)%(VW+420)-210;
     const bh=90+((i*67)%140);
     ctx.fillRect(bx,baseY-bh,118,bh+VH*0.1);
     ctx.fillRect(bx+46,baseY-bh-34,10,34);
     const blink=0.35+0.65*Math.abs(Math.sin(state.time*2+i*1.7));
-    ctx.fillStyle=`rgba(125,243,255,${blink})`;
+    ctx.fillStyle=`rgba(125,243,255,${blink*0.45})`;
     ctx.beginPath();ctx.arc(bx+51,baseY-bh-38,3.2,0,6.29);ctx.fill();
-    ctx.fillStyle="rgba(255,190,90,0.8)";
+    ctx.fillStyle="rgba(255,190,90,0.38)";
     for(let wy=0;wy<4;wy++)for(let wx=0;wx<3;wx++)
       if((i+wy+wx)%2===0)ctx.fillRect(bx+16+wx*36,baseY-bh+18+wy*30,13,7);
     // painéis, tubulação e cabos da estação ao fundo
@@ -7396,7 +8162,7 @@ function drawBackground(){
     ctx.strokeStyle="rgba(10,5,30,0.65)";ctx.lineWidth=3;
     ctx.beginPath();ctx.moveTo(bx+51,baseY-bh-30);
     ctx.quadraticCurveTo(bx+190,baseY-bh+26,bx+330,baseY-((i+1)*67%140)-30);ctx.stroke();
-    ctx.strokeStyle="rgba(125,243,255,0.28)";ctx.lineWidth=2;
+    ctx.strokeStyle="rgba(125,243,255,0.14)";ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(bx+92,baseY-bh-8,17,Math.PI*0.9,Math.PI*1.85);ctx.stroke();
     ctx.beginPath();ctx.moveTo(bx+92,baseY-bh-8);ctx.lineTo(bx+106,baseY-bh-24);ctx.stroke();
     ctx.fillStyle="rgba(16,8,42,0.72)";
@@ -7406,42 +8172,42 @@ function drawBackground(){
   if(th.prop==="reactor"){
     const rx=VW/2-state.cam.x*0.06+VW*0.06, ry=VH*0.52-state.cam.y*0.03, rr2=Math.min(VW,VH)*0.34;
     const rg=ctx.createRadialGradient(rx,ry,4,rx,ry,rr2);
-    rg.addColorStop(0,"rgba(255,240,200,0.95)");rg.addColorStop(0.25,"rgba(255,150,50,0.75)");
-    rg.addColorStop(0.6,"rgba(249,115,22,0.25)");rg.addColorStop(1,"rgba(0,0,0,0)");
+    rg.addColorStop(0,"rgba(255,240,200,0.55)");rg.addColorStop(0.25,"rgba(255,150,50,0.42)");
+    rg.addColorStop(0.6,"rgba(249,115,22,0.14)");rg.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle=rg;ctx.beginPath();ctx.arc(rx,ry,rr2,0,6.29);ctx.fill();
-    ctx.strokeStyle="rgba(255,179,92,0.55)";ctx.lineWidth=5;
+    ctx.strokeStyle="rgba(255,179,92,0.30)";ctx.lineWidth=5;
     ctx.beginPath();ctx.arc(rx,ry,rr2*0.52,state.time*0.4,state.time*0.4+4.6);ctx.stroke();
-    ctx.strokeStyle="rgba(45,212,191,0.5)";ctx.lineWidth=3.4;
+    ctx.strokeStyle="rgba(45,212,191,0.28)";ctx.lineWidth=3.4;
     ctx.beginPath();ctx.arc(rx,ry,rr2*0.68,-state.time*0.3,-state.time*0.3+4.2);ctx.stroke();
     ctx.fillStyle="rgba(10,20,36,0.8)";
     ctx.fillRect(rx-rr2*0.9,ry+rr2*0.72,rr2*1.8,10);
   }else if(th.prop==="city"){
     for(let i=0;i<6;i++){
-      const bx=((i*430-state.cam.x*0.2)%(VW+460)+VW+460)%(VW+460)-230;
+      const bx=((i*430-state.cam.x*0.13)%(VW+460)+VW+460)%(VW+460)-230;
       const by=VH*(0.30+(i%3)*0.13)-state.cam.y*0.035;
       const col=i%2?"rgba(255,110,231,":"rgba(56,200,255,";
-      ctx.strokeStyle=col+"0.75)";ctx.lineWidth=2.4;
-      rr(ctx,bx,by,86,34,6);ctx.stroke();
-      ctx.fillStyle=col+"0.9)";ctx.font="900 15px system-ui,sans-serif";ctx.textAlign="center";
-      ctx.fillText(["NEON","ZERO","BAR","24H","HOTEL","CLUB"][i],bx+43,by+23);
+      ctx.strokeStyle=col+"0.34)";ctx.lineWidth=2;
+      rr(ctx,bx,by,72,28,6);ctx.stroke();
+      ctx.fillStyle=col+"0.42)";ctx.font="900 12px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillText(["NEON","ZERO","BAR","24H","HOTEL","CLUB"][i],bx+36,by+19);
     }
   }else if(th.prop==="cave"){
     for(let i=0;i<9;i++){
-      const bx=((i*310-state.cam.x*0.16)%(VW+380)+VW+380)%(VW+380)-190;
+      const bx=((i*310-state.cam.x*0.11)%(VW+380)+VW+380)%(VW+380)-190;
       const hgt=70+((i*47)%110);
       ctx.fillStyle="rgba(8,34,44,0.85)";
       ctx.beginPath();ctx.moveTo(bx,-4);ctx.lineTo(bx+34,-4);ctx.lineTo(bx+15,hgt);ctx.closePath();ctx.fill();
-      ctx.fillStyle="rgba(45,212,191,0.5)";
+      ctx.fillStyle="rgba(45,212,191,0.26)";
       ctx.beginPath();ctx.moveTo(bx+13,hgt-16);ctx.lineTo(bx+19,hgt-16);ctx.lineTo(bx+15,hgt);ctx.closePath();ctx.fill();
     }
     for(let i=0;i<7;i++){
-      const bx=((i*390-state.cam.x*0.24)%(VW+420)+VW+420)%(VW+420)-210;
+      const bx=((i*390-state.cam.x*0.16)%(VW+420)+VW+420)%(VW+420)-210;
       const hgt=54+((i*61)%86), by=VH+4;
       const cg=ctx.createLinearGradient(bx,by-hgt,bx,by);
-      cg.addColorStop(0,"rgba(167,139,250,0.75)");cg.addColorStop(1,"rgba(13,60,72,0.9)");
+      cg.addColorStop(0,"rgba(150,130,220,0.42)");cg.addColorStop(1,"rgba(13,60,72,0.9)");
       ctx.fillStyle=cg;
       ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+20,by-hgt);ctx.lineTo(bx+42,by);ctx.closePath();ctx.fill();
-      ctx.fillStyle="rgba(255,255,255,0.35)";
+      ctx.fillStyle="rgba(255,255,255,0.18)";
       ctx.beginPath();ctx.moveTo(bx+20,by-hgt);ctx.lineTo(bx+26,by);ctx.lineTo(bx+20,by);ctx.closePath();ctx.fill();
     }
   }
@@ -7492,7 +8258,7 @@ function drawBackground(){
         const y=VH*(0.10+band*0.07)+Math.sin(x*0.008+state.time*0.7+band*1.7)*26;
         x===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
       }
-      ctx.strokeStyle=band===1?"rgba(167,139,250,0.35)":"rgba(81,255,190,0.42)";
+      ctx.strokeStyle=band===1?"rgba(167,139,250,0.20)":"rgba(81,255,190,0.24)";
       ctx.lineWidth=15-band*3;ctx.lineCap="round";ctx.stroke();
     }
     ctx.fillStyle="rgba(255,255,255,0.85)";
@@ -7506,10 +8272,10 @@ function drawBackground(){
     // sol grande + poeira voando
     const sx=VW*0.16-state.cam.x*0.03,sy=VH*0.24;
     const sg=ctx.createRadialGradient(sx,sy,6,sx,sy,150);
-    sg.addColorStop(0,"rgba(255,240,200,0.95)");sg.addColorStop(0.35,"rgba(255,180,80,0.55)");
+    sg.addColorStop(0,"rgba(255,240,200,0.60)");sg.addColorStop(0.35,"rgba(255,180,80,0.34)");
     sg.addColorStop(1,"rgba(255,140,40,0)");
     ctx.fillStyle=sg;ctx.beginPath();ctx.arc(sx,sy,150,0,6.29);ctx.fill();
-    ctx.fillStyle="#fff3d6";ctx.beginPath();ctx.arc(sx,sy,34,0,6.29);ctx.fill();
+    ctx.fillStyle="rgba(255,240,210,0.75)";ctx.beginPath();ctx.arc(sx,sy,34,0,6.29);ctx.fill();
     ctx.strokeStyle="rgba(255,215,160,0.5)";ctx.lineWidth=2.4;ctx.lineCap="round";
     for(let i=0;i<16;i++){
       const x=((i*211-state.time*(90+(i%4)*35))%(VW+160)+VW+160)%(VW+160)-80;
@@ -7521,7 +8287,7 @@ function drawBackground(){
     for(let i=0;i<5;i++){
       const x=VW*(0.1+i*0.2)+Math.sin(state.time*0.4+i)*22-state.cam.x*0.02;
       const lg=ctx.createLinearGradient(x,0,x+70,VH);
-      lg.addColorStop(0,"rgba(160,240,255,0.20)");lg.addColorStop(1,"rgba(160,240,255,0)");
+      lg.addColorStop(0,"rgba(160,240,255,0.11)");lg.addColorStop(1,"rgba(160,240,255,0)");
       ctx.fillStyle=lg;ctx.beginPath();
       ctx.moveTo(x,0);ctx.lineTo(x+46,0);ctx.lineTo(x+120,VH);ctx.lineTo(x+30,VH);ctx.closePath();ctx.fill();
     }
@@ -7593,6 +8359,12 @@ function drawBackground(){
     ctx.beginPath();ctx.moveTo(-34,-3);ctx.lineTo(-52-Math.random()*8,0);ctx.lineTo(-34,3);ctx.closePath();ctx.fill();
     ctx.restore();
   }
+  // véu escuro suave sobre TODO o fundo: separa o cenário dos
+  // personagens/plataformas (desfoque leve percebido, sem custo de filtro)
+  const veil=ctx.createLinearGradient(0,0,0,VH);
+  veil.addColorStop(0,"rgba(5,3,16,"+rt.veil+")");
+  veil.addColorStop(1,"rgba(5,3,16,"+(rt.veil*0.72).toFixed(3)+")");
+  ctx.fillStyle=veil;ctx.fillRect(0,0,VW,VH);
 }
 // Estado determinístico das animações de fundo (testável sem depender de sorteio).
 function backgroundAnimState(t){
@@ -7610,7 +8382,10 @@ function backgroundAnimState(t){
 }
 function drawStructures(){
   const th=currentMap.theme,t=state.time,anim=backgroundAnimState(t);
-  const dark="rgba(13,8,34,0.88)",mid="rgba(52,42,96,0.92)",edge=th.accent;
+  // estruturas são cenário: acento dessaturado/escuro, sem neon vivo
+  // (neon forte fica p/ itens, armadilhas, portas e eventos)
+  const dark="rgba(10,6,26,0.92)",mid="rgba(38,32,72,0.92)",
+    edge=readabilityFor(currentMap).accentMuted;
   const line=(x1,y1,x2,y2,color,width)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap="round";
     ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
   const box=(x,y,w,h,color,r)=>{ctx.fillStyle=color;rr(ctx,x,y,w,h,r||8);ctx.fill();};
@@ -7716,18 +8491,18 @@ function drawStructures(){
       tg.addColorStop(0,"#3c2a66");tg.addColorStop(0.5,"#7a5aa8");tg.addColorStop(1,"#2a1d4d");
       ctx.fillStyle=tg;rr(ctx,-92,-255,184,112,28);ctx.fill();
       ctx.fillStyle="#241743";ctx.beginPath();ctx.moveTo(-104,-248);ctx.lineTo(0,-306);ctx.lineTo(104,-248);ctx.closePath();ctx.fill();
-      ctx.fillStyle="rgba(255,110,231,0.92)";ctx.font="900 34px system-ui,sans-serif";ctx.textAlign="center";
-      ctx.globalAlpha=0.65+0.35*anim.signPulse;ctx.fillText("ZERO",0,-190);ctx.globalAlpha=1;
+      ctx.fillStyle="rgba(230,110,200,0.55)";ctx.font="900 24px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.globalAlpha=0.45+0.25*anim.signPulse;ctx.fillText("ZERO",0,-192);ctx.globalAlpha=1;
       glowDot(0,-316,7,"#ff5c5c",0.35+0.65*Math.abs(Math.sin(t*3+st.x)));
     }else if(st.kind==="billboard"){
       line(-105,150,-105,42,mid,14);line(105,150,105,42,mid,14);
       box(-190,-112,380,164,"rgba(18,8,42,0.94)",18);
       ctx.strokeStyle=edge;ctx.lineWidth=6;rr(ctx,-190,-112,380,164,18);ctx.stroke();
       const flick=Math.sin(t*17+st.x)>-0.92?1:0.35;
-      ctx.globalAlpha=flick*(0.72+0.28*anim.signPulse);
-      ctx.fillStyle=edge;ctx.font="900 62px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.globalAlpha=flick*(0.42+0.18*anim.signPulse);
+      ctx.fillStyle=edge;ctx.font="900 44px system-ui,sans-serif";ctx.textAlign="center";
       ctx.fillText(st.x<1700?"NEON":"SALTO",0,-28);
-      ctx.fillStyle="#fff";ctx.font="900 34px system-ui,sans-serif";ctx.fillText("ZERO · 24H",0,24);
+      ctx.fillStyle="rgba(255,255,255,0.75)";ctx.font="900 24px system-ui,sans-serif";ctx.fillText("ZERO · 24H",0,20);
       ctx.globalAlpha=1;
       const scan=-100+((t*85)%150);ctx.fillStyle="rgba(255,255,255,0.16)";ctx.fillRect(-178,scan,356,8);
     }else if(st.kind==="crystals"||st.kind==="crystalArch"){
@@ -7741,11 +8516,11 @@ function drawStructures(){
         ctx.beginPath();ctx.moveTo(cx-8,base-h);ctx.lineTo(cx+2,base);ctx.lineTo(cx-18,base);ctx.closePath();ctx.fill();
       };
       if(st.kind==="crystals"){
-        cluster(-78,0,190,"rgba(45,212,191,0.9)");cluster(0,0,285,"rgba(167,139,250,0.92)");
-        cluster(82,0,215,"rgba(56,200,255,0.9)");cluster(145,0,125,"rgba(255,110,231,0.82)");
+        cluster(-78,0,190,"rgba(45,180,165,0.72)");cluster(0,0,285,"rgba(150,130,220,0.74)");
+        cluster(82,0,215,"rgba(70,170,215,0.72)");cluster(145,0,125,"rgba(215,110,195,0.62)");
         glowDot(0,-285,10,"#fff",0.35+0.55*anim.crystalGlow);
       }else{
-        cluster(-210,190,330,"rgba(45,212,191,0.9)");cluster(210,190,330,"rgba(167,139,250,0.92)");
+        cluster(-210,190,330,"rgba(45,180,165,0.72)");cluster(210,190,330,"rgba(150,130,220,0.74)");
         ctx.strokeStyle=`rgba(125,243,255,${0.45+0.4*anim.crystalGlow})`;ctx.lineWidth=13;
         ctx.beginPath();ctx.arc(0,190,218,Math.PI,0);ctx.stroke();
         for(let i=0;i<7;i++){const a=Math.PI+i/6*Math.PI;
@@ -7796,7 +8571,7 @@ function drawStructures(){
       glowDot(0,-235,8,"#fff",0.35+0.5*Math.abs(Math.sin(t*2+st.x)));
     }else if(st.kind==="researchDome"||st.kind==="colonyDome"){
       const dg=ctx.createLinearGradient(0,-190,0,0);
-      dg.addColorStop(0,"rgba(220,245,255,0.92)");dg.addColorStop(0.55,"rgba(120,170,210,0.88)");
+      dg.addColorStop(0,"rgba(195,220,240,0.78)");dg.addColorStop(0.55,"rgba(105,150,190,0.80)");
       dg.addColorStop(1,"rgba(40,70,105,0.94)");
       ctx.fillStyle=dg;ctx.beginPath();ctx.arc(0,0,190,Math.PI,0);ctx.closePath();ctx.fill();
       ctx.strokeStyle=edge;ctx.lineWidth=5;ctx.beginPath();ctx.arc(0,0,190,Math.PI,0);ctx.stroke();
@@ -7815,13 +8590,13 @@ function drawStructures(){
     }else if(st.kind==="auroraPost"){
       line(0,0,0,-170,mid,13);line(-46,0,0,-96,mid,8);line(46,0,0,-96,mid,8);
       box(-64,-196,128,34,dark,9);
-      ctx.fillStyle=edge;ctx.font="900 19px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillStyle=edge;ctx.font="900 15px system-ui,sans-serif";ctx.textAlign="center";
       ctx.globalAlpha=0.7+0.3*Math.abs(Math.sin(t*2.4+st.x));
       ctx.fillText("GELO-9",0,-172);ctx.globalAlpha=1;
       glowDot(0,-212,7,"#51ffbe",0.4+0.6*Math.abs(Math.sin(t*2.8+st.x)));
     }else if(st.kind==="dune"){
       const dg=ctx.createLinearGradient(0,-170,0,0);
-      dg.addColorStop(0,"rgba(245,190,110,0.95)");dg.addColorStop(1,"rgba(140,85,35,0.95)");
+      dg.addColorStop(0,"rgba(215,165,100,0.85)");dg.addColorStop(1,"rgba(120,72,32,0.92)");
       ctx.fillStyle=dg;ctx.beginPath();
       ctx.moveTo(-330,0);ctx.quadraticCurveTo(-90,-185,120,-120);
       ctx.quadraticCurveTo(260,-78,340,0);ctx.closePath();ctx.fill();
@@ -7836,7 +8611,7 @@ function drawStructures(){
       ctx.strokeStyle="rgba(220,245,255,0.5)";ctx.lineWidth=4;ctx.stroke();
       box(-46,-96,110,52,"#334f68",14);
       line(20,-96,20,-140,mid,9);line(20,-140,64,-140,mid,8);
-      ctx.fillStyle="#ffd76a";ctx.font="900 26px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillStyle="rgba(230,190,110,0.7)";ctx.font="900 19px system-ui,sans-serif";ctx.textAlign="center";
       ctx.fillText("ABISSAL",-70,10);
       for(let i=0;i<7;i++)glowDot(-210+i*62,20,9,"#bffcff",0.55+0.45*Math.sin(t*2.4+i));
       ctx.fillStyle="#2c465e";
@@ -7879,9 +8654,9 @@ function drawStructures(){
         ctx.strokeStyle=edge;ctx.lineWidth=5;rr(ctx,-170,-96,340,122,14);ctx.stroke();
         const flick=Math.sin(t*13+st.x)>-0.75?1:0.25;
         ctx.globalAlpha=flick;ctx.fillStyle=edge;
-        ctx.font="900 48px system-ui,sans-serif";ctx.textAlign="center";
+        ctx.font="900 34px system-ui,sans-serif";ctx.textAlign="center";
         ctx.fillText("HOTEL",0,-38);
-        ctx.fillStyle="#fff";ctx.font="900 30px system-ui,sans-serif";
+        ctx.fillStyle="rgba(255,255,255,0.75)";ctx.font="900 22px system-ui,sans-serif";
         ctx.fillText("✦ ZERO ✦",0,4);ctx.globalAlpha=1;
         ctx.restore();
       }else{
@@ -8041,12 +8816,12 @@ function drawShip(){
     ctx.fillStyle=r.tint;ctx.fillRect(r.x,r.y,r.w,r.h);
     ctx.strokeStyle="rgba(150,180,255,0.4)";ctx.lineWidth=3;
     ctx.strokeRect(r.x+3,r.y+3,r.w-6,r.h-6);
-    // placa com nome da sala
-    ctx.font="800 17px system-ui,sans-serif";ctx.textAlign="left";
-    const tw=ctx.measureText(r.name).width+26;
-    ctx.fillStyle="rgba(8,10,34,0.78)";rr(ctx,r.x+16,r.y+40,tw,30,8);ctx.fill();
-    ctx.strokeStyle="rgba(125,243,255,0.65)";ctx.lineWidth=1.6;rr(ctx,r.x+16,r.y+40,tw,30,8);ctx.stroke();
-    ctx.fillStyle="#dff8ff";ctx.fillText(r.name,r.x+29,r.y+61);
+    // placa com nome da sala (rótulo menor, único por sala)
+    ctx.font="800 13px system-ui,sans-serif";ctx.textAlign="left";
+    const tw=ctx.measureText(r.name).width+20;
+    ctx.fillStyle="rgba(8,10,34,0.72)";rr(ctx,r.x+14,r.y+34,tw,23,7);ctx.fill();
+    ctx.strokeStyle="rgba(160,220,240,0.45)";ctx.lineWidth=1.3;rr(ctx,r.x+14,r.y+34,tw,23,7);ctx.stroke();
+    ctx.fillStyle="rgba(223,248,255,0.92)";ctx.fillText(r.name,r.x+24,r.y+50);
     const floorY=r.y+r.h, cx=r.x+r.w/2;
     if(r.kind==="bridge"||r.kind==="comms"){
       // consoles com telas animadas + cadeiras
@@ -8145,7 +8920,7 @@ function drawShip(){
         ctx.beginPath();ctx.moveTo(gateX+8,gateY+gateH*i/4);
         ctx.lineTo(gateX+gateW-8,gateY+gateH*i/4);ctx.stroke();
       }
-      ctx.fillStyle="rgba(255,255,255,0.88)";ctx.font="900 25px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillStyle="rgba(255,255,255,0.66)";ctx.font="900 18px system-ui,sans-serif";ctx.textAlign="center";
       ctx.fillText(r.kind==="hangar"?"HANGAR · AURORA-1":"DOCA DE CARGA",cx,gateY+40);
       for(let i=0;i<9;i++){
         ctx.globalAlpha=0.4+0.6*Math.abs(Math.sin(t*3.2+i*1.5));
@@ -8156,7 +8931,7 @@ function drawShip(){
       // faixa de pouso/carga no piso
       ctx.strokeStyle="rgba(255,215,106,0.85)";ctx.lineWidth=4;ctx.setLineDash([26,18]);
       ctx.beginPath();ctx.ellipse(cx,floorY-8,gateW*0.42,17,0,0,6.29);ctx.stroke();ctx.setLineDash([]);
-      ctx.fillStyle="rgba(255,215,106,0.9)";ctx.font="900 19px system-ui,sans-serif";
+      ctx.fillStyle="rgba(255,215,106,0.75)";ctx.font="900 15px system-ui,sans-serif";
       ctx.fillText("H",cx,floorY-26);
       // guindaste de trilho no teto com carga suspensa balançando
       ctx.strokeStyle="#ffb35c";ctx.lineWidth=7;ctx.lineCap="round";
@@ -8167,7 +8942,7 @@ function drawShip(){
       ctx.beginPath();ctx.moveTo(hx,r.y+64);ctx.lineTo(hx+sway,r.y+132);ctx.stroke();
       ctx.fillStyle="#315b78";rr(ctx,hx+sway-46,r.y+132,92,58,9);ctx.fill();
       ctx.fillStyle="rgba(255,255,255,0.3)";ctx.fillRect(hx+sway-36,r.y+142,72,7);
-      ctx.fillStyle="#ffd76a";ctx.font="800 15px system-ui,sans-serif";
+      ctx.fillStyle="rgba(255,215,106,0.75)";ctx.font="800 12px system-ui,sans-serif";
       ctx.fillText("SZ-CARGA",hx+sway,r.y+168);
       for(const bx of [r.x+52,r.x+r.w-146]){
         ctx.fillStyle="#6d4b8f";rr(ctx,bx,floorY-72,94,72,8);ctx.fill();
@@ -8185,7 +8960,7 @@ function drawShip(){
         rr(ctx,bx-52,floorY-bh,104,bh,9);ctx.fill();
         ctx.strokeStyle="rgba(255,255,255,0.3)";ctx.lineWidth=3;rr(ctx,bx-52,floorY-bh,104,bh,9);ctx.stroke();
         ctx.fillStyle="rgba(255,255,255,0.24)";ctx.fillRect(bx-42,floorY-bh+10,84,7);
-        ctx.fillStyle="#ffd76a";ctx.font="800 15px system-ui,sans-serif";ctx.textAlign="center";
+        ctx.fillStyle="rgba(255,215,106,0.7)";ctx.font="800 12px system-ui,sans-serif";ctx.textAlign="center";
         ctx.fillText("SZ-"+(10+i),bx,floorY-bh/2+5);
       }
       if(r.kind==="workshop"){
@@ -8206,7 +8981,7 @@ function drawShip(){
         ctx.moveTo(lx-34,r.y+66);ctx.lineTo(lx+34,r.y+66);
         ctx.lineTo(lx+74,floorY);ctx.lineTo(lx-74,floorY);ctx.closePath();ctx.fill();
       }
-      ctx.fillStyle="rgba(255,215,106,0.8)";ctx.font="900 34px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillStyle="rgba(255,215,106,0.55)";ctx.font="900 24px system-ui,sans-serif";ctx.textAlign="center";
       ctx.fillText("→",cx-180,floorY-120);ctx.fillText("←",cx+180,floorY-120);
     }
   }
@@ -8238,19 +9013,24 @@ function drawWalls(){
     else if(kind==="adobe"){c0="#c98d54";c1="#96662f";c2="#5c3a17";edge="#ffd76a";}
     else if(kind==="ruin"){c0="#66788f";c1="#42536b";c2="#222f45";edge="#fbbf24";}
     else{c0="#4a6076";c1="#2f4356";c2="#16242f";edge=th.accent;}
+    // parede sólida e escura; borda clara contida, sem neon decorativo
+    c0=muteColor(c0,0.22,0.82);c1=muteColor(c1,0.22,0.82);c2=muteColor(c2,0.22,0.85);
+    edge=mixc(edge,"#ffffff",0.55);
     const g=ctx.createLinearGradient(w.x,0,w.x+w.w,0);
     g.addColorStop(0,c2);g.addColorStop(0.28,c0);g.addColorStop(0.55,c1);g.addColorStop(1,c2);
     ctx.fillStyle=g;ctx.fillRect(w.x,w.y,w.w,w.h);
     // luz de borda dos dois lados (lê como parede, não como plataforma)
-    ctx.fillStyle=edge;ctx.globalAlpha=0.85;
-    ctx.fillRect(w.x,w.y,2.6,w.h);ctx.fillRect(w.x+w.w-2.6,w.y,2.6,w.h);
+    ctx.fillStyle=edge;ctx.globalAlpha=0.9;
+    ctx.fillRect(w.x,w.y,3.2,w.h);ctx.fillRect(w.x+w.w-3.2,w.y,3.2,w.h);
+    ctx.strokeStyle="rgba(3,2,12,0.8)";ctx.lineWidth=2;
+    ctx.strokeRect(w.x+1,w.y+1,w.w-2,w.h-2);
     ctx.globalAlpha=1;
     // painéis/rebites ou textura do tema
     ctx.strokeStyle="rgba(6,4,20,0.4)";ctx.lineWidth=2;
     for(let py=w.y+42;py<w.y+w.h-8;py+=58){
       ctx.beginPath();ctx.moveTo(w.x+3,py);ctx.lineTo(w.x+w.w-3,py);ctx.stroke();
     }
-    ctx.fillStyle="rgba(230,242,255,0.65)";
+    ctx.fillStyle="rgba(215,232,250,0.42)";
     for(let py=w.y+16;py<w.y+w.h-6;py+=58){
       ctx.beginPath();ctx.arc(w.x+w.w/2,py,2.1,0,6.29);ctx.fill();
     }
@@ -8365,7 +9145,7 @@ function drawDoorsElevators(){
     if(d.airlock&&!d.outer){
       ctx.fillStyle="rgba(8,10,34,0.82)";rr(ctx,d.x-66,top-88,132,25,8);ctx.fill();
       ctx.strokeStyle="rgba(255,215,106,0.8)";ctx.lineWidth=1.6;rr(ctx,d.x-66,top-88,132,25,8);ctx.stroke();
-      ctx.fillStyle="#ffd76a";ctx.font="800 13px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillStyle="#ffd76a";ctx.font="800 11px system-ui,sans-serif";ctx.textAlign="center";
       ctx.fillText("DESCOMPRESSÃO",d.x,top-71);
     }
   }
@@ -8467,7 +9247,7 @@ function drawObjectives(){
       ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=4;ctx.setLineDash([18,13]);
       ctx.lineDashOffset=-t*46;
       ctx.beginPath();ctx.arc(base.x,base.y-50,150,0,6.29);ctx.stroke();ctx.setLineDash([]);
-      ctx.fillStyle=col;ctx.font="900 19px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillStyle=col;ctx.font="900 15px system-ui,sans-serif";ctx.textAlign="center";
       ctx.fillText(base.team===0?"BASE AZUL":"BASE VERMELHA",base.x,base.y-216);
       ctx.fillRect(base.x-4,base.y-200,8,150);
       ctx.beginPath();ctx.moveTo(base.x+4,base.y-200);ctx.lineTo(base.x+58,base.y-184);
@@ -8485,7 +9265,7 @@ function drawObjectives(){
     ctx.closePath();ctx.fill();
     ctx.restore();
     if(!core.carrier){
-      ctx.fillStyle="#ffd76a";ctx.font="900 16px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillStyle="#ffd76a";ctx.font="900 13px system-ui,sans-serif";ctx.textAlign="center";
       ctx.fillText("◆ NÚCLEO ◆",core.x,core.y-52+bob);
     }
   }
@@ -8496,9 +9276,9 @@ function drawObjectives(){
     ctx.globalAlpha=1;ctx.strokeStyle="#7df3ff";ctx.lineWidth=4.4;ctx.setLineDash([22,15]);
     ctx.lineDashOffset=-t*52;
     ctx.beginPath();ctx.arc(z.x,z.y,z.r,0,6.29);ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle="#dff8ff";ctx.font="900 20px system-ui,sans-serif";ctx.textAlign="center";
+    ctx.fillStyle="#dff8ff";ctx.font="900 16px system-ui,sans-serif";ctx.textAlign="center";
     ctx.fillText("◎ DEFENDA A ÁREA ◎",z.x,z.y-z.r-18);
-    ctx.font="800 15px system-ui,sans-serif";ctx.fillStyle="#7df3ff";
+    ctx.font="800 12.5px system-ui,sans-serif";ctx.fillStyle="#7df3ff";
     ctx.fillText("muda em "+Math.ceil(z.rotateT)+"s",z.x,z.y-z.r+8);
   }
 }
@@ -8607,14 +9387,14 @@ function fighterMaskCanvas(f,color){
 // Contorno segunda pele: copias da mascara tingida deslocadas em anel.
 // O corpo desenhado por cima cobre o interior e sobra so a borda que
 // acompanha as curvas exatas da pose.
-function drawMaskContour(c,f,color,alpha,radius){
+function drawMaskContour(c,f,color,alpha,radius,dirsOpt){
   const m=fighterMaskCanvas(f,color);
   if(radius<=0.01){ // tintura da silhueta: uma copia so, sem acumular alfa
     c.save();c.globalAlpha*=alpha;
     c.drawImage(m.canvas,AURA_BOUNDS.x,AURA_BOUNDS.y,AURA_BOUNDS.w,AURA_BOUNDS.h);
     c.restore();return;
   }
-  const dirs=settings.quality==="performance"?12:20;
+  const dirs=dirsOpt||(settings.quality==="performance"?12:20);
   c.save();
   c.globalAlpha*=alpha;
   for(let i=0;i<dirs;i++){
@@ -8694,53 +9474,60 @@ function drawAura(f){
   ctx.restore();
 }
 function drawPlatforms(){
+  // legibilidade: corpo sólido/escuro + borda superior CLARA (quase
+  // branca, tingida do acento) — o topo pisável lê de relance em
+  // qualquer mapa; neon vivo não mora mais na plataforma
+  const rt=readabilityFor(currentMap);
   const pView=viewRect(120);
   for(const p of PLATFORMS){
     if(p.x+p.w<pView.l||p.x>pView.r||p.y+p.h+110<pView.t||p.y-40>pView.b)continue;
-    ctx.fillStyle="rgba(4,2,14,0.45)";
+    ctx.fillStyle="rgba(2,1,10,0.62)";
     rr(ctx,p.x+6,p.y+p.h,p.w-12,15,8);ctx.fill();
     if(!p.ground){
       // treliça/suportes e tubulação sob a plataforma
-      ctx.strokeStyle="rgba(96,76,180,0.62)";ctx.lineWidth=5;ctx.lineCap="round";
+      ctx.strokeStyle="rgba(64,52,120,0.55)";ctx.lineWidth=5;ctx.lineCap="round";
       ctx.beginPath();
       ctx.moveTo(p.x+36,p.y+p.h);ctx.lineTo(p.x+14,p.y+p.h+58);
       ctx.moveTo(p.x+p.w-36,p.y+p.h);ctx.lineTo(p.x+p.w-14,p.y+p.h+58);
       ctx.moveTo(p.x+14,p.y+p.h+58);ctx.lineTo(p.x+p.w-14,p.y+p.h+58);
       ctx.stroke();
-      ctx.strokeStyle="rgba(70,54,140,0.5)";ctx.lineWidth=3;
+      ctx.strokeStyle="rgba(48,38,96,0.45)";ctx.lineWidth=3;
       ctx.beginPath();
       for(let x=p.x+60;x<p.x+p.w-50;x+=86){
         ctx.moveTo(x,p.y+p.h+4);ctx.lineTo(x+34,p.y+p.h+52);
         ctx.moveTo(x+34,p.y+p.h+4);ctx.lineTo(x,p.y+p.h+52);
       }
       ctx.stroke();
-      ctx.strokeStyle="rgba(125,243,255,0.34)";ctx.lineWidth=3.4;
+      ctx.strokeStyle="rgba(140,200,220,0.20)";ctx.lineWidth=3.4;
       ctx.beginPath();ctx.moveTo(p.x+22,p.y+p.h+9);ctx.lineTo(p.x+p.w-22,p.y+p.h+9);ctx.stroke();
     }
-    const th=currentMap.theme;
     const g=ctx.createLinearGradient(0,p.y,0,p.y+p.h);
-    g.addColorStop(0,th.plat[0]);g.addColorStop(0.3,th.plat[1]);g.addColorStop(1,th.plat[2]);
+    g.addColorStop(0,rt.plat[0]);g.addColorStop(0.3,rt.plat[1]);g.addColorStop(1,rt.plat[2]);
     ctx.fillStyle=g;rr(ctx,p.x,p.y,p.w,p.h,7);ctx.fill();
-    ctx.fillStyle="rgba(255,255,255,0.16)";ctx.fillRect(p.x+5,p.y+4,p.w-10,3);
-    ctx.fillStyle=th.accent;ctx.fillRect(p.x+4,p.y,p.w-8,3.5);
+    // contorno escuro forte + borda superior clara e grossa
+    ctx.strokeStyle="rgba(3,2,12,0.85)";ctx.lineWidth=2.4;
+    rr(ctx,p.x+1,p.y+1,p.w-2,p.h-2,7);ctx.stroke();
+    ctx.fillStyle=rt.edge;ctx.fillRect(p.x+3,p.y,p.w-6,5);
+    ctx.fillStyle="rgba(255,255,255,0.92)";ctx.fillRect(p.x+3,p.y,p.w-6,2);
+    ctx.fillStyle="rgba(0,0,0,0.35)";ctx.fillRect(p.x+3,p.y+5,p.w-6,2);
     // costuras de painel + rebites
     ctx.fillStyle="rgba(8,4,28,0.42)";
     for(let x=p.x+64;x<p.x+p.w-30;x+=86)ctx.fillRect(x,p.y+6,2.4,p.h-11);
-    ctx.fillStyle="rgba(220,235,255,0.6)";
+    ctx.fillStyle="rgba(200,218,240,0.38)";
     for(let x=p.x+14;x<p.x+p.w-8;x+=43){ctx.beginPath();ctx.arc(x,p.y+p.h/2+2,2.2,0,6.29);ctx.fill();}
-    // luzes de borda piscando em sequência
+    // luzinhas inferiores discretas (identidade laranja, sem neon)
     for(let x=p.x+30,i=0;x<p.x+p.w-20;x+=92,i++){
-      const on=0.35+0.65*Math.abs(Math.sin(state.time*2.4+i*0.9+p.x*0.01));
-      ctx.fillStyle=`rgba(255,138,42,${on})`;
-      rr(ctx,x,p.y+p.h-8,34,4,2);ctx.fill();
+      const on=0.16+0.26*Math.abs(Math.sin(state.time*2.4+i*0.9+p.x*0.01));
+      ctx.fillStyle=`rgba(255,150,70,${on})`;
+      rr(ctx,x,p.y+p.h-7,26,3,1.5);ctx.fill();
     }
     if(p.ground){
-      ctx.fillStyle="rgba(125,243,255,0.16)";ctx.fillRect(p.x,p.y+10,p.w,2);
+      ctx.fillStyle="rgba(170,220,240,0.14)";ctx.fillRect(p.x,p.y+11,p.w,2);
       ctx.fillStyle="rgba(255,255,255,0.07)";
       for(let x=p.x+90;x<p.x+p.w-90;x+=210)ctx.fillRect(x,p.y+16,120,3);
       [p.x+24,p.x+p.w-24].forEach(x=>{
         const lg=ctx.createLinearGradient(0,p.y-210,0,p.y);
-        lg.addColorStop(0,"rgba(125,243,255,0)");lg.addColorStop(1,"rgba(125,243,255,0.5)");
+        lg.addColorStop(0,"rgba(160,220,240,0)");lg.addColorStop(1,"rgba(160,220,240,0.30)");
         ctx.fillStyle=lg;ctx.fillRect(x-3,p.y-210,6,210);
       });
     }
@@ -8749,7 +9536,7 @@ function drawPlatforms(){
 function drawForeground(){
   // silhuetas translúcidas nos cantos (parallax de primeiro plano, sem esconder o jogo)
   ctx.save();
-  ctx.fillStyle="rgba(8,4,24,0.30)";
+  ctx.fillStyle="rgba(8,4,24,0.18)";
   const off=(state.cam.x*0.22)%180;
   for(let i=-1;i<3;i++){
     const x=i*520-off;
@@ -8757,13 +9544,21 @@ function drawForeground(){
     ctx.fillRect(x+118,VH-92,16,92);
     ctx.beginPath();ctx.arc(x+126,VH-96,5,0,6.29);ctx.fill();
   }
-  ctx.fillStyle="rgba(125,243,255,0.20)";
+  ctx.fillStyle="rgba(160,220,240,0.10)";
   for(let i=0;i<14;i++){
     const x=(i*173-state.cam.x*0.3%(VW+60)+VW+60)%(VW+60)-30;
     const y=VH-18-((i*37)%44)+Math.sin(state.time*1.8+i)*3;
     ctx.beginPath();ctx.arc(x,y,1.7,0,6.29);ctx.fill();
   }
   ctx.restore();
+}
+// Rótulos do mundo menores e ÚNICOS por frame: o mesmo texto (ex.:
+// "CURA +45", nome de arma repetida) só aparece uma vez na tela; os
+// outros itens continuam com ícone/anel neon, sem poluir a leitura.
+function worldLabelOnce(label){
+  if(!state._labelsSeen)state._labelsSeen=new Set();
+  if(state._labelsSeen.has(label))return false;
+  state._labelsSeen.add(label);return true;
 }
 function drawPickup(p){
   if(!p.active)return;
@@ -8830,12 +9625,13 @@ function drawPickup(p){
     ctx.shadowBlur=0;
   }
   ctx.restore();
-  ctx.font="800 12.5px system-ui,sans-serif";ctx.textAlign="center";
   const label=p.kind==="health"?"CURA +45":p.kind==="shield"?"ESCUDO +75":WEAPONS[p.weapon].name.toUpperCase()+((window.SaltoFeatures&&SaltoFeatures.raritySuffix)?SaltoFeatures.raritySuffix(p.rarity):"");
-  const tw=ctx.measureText(label).width+16;
-  ctx.fillStyle="rgba(6,3,18,0.72)";rr(ctx,p.x-tw/2,y+36,tw,19,9);ctx.fill();
-  ctx.strokeStyle=color;ctx.lineWidth=1.2;rr(ctx,p.x-tw/2,y+36,tw,19,9);ctx.stroke();
-  ctx.fillStyle="#fff";ctx.fillText(label,p.x,y+50);
+  if(!worldLabelOnce(label))return;
+  ctx.font="800 11px system-ui,sans-serif";ctx.textAlign="center";
+  const tw=ctx.measureText(label).width+14;
+  ctx.fillStyle="rgba(6,3,18,0.72)";rr(ctx,p.x-tw/2,y+37,tw,17,8);ctx.fill();
+  ctx.strokeStyle=color;ctx.lineWidth=1.2;rr(ctx,p.x-tw/2,y+37,tw,17,8);ctx.stroke();
+  ctx.fillStyle="#fff";ctx.fillText(label,p.x,y+49);
 }
 // Desenho de cada arma (mao, chao, card e HUD): design proprio e
 // reconhecivel por silhueta/cor/detalhe (v0.8.1 — antes pareciam todas
@@ -9097,9 +9893,12 @@ function drawFighter(f){
     }
     return;
   }
-  ctx.fillStyle="rgba(0,0,0,0.35)";
+  // sombra forte no chão (legibilidade): escura e marcada sob os pés
+  ctx.fillStyle="rgba(0,0,0,0.55)";
   const shadowScale=f.onGround?1:0.72;
-  ctx.beginPath();ctx.ellipse(f.x+7,f.y+f.h/2+7,21*shadowScale,5.5*shadowScale,0,0,6.29);ctx.fill();
+  ctx.beginPath();ctx.ellipse(f.x+6,f.y+f.h/2+7,26*shadowScale,7*shadowScale,0,0,6.29);ctx.fill();
+  ctx.fillStyle="rgba(0,0,0,0.38)";
+  ctx.beginPath();ctx.ellipse(f.x+6,f.y+f.h/2+7,34*shadowScale,9.5*shadowScale,0,0,6.29);ctx.fill();
   drawPlayerMarker(f,true);
   drawAura(f);
   if(f.spawnProtectT>0&&!isHumanFighter(f)){
@@ -9126,17 +9925,27 @@ function drawFighter(f){
     ctx.fillStyle="#fff";ctx.fillText(evMark.icon,mx,my+4);
     ctx.restore();
   }
+  const ally=isFriendlyFighter(player,f);
   if(f.team!=null&&!(f.isPlayer&&(f.turretId||f.vehicleId))){
-    ctx.fillStyle=f.team===0?"#38c8ff":"#ff5c5c";
-    ctx.beginPath();ctx.moveTo(f.x-7,f.y-88);ctx.lineTo(f.x+7,f.y-88);ctx.lineTo(f.x,f.y-78);
+    // aliado: losango verde inconfundível; demais: triângulo da equipe
+    ctx.fillStyle=ally?"#51ff8a":f.team===0?"#38c8ff":"#ff5c5c";
+    ctx.beginPath();
+    if(ally){ctx.moveTo(f.x,f.y-92);ctx.lineTo(f.x+7,f.y-84);ctx.lineTo(f.x,f.y-76);ctx.lineTo(f.x-7,f.y-84);}
+    else{ctx.moveTo(f.x-7,f.y-88);ctx.lineTo(f.x+7,f.y-88);ctx.lineTo(f.x,f.y-78);}
     ctx.closePath();ctx.fill();
   }
-  if(!f.isPlayer){
-    ctx.font="700 12px system-ui,sans-serif";ctx.textAlign="center";
-    const label=f.name+(f.personality?" · "+f.personality.label:"");
-    const tw=Math.max(60,ctx.measureText(label).width+16);
-    ctx.fillStyle="rgba(6,3,18,0.55)";rr(ctx,f.x-tw/2,f.y-74,tw,16,8);ctx.fill();
-    ctx.fillStyle="#fff";ctx.fillText(label,f.x,f.y-62);
+  // um único label por lutador: dentro de torreta/mecha quem nomeia é o
+  // rótulo do equipamento ("TORRETA · nome"/"MECHA · nome"), sem repetir
+  // o nome do ocupante por cima; humano LAN não mostra personalidade de bot
+  if(!f.isPlayer&&!f.turretId&&!f.vehicleId){
+    // rótulo menor e único: só o nome (+ ALIADO p/ humano da equipe);
+    // a personalidade do bot sai do mundo (continua no placar)
+    ctx.font="700 11px system-ui,sans-serif";ctx.textAlign="center";
+    const label=f.name+(ally&&isHumanFighter(f)?" · ALIADO":"");
+    const tw=Math.max(46,ctx.measureText(label).width+14);
+    ctx.fillStyle="rgba(6,3,18,0.62)";rr(ctx,f.x-tw/2,f.y-72,tw,15,7);ctx.fill();
+    if(ally){ctx.strokeStyle="#51ff8a";ctx.lineWidth=1.4;rr(ctx,f.x-tw/2,f.y-72,tw,15,7);ctx.stroke();}
+    ctx.fillStyle=ally?"#b9ffd2":"#fff";ctx.fillText(label,f.x,f.y-61);
     ctx.fillStyle="rgba(0,0,0,0.55)";rr(ctx,f.x-26,f.y-56,52,6.5,3);ctx.fill();
     ctx.fillStyle=f.hp>35?"#51ff8a":"#ff5c5c";rr(ctx,f.x-25,f.y-55,50*clamp(f.hp/(f.hpMax||100),0,1),4.5,2);ctx.fill();
     if(f.shield>0){ctx.fillStyle="#7df3ff";rr(ctx,f.x-25,f.y-61,50*clamp(f.shield/100,0,1),3.4,2);ctx.fill();}
@@ -9159,6 +9968,11 @@ function drawFighterBody(f){
   const featureScale=f.featureScale||1;
   ctx.scale(FIGHTER_BODY_SCALE*featureScale,FIGHTER_BODY_SCALE*featureScale);ctx.translate(0,-31);
   if(f.invisibleT>0)ctx.globalAlpha*=0.34;
+  // contorno escuro forte seguindo a silhueta real (legibilidade);
+  // não é aura colorida e o invisível mantém o contorno fraco
+  if(!auraMaskRendering)
+    drawMaskContour(ctx,f,"rgba(4,2,14,1)",
+      (f.invisibleT>0?0.20:0.62),1.9,10);
   drawRigFigure(ctx,f,pose);
   ctx.restore();
 }
@@ -9290,10 +10104,16 @@ function drawHUD(){
   else if(state.matchMode==="core")
     rankTxt=`NÚCLEOS ${state.teamScore[0]} x ${state.teamScore[1]} · meta 3`+
       (state.core&&state.core.carrier?(state.core.carrier.isPlayer?" · LEVE À BASE!":" · "+state.core.carrier.name+" com o núcleo"):" · pegue o núcleo ◆");
+  else if(state.matchMode==="defend"&&state.lanRelation==="ally")
+    rankTxt=`área da equipe ${Math.floor(state.teamScore[player.team||0])}/100 · rival ${Math.floor(state.teamScore[player.team===0?1:0])} · ${player.kills} abates`;
   else if(state.matchMode==="defend")
     rankTxt=`área ${Math.floor(player.zonePts)}/100 · ${rank}º lugar · ${player.kills} abates`;
+  else if(state.matchMode==="waves"&&player.team===1)
+    rankTxt=`você lidera as ondas · derrube o anfitrião · ${player.kills} abates`;
   else if(state.matchMode==="waves")
     rankTxt=`${state.wave.remaining} inimigos restantes · ${player.kills} abates`;
+  else if(state.matchMode==="arena"&&state.lanRelation==="ally")
+    rankTxt=`EQUIPE AZUL ${state.teamScore[0]} x ${state.teamScore[1]} VERMELHA · ${player.kills} abates`;
   else{
     const leaderTxt=leader.isPlayer?"você lidera!":`líder ${leader.name} ${leader.kills}`;
     rankTxt=`${rank}º lugar · ${player.kills} abates · ${leaderTxt}`;
@@ -9349,9 +10169,11 @@ function drawHUD(){
     for(const p of PLATFORMS)ctx.fillRect(mx+p.x/WORLD.w*mw,my+p.y/WORLD.h*mh,p.w/WORLD.w*mw,2);
     for(const f of state.fighters){
       if(!f.alive)continue;
-      ctx.fillStyle=f.isPlayer?"#ffffff":f.body;
-      ctx.beginPath();ctx.arc(mx+f.x/WORLD.w*mw,my+f.y/WORLD.h*mh,f.isPlayer?3.4:2.6,0,6.29);ctx.fill();
+      const ally=isFriendlyFighter(player,f);
+      ctx.fillStyle=f.isPlayer?"#ffffff":ally?"#51ff8a":isHumanFighter(f)?"#ff8a5c":f.body;
+      ctx.beginPath();ctx.arc(mx+f.x/WORLD.w*mw,my+f.y/WORLD.h*mh,f.isPlayer?3.4:ally||isHumanFighter(f)?3.1:2.6,0,6.29);ctx.fill();
       if(f.isPlayer){ctx.strokeStyle="#ff8a2a";ctx.lineWidth=1.5;ctx.stroke();}
+      else if(ally){ctx.strokeStyle="#b9ffd2";ctx.lineWidth=1.2;ctx.stroke();}
     }
   }
 
@@ -9949,6 +10771,7 @@ function render(){
   drawInteractives();
   drawTraps(inView);
   if(window.SaltoFeatures&&SaltoFeatures.drawWorld)SaltoFeatures.drawWorld();
+  state._labelsSeen=new Set();
   if(state.mode==="playing"||state.mode==="paused"||state.mode==="ended")
     for(const p of state.pickups)if(inView(p.x,p.y))drawPickup(p);
   drawEventZones();
@@ -10043,8 +10866,12 @@ function frame(ts){
   updatePerfQuality(rawDt);
   let dt=Math.min(rawDt,1/30);
   if(state.mode==="playing"){
-    update(dt);
-  }else if(["menu","splash","mapSelect","modeSelect","customize","campaign","profile","localMulti","dialogue"].includes(state.mode)){
+    update(dt); // updateCamera anima o zoom junto da posição
+  }else{
+    // fora da partida (menu/pausa/configurações/fim) o preset escolhido
+    // também anima suave atrás do card, sem esperar voltar ao jogo
+    updateCameraView(dt);
+    if(["menu","splash","mapSelect","modeSelect","customize","campaign","profile","localMulti","dialogue"].includes(state.mode)){
     state.time+=dt;menuPan+=dt*0.07;
     state.cam.x=WORLD.w/2+Math.sin(menuPan)*820;
     state.cam.y=850+Math.sin(menuPan*1.7)*260;
@@ -10056,6 +10883,7 @@ function frame(ts){
     if(Math.random()<dt*6)
       state.particles.push({x:state.cam.x+rand(-800,800),y:state.cam.y+rand(-340,340),
         vx:rand(-16,16),vy:rand(-26,-8),life:rand(1.4,2.6),maxLife:2.6,color:"#7df3ff",size:rand(1.4,2.8),grav:0});
+    }
   }
   render();
   if(state.mode==="customize")drawCustomizePreview();
@@ -10068,6 +10896,31 @@ showBest();
 syncSettingsUI();
 resize();
 requestAnimationFrame(frame);
+
+// ---- ganchos de captura (prévias futuras da frente B) ----
+// Cenas determinísticas p/ screenshot headless: personalização nos dois
+// gêneros e gameplay pausado em cada mapa. Não gera prévia sozinho —
+// quem captura chama stageCaptureScene(id) e fotografa a tela.
+const CAPTURE_SCENES=[
+  {id:"personalizacao-feminino",kind:"customize",gender:"f"},
+  {id:"personalizacao-masculino",kind:"customize",gender:"m"},
+].concat(MAPS.map(m=>({id:"mapa-"+m.id,kind:"map",map:m.id})));
+function stageCaptureScene(id){
+  const scene=CAPTURE_SCENES.find(c=>c.id===id);
+  if(!scene)return null;
+  if(scene.kind==="customize"){
+    switchGender(scene.gender);
+    openCustomize();
+  }else{
+    startGame(scene.map,"arena");
+    state.time=12.34; // fundo/eventos determinísticos p/ a foto
+    state.cam.x=WORLD.w/2;state.cam.y=850;
+    state.mode="paused";
+  }
+  return {id:scene.id,kind:scene.kind,mode:state.mode,
+    map:currentMap.id,gender:settings.custom.gender,
+    character:settings.custom.character,skin:settings.custom.skin};
+}
 
 // Gancho de teste (headless): expõe estado e ações sem afetar o jogo
 window.__SALTO__={
@@ -10089,6 +10942,12 @@ window.__SALTO__={
   CUSTOM_COLORS,CUSTOM_OPTIONS,DEFAULT_CUSTOM,sanitizeCustom,setCustom,randomizeCustom,applyCustom,renderCustomizeControls,buildWallIndex,lineOfSight,
   CHARACTER_IDS,CHARACTER_LABELS,SKIN_IDS,SKIN_DEFS,PRIMARY_TO_SKIN,ROSTER,
   FEMALE_SKIN_IDS,FEMALE_SKIN_DEFS,skinDefOf,
+  GENDERS,GENDER_LABELS,FEMALE_CHARACTERS,MALE_CHARACTERS,MALE_SKIN_IDS,
+  genderCharacters,genderSkins,genderOutfitCount,skinGender,lookGender,
+  isLookGenderCoherent,genderCounterpartCharacter,sanitizeLoadouts,
+  switchGender,switchCharacter,storeCurrentLoadout,
+  MAP_READABILITY,readabilityFor,muteColor,muteRgba,worldLabelOnce,
+  drawBackground,drawPlatforms,CAPTURE_SCENES,stageCaptureScene,
   TRAPS,TRAP_TYPES,TRAP_CYCLE,TRAP_DEFS_BY_MAP,setupTraps,ensureTraps,updateTraps,drawTraps,
   trapPhaseAt,trapClock,trapsForMap,trapContains,trapBotAvoidance,
   fighterRigPose,fighterAnimState,rigOutlinePoints,drawRigFigure,charPalette,
@@ -10101,6 +10960,10 @@ window.__SALTO__={
   fighterGunPose,fighterRunPose,advanceRunPhase,WEAPON_MUZZLE_X,WEAPON_SPAWN_AHEAD,
   FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,
   cameraZoom,setCamera,save,playerRank,totalAmmo,updateCards,touch,keys,aim,mouse,
+  CAMERA_VIEWS,CAMERA_VIEW_MIN,CAMERA_VIEW_MAX,clampCameraView,cameraPresetForView,
+  setCameraView,updateCameraView,cameraViewState,cameraViewLabel,cameraConeFactor,
+  cameraPinch,cancelCameraPinch,activePointers,isPinchAreaPoint,pointOverHudOrCards,
+  showCameraIndicator,hideCameraIndicator,syncCameraUI,
   CAMERA_CFG,cameraBounds,cameraTarget,updateCamera,
   DIFFICULTY,DIFFICULTY_ORDER,difficultyConfig,effectiveDifficultyId,setDifficulty,
   AIM_ASSIST_LEVELS,aimAssistConfig,difficultyAllowedForAssist,assistDifficultyComboValid,
@@ -10115,6 +10978,7 @@ window.__SALTO__={
   PERF_CFG,perfShadow,updatePerfQuality,viewRect,resize,
   get DPR(){return DPR;},get VW(){return VW;},get VH(){return VH;},
   BALANCE,isHumanFighter,botAimErrorAmp,rollBotAimError,botExtraSpread,botDamageToHumanMul,
+  lanTeamPlan,lanRelationNow,isTeamMatch,isFriendlyFighter,teamForIndex,
   HUMAN_SURVIVAL,breakSpawnImmunity,applyHumanSpawn,isLanGuest,updateFighterTimers,spawnFighter,
   SWORD_DEFS,SWORD_IDS,sanitizeSwordModel,swordDef,swordModelFor,swordStyle,botSwordStyle,
   get aimLock(){return aimLock;},
@@ -10129,6 +10993,6 @@ window.__SALTO__={
     musicGain:musicGain?musicGain.gain.value:0};},
   get player(){return player;},
   get features(){return window.SaltoFeatures||null;},
-  version:"0.9.3-beta.1",
+  version:"0.9.4-beta.1",
 };
 if(new URLSearchParams(location.search).get("autostart")==="1"){finishSplash();startGame();}

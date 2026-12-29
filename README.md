@@ -78,12 +78,16 @@ personalizações femininas novas, 24 armadilhas (3 por mapa, 9 tipos,
 aviso antes de ativar, bots desviam, LAN sincronizado), tutorial em
 duas partes (Como jogar 11 seções + overlay na pausa com 15 passos) e
 tutorial com a partida totalmente parada (solo/campanha congelam; LAN
-com pausa compartilhada). Prévias aprovadas por Gabriel e liberação
-dele ("Ótimo, pode fazer a versão então", 2026-12-28). Publicação:
-compilar no Actions, prerelease v0.9.3-beta.1, galeria/catálogo/push
-único na i3-Store — detalhes e links finais no documento
-`SALTO-ZERO-v0.9.3-beta.1.md` do objetivo. Teste no POCO e LAN com
-dois celulares reais ainda pendentes.
+com pausa compartilhada). Publicada em 2026-12-28/29 após prévias
+aprovadas e liberação de Gabriel ("Ótimo, pode fazer a versão
+então"): prerelease
+https://github.com/i3ieel/salto-zero/releases/tag/v0.9.3-beta.1
+(commit f1c18d2c45, build run 52415811171 em 82 s, publish run
+52416134265, custo zero; APK 1.042.173 bytes, versionCode 16, mesma
+assinatura da v0.9.2). Galeria v10 + catálogo 0.9.3-beta.1 BETA na
+i3-Store (servidor v56/D1, dois endereços) e push único sem duplicar.
+Detalhes no documento `SALTO-ZERO-v0.9.3-beta.1.md` do objetivo.
+Teste no POCO e LAN com dois celulares reais ainda pendentes.
 
 Histórico: v0.9.2-beta.1 publicada em 2026-12-28 (prerelease
 https://github.com/i3ieel/salto-zero/releases/tag/v0.9.2-beta.1,

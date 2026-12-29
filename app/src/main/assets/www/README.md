@@ -1,6 +1,8 @@
-# SALTO ZERO — v0.9.3-beta.1 (beta na i3-Store)
+# SALTO ZERO — v0.9.4-beta.1 (beta na i3-Store)
 
-Novidades da v0.9.3: multiplayer local (LAN) corrigido — a sala
+Novidades da v0.9.4: LAN suave com equipes (anfitrião escolhe ALIADO/OPONENTE), personalização filtrada por gênero, mapas mais legíveis e zoom de câmera contínuo por pinça de dois dedos (detalhes abaixo). Atualizar por cima da v0.9.3 mantém save, campanha, perfil, personalização, layout e configurações.
+
+Histórico da v0.9.3: multiplayer local (LAN) corrigido — a sala
 encontrada fica selecionada de verdade (o IP dela não é apagado pelo
 campo manual vazio), o código de 6 caracteres e o teclado não quebram
 mais o layout nem fazem a sala sumir, e os status explicam o que está
@@ -18,7 +20,7 @@ tempo dentro, bots desviando e sincronização determinística no LAN
 (dano decidido pelo anfitrião). Tutorial em duas partes com dados
 reais do jogo: "Como jogar" fora da partida (11 seções: menus,
 configurações, personalização, perfil, campanha, local/LAN etc.) e
-tutorial dentro da partida pelo menu de pausa (15 passos destacando
+tutorial dentro da partida pelo menu de pausa (16 passos destacando
 os botões reais do seu layout, torretas, mecha, espada e mais, com
 Anterior/Próximo/Pular/Voltar). Com o tutorial aberto a partida fica
 totalmente parada — bots, projéteis, dano, timers, eventos,
@@ -27,6 +29,63 @@ nascimentos congelam; no LAN a pausa é compartilhada (quem abre pausa
 os dois, o outro vê o aviso e não retoma sozinho, e só volta quando
 quem abriu fechar — se os dois abrirem, só retoma quando os dois
 fecharem). Save da v0.9.2 preservado.
+
+Detalhes das novidades da v0.9.4 (frentes A+B + zoom por pinça,
+prévias aprovadas pelo Gabriel e publicação liberada por ele):
+**LAN suave (frente A)** — o anfitrião continua autoritativo, mas o
+convidado não teleporta mais a cada snapshot: snapshot adaptativo
+30/24/20 por segundo (FPS/falha de envio) com seq+timestamp, descarte
+de pacote atrasado/fora de ordem, buffer de interpolação de
+80–170ms (cresce com o jitter), extrapolação de no máximo 130ms em
+perda/atraso, previsão local do próprio personagem com reconciliação
+suave limitada (sem rubberband; teleporte só em respawn/erro enorme)
+e inputs/ações do convidado com seq/ack (ação repetida não executa
+duas vezes). Métricas em `SaltoFeatures.lanNetStats()`. **Equipes no
+LAN (frente A)** — no lobby o anfitrião escolhe se o Jogador 2 entra
+como **ALIADO** ou **OPONENTE** (padrão OPONENTE = comportamento da
+v0.9.3); o convidado vê em tempo real e não altera mapa/modo/equipe.
+Equipe x Equipe e Capturar o Núcleo: 5x5 sempre (aliado = humanos
+juntos + 3 bots contra 5; oponente = cada um com 4 bots). Arena
+Livre e Defender a Área: aliado vira partida de equipe 5x5 com
+placar de equipe; oponente mantém todos-contra-todos. Sobrevivência:
+aliado é coop (2 humanos + 1 bot aliado contra as ondas); oponente
+põe o convidado liderando as ondas contra o anfitrião + 2 bots
+aliados. Sem fogo amigo entre aliados; aliado humano tem losango
+verde e rótulo único "Jogador 2 · ALIADO". Solo/campanha sem mudança.
+Lobby compacto em tela baixa: mapa/modo lado a lado, ALIADO/OPONENTE
+e CRIAR SALA/INICIAR visíveis sem rolar. **Personalização e mapas
+(frente B)**: a Personalização começa pelo gênero (Feminino/Masculino) e
+só mostra personagens/trajes daquele gênero — feminino: humana (base +
+6 trajes) e as variantes femininas de ninja/alienígena/ciborgue (10
+trajes novos no total); masculino: humano e os personagens
+masculinos/neutros com seus trajes. Trocar traje/cabelo/cor/acessório
+nunca muda o gênero, cada gênero/personagem guarda o próprio loadout
+(save antigo migra sem perder o visual) e o look continua sincronizando
+no LAN. Mapas mais legíveis nos 8 cenários, só no desenho (colisão,
+layout e gameplay intactos, Cruzador Aurora preservado): fundo mais
+escuro/dessaturado com véu suave e parallax mais lento, plataformas
+sólidas com borda superior clara, personagens com contorno escuro e
+sombra fortes, neon vivo só em itens/armadilhas/portas/eventos e
+rótulos menores e únicos. Ganchos de captura p/ prévias futuras:
+`__SALTO__.CAPTURE_SCENES` + `stageCaptureScene(id)`.
+**Zoom de câmera por pinça (pedido do Gabriel antes de compilar)** —
+na partida, dois dedos na área do jogo (fora de joysticks/botões/HUD/
+cards) afastando aproximam e juntando afastam a câmera, contínuo e
+suave (mola current/target/velocity em log da vista + inércia leve ao
+soltar andando), um pouco além dos presets: vista de 920 a 1920
+(Perto 1040 · Normal 1400 · Longe 1760). Indicador discreto com
+zoom/faixa some sozinho; a preferência salva em `settings.cameraView`
+(save antigo migra do preset, `settings.camera` continua como preset
+mais próximo) e os presets das Configurações animam até o valor
+exato mostrando onde a pinça deixou. Só os dedos da pinça são
+cancelados (mira por toque deles para na hora; ao soltar um, o outro
+não retoma tiro/movimento) — joystick de movimento, joystick de mira
+e botões de outros dedos continuam. Bounds/overscan/lookahead/
+anti-HUD e o cone da assistência acompanham a vista contínua (cone
+interpola entre os fatores antigos dos presets). Zoom é só local:
+nada de câmera entra no LAN. Como jogar e tutorial (passo novo)
+explicam o gesto. Teste `tests/camera-pinch-test.mjs` (53 checks) +
+prévia real headless `tests/capture-camera-pinch.mjs`.
 
 Histórico da v0.9.2: Assistência Preditiva 2.0, bots humanizados,
 sobrevivência humana com aura laranja, espada automática e coleção de
@@ -103,7 +162,9 @@ de atlas nem de quadros recortados: tudo é desenhado/sintetizado em código.
   só dentro do raio real de uso, botão USAR aceso perto/dentro e estado
   curto (em uso/recarregando/destruído) só quando perto.
 - Câmera acompanha além dos limites do mapa (laterais e topo da Aurora ao
-  pular/flutuar) sem esconder o marcador atrás do HUD. Mira equilibrada:
+  pular/flutuar) sem esconder o marcador atrás do HUD, com zoom contínuo
+  por pinça de dois dedos na partida (920–1920 de vista, salvo) além dos
+  presets Perto/Normal/Longe das Configurações. Mira equilibrada:
   assistência leve sem travar, joystick com ajuste fino, sinal no "+"
   sobre inimigo, bots mais humanos e dificuldade Fácil/Normal/Difícil
   persistida (Normal justo). Eventos expandidos: 3 por mapa (24 no

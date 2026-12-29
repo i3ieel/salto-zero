@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SALTO ZERO v0.9.3-beta.1</title>
+<title>SALTO ZERO v0.9.4-beta.1</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="features.css">
 </head>
@@ -23,6 +23,14 @@
 
   <!-- Pausa discreta: antes do indicador de vida/escudo (topo esquerdo) -->
   <button id="btnPause" class="hidden" aria-label="Pausar">❚❚</button>
+
+  <!-- Indicador discreto do zoom da câmera (pinça/preset): aparece só
+       durante o ajuste e some sozinho; nunca recebe toque -->
+  <div id="cameraZoomIndicator" aria-hidden="true">
+    <span id="cameraZoomLabel">Câmera 1,00× · Normal</span>
+    <span class="camera-zoom-track"><i id="cameraZoomFill"></i></span>
+    <span class="camera-zoom-marks"><span>Longe</span><span>Normal</span><span>Perto</span></span>
+  </div>
 
   <!-- Cards de armas: só ícone + quantidade de balas -->
   <div id="weaponCards" class="hidden" aria-label="Armas"></div>
@@ -59,7 +67,7 @@
         <button id="btnSettings" class="btn">CONFIGURAÇÕES</button>
       </div>
       <p id="bestLine" class="best"></p>
-      <p class="version">v0.9.3-beta.1 · beta</p>
+      <p class="version">v0.9.4-beta.1 · beta</p>
     </div>
   </section>
 
@@ -111,6 +119,7 @@
             <li><b>Mirar e atirar:</b> empurre e segure o <b>joystick direito de mira</b> para qualquer direção, com a mirinha “+” — segurar continua atirando na cadência da arma. Nas Configurações dá para trocar pelo tiro tocando na tela.</li>
             <li><b>DASH</b> avança rápido · <b>HAB.</b> usa a habilidade do personagem · <b>↻</b> recarrega · <b>cards embaixo</b> trocam de arma.</li>
             <li><b>USAR</b> aparece só perto de torreta/mecha: toque para entrar, toque de novo para sair.</li>
+            <li><b>Zoom da câmera (pinça):</b> na partida, coloque <b>dois dedos na área do jogo</b> (fora dos joysticks, botões e cards) e <b>afaste para aproximar</b> ou <b>junte para afastar</b> a câmera, suave e contínua — um pouco além de Perto/Longe. Um indicador pequeno mostra o zoom e some sozinho; a distância fica salva. Dá para pinçar segurando os joysticks com os polegares: só os dedos da pinça param de mirar, o movimento e o tiro dos joysticks continuam. Nas Configurações, Perto/Normal/Longe continuam como atalhos e mostram onde a pinça deixou a câmera.</li>
             <li><b>Computador:</b> A/D ou ←/→ correr · W/Espaço pular (2× = propulsor) · mouse mira e clique segura atira · Q/E ou roda troca de arma · R recarrega · Shift dash · V espada · G habilidade · H usar/sair · P ou Esc pausa.</li>
             <li><b>Voltar do Android:</b> em partida abre a pausa; fora da partida volta à tela anterior; no menu principal pergunta se quer mesmo sair.</li>
           </ul>
@@ -162,7 +171,7 @@
         <article class="how-section">
           <h3>⚙ Configurações, assistência e dificuldade</h3>
           <ul>
-            <li>Volume de sons e música, mudo, câmera (perto/normal/longe), qualidade gráfica, vibração, FPS, números de dano, tipo de controle, jeito de atirar, tamanho e opacidade dos controles e espada automática.</li>
+            <li>Volume de sons e música, mudo, câmera (Perto/Normal/Longe como atalhos + zoom contínuo por pinça de dois dedos na partida, salvo neste aparelho), qualidade gráfica, vibração, FPS, números de dano, tipo de controle, jeito de atirar, tamanho e opacidade dos controles e espada automática.</li>
             <li><b>Dificuldade dos bots:</b> Fácil, Normal, Difícil ou Muito difícil — muda reação, mira, pausas e agressividade dos bots.</li>
             <li><b>Assistência de mira:</b> Desligada, Leve, Normal, Forte ou Muito forte. Ela prevê onde o inimigo vai estar quando o tiro chegar e gruda suavemente no peito enquanto você segura a mira; solta ao puxar o joystick para longe ou perder o inimigo atrás de parede. O sinal é só o <b>“+” verde</b> no alvo.</li>
             <li>Para manter o desafio justo: <b>Forte</b> só funciona em <b>Difícil ou Muito difícil</b> e <b>Muito forte</b> só em <b>Muito difícil</b> — o jogo pergunta/trava as opções incompatíveis. Baixar a assistência destrava as dificuldades.</li>
@@ -172,7 +181,8 @@
           <h3>🎨 Personalização e perfil</h3>
           <ul>
             <li><b>8 personagens:</b> humano, humana, alienígena, robô, zumbi, mutante, ciborgue e ninja — cada um com sua habilidade (granada, escudo, pulso EMP, minitorreta, fúria, onda, overclock e invisível).</li>
-            <li>Skins do personagem, cores, acessórios, padrão, rastro do propulsor, skins de armas e a coleção de espadas. Os bots também são do elenco, cada um com sua personalidade.</li>
+            <li><b>Gênero primeiro:</b> escolha Feminino ou Masculino e só aparecem personagens e trajes daquele gênero (feminino: humana e as variantes femininas de ninja, alienígena e ciborgue). Cada gênero e personagem guarda seu visual; trocar de traje, cor ou acessório nunca muda o gênero.</li>
+            <li>Trajes do personagem, cores, acessórios, padrão, rastro do propulsor, skins de armas e a coleção de espadas. Os bots também são do elenco, cada um com sua personalidade.</li>
             <li><b>Perfil:</b> XP, nível e patente, partidas, vitórias, abates, melhor sequência, armas mais usadas, recordes por mapa/modo e histórico — tudo salvo neste aparelho.</li>
           </ul>
         </article>
@@ -190,7 +200,8 @@
             <li>Dois celulares na <b>mesma rede Wi-Fi</b>, sem servidor na internet e sem conta. Bots completam as vagas.</li>
             <li>Um celular toca em <b>LOCAL → CRIAR SALA</b>, escolhe mapa e modo e mostra o <b>código de 6 caracteres</b>. O outro abre <b>LOCAL</b>, toca na sala em <b>“Salas encontradas”</b> (a sala fica selecionada com o IP guardado), digita o código e toca em <b>ENTRAR NA SALA</b>.</li>
             <li>Não achou a sala? Use <b>“Digitar IP manualmente”</b> com o IP mostrado no celular anfitrião. Se o roteador isolar os aparelhos, use o hotspot de um dos celulares.</li>
-            <li>No lobby, o anfitrião toca em <b>INICIAR COM JOGADOR 2</b>. Cada jogador usa a própria assistência; a dificuldade dos bots é a maior entre a do anfitrião e o mínimo exigido pela assistência mais forte dos dois — mostrada no lobby, sem aumento escondido.</li>
+            <li>No lobby, o anfitrião escolhe se o Jogador 2 entra como <b>ALIADO</b> (mesma equipe, sem fogo amigo, marcador verde) ou <b>OPONENTE</b> (equipe rival) e toca em <b>INICIAR COM JOGADOR 2</b>. O convidado vê a escolha em tempo real. Na Sobrevivência, aliado é coop contra as ondas e oponente lidera as ondas contra o anfitrião.</li>
+            <li>Cada jogador usa a própria assistência; a dificuldade dos bots é a maior entre a do anfitrião e o mínimo exigido pela assistência mais forte dos dois — mostrada no lobby, sem aumento escondido.</li>
           </ul>
         </article>
         <article class="how-section">
@@ -217,7 +228,7 @@
           <label class="check">Mudo <input id="setMute" type="checkbox"></label>
           <label class="check">Música <input id="setMusic" type="checkbox"></label>
         </div>
-        <div class="row"><span class="row-label">Câmera</span>
+        <div class="row"><span class="row-label">Câmera<small id="cameraViewLabel" class="camera-view-label">1,00× · Normal · pinça na partida</small></span>
           <span class="seg" id="setCamera">
             <button type="button" data-cam="perto">Perto</button>
             <button type="button" data-cam="normal">Normal</button>

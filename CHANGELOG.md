@@ -1,5 +1,56 @@
 # Changelog
 
+## v0.9.4-beta.1
+
+- Multiplayer local muito mais suave: o Jogador 2 não anda mais aos
+  pulinhos. O anfitrião manda a partida de 20 a 30 vezes por segundo
+  (conforme o desempenho), o outro celular desenha o movimento entre
+  uma atualização e outra, prevê o próprio personagem e corrige sem
+  tranco — teleporte só ao renascer. Pacotes atrasados são descartados
+  e ações repetidas não executam duas vezes.
+- Equipes no multiplayer local: no lobby, o anfitrião escolhe se o
+  Jogador 2 entra como ALIADO ou OPONENTE (o padrão continua oponente,
+  como antes). O convidado vê a escolha na hora e não altera mapa,
+  modo nem equipe. Em Equipe x Equipe e Capturar o Núcleo é 5x5
+  sempre: aliados jogam juntos com 3 bots contra 5; oponentes têm
+  4 bots de cada lado. Em Arena Livre e Defender a Área, aliado vira
+  partida de equipe 5x5 com placar de equipe; em Sobrevivência,
+  aliado é cooperativo contra as ondas. Sem fogo amigo: tiro, espada
+  automática, assistência e bots não acertam aliado, que aparece com
+  marcador verde e o rótulo "Jogador 2 · ALIADO".
+- Personalização por gênero: a tela começa escolhendo Feminino ou
+  Masculino e só mostra os personagens e trajes daquele gênero.
+  Trocar traje, cabelo, cor ou acessório nunca muda o personagem para
+  o outro gênero, e cada gênero/personagem guarda o próprio visual.
+  Quem já tinha um visual salvo não perde nada — ele é migrado e
+  continua aparecendo para o outro jogador no multiplayer local.
+- Mapas mais legíveis nos 8 cenários: fundo mais escuro e calmo,
+  plataformas sólidas com a borda de cima clara, personagens com
+  contorno e sombra mais fortes e o neon vivo só no que importa
+  (itens, armadilhas, portas e eventos). Os nomes sobre os lutadores
+  ficaram menores e sem duplicar. Colisão, layout e gameplay não
+  mudaram, e o Cruzador Aurora continua o mesmo.
+- Zoom de câmera por pinça: na partida, coloque dois dedos na área do
+  jogo (fora dos joysticks, botões e cards) e afaste os dedos para
+  aproximar a câmera ou junte para afastar. O zoom é contínuo e suave,
+  com um pouquinho de embalo ao soltar, e vai um pouco além de Perto e
+  Longe. Um indicador pequeno mostra o zoom e some sozinho, e a
+  distância escolhida fica salva neste aparelho. Dá para pinçar
+  segurando os joysticks com os polegares: movimento e tiro continuam,
+  só os dedos da pinça não miram — e ao soltar um dedo, o outro não
+  volta a atirar ou mover sozinho. Nas Configurações, Perto, Normal e
+  Longe continuam como atalhos da mesma câmera e mostram onde a pinça
+  deixou. O tutorial e o "Como jogar" explicam o gesto, e o zoom é só
+  do seu aparelho: no multiplayer local, cada um usa o seu.
+- Quem já jogava não perde nada: atualizar por cima da v0.9.3 mantém
+  save, campanha, perfil, personalização, layout e configurações.
+- Cruzador Aurora, personagens, aura segunda pele, portas que abrem
+  para cima, recarga no card, Assistência Preditiva 2.0, bots
+  humanizados, espada automática e as 12 espadas/foices, campanha/
+  chefes/dash/habilidades, torreta e mecha balanceados, 8 mapas,
+  5 modos, 24 eventos, 24 armadilhas e tutorial com a partida parada
+  preservados. Sem teleportes.
+
 ## v0.9.3-beta.1
 
 - Multiplayer local (LAN) corrigido: a sala encontrada fica
