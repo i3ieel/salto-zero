@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.9.6-beta.5
+
+- Promoção integral da versão privada final aprovada por Gabriel no
+  POCO ("Ficou ótimo"), com tudo dela e só a identidade oficial:
+  animação diagonal seguindo a mira andando, no ar e recarregando;
+  elevadores da Aurora com painel de chamada ao lado do poço em cada
+  andar (botão USAR visível e tocável, sem ficar embaixo dele),
+  chamada registrada mesmo saindo dali, luz/seta de direção, espera
+  para embarcar, uma viagem por vez e fila de chamadas do outro
+  andar, com bots chamando pelo mesmo painel; multiplayer local com
+  convidado suave (personagem e tiros respondendo na hora, correções
+  do anfitrião sem puxão, pacotes menores só com o que mudou e
+  diagnóstico com ping/variação/perda); e carregamento das partidas
+  bem mais rápido, mantendo porcentagem real, botão Cancelar e todo
+  o resto aprovado da beta.4. Atualiza por cima preservando o save.
+
 ## v0.9.6-beta.4
 
 - Promoção da versão privada final aprovada por Gabriel no POCO,

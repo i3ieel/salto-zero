@@ -174,8 +174,8 @@ public class MainActivity extends Activity {
     private static final int MIN_PORT = 1024;
     private static final int MAX_PORT = 65535;
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private static final String VERSION_NAME = "0.9.6-beta.4";
-    private static final int VERSION_CODE = 22;
+    private static final String VERSION_NAME = "0.9.6-beta.5";
+    private static final int VERSION_CODE = 23;
 
     // ---- Diagnóstico (ponte JS, só sob chamada do jogo) ----
     private static final int MAX_DIAGNOSTIC_BYTES = 2 * 1024 * 1024;

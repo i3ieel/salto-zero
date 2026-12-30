@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.6-beta.4 (promovida da privado.12 aprovada) — grade de segurança nos poços de elevador (atravessa o convés sem cabine, sem enganchar); base privado.11 — working-set do preload íntegro (kinds protegidos p/t, sem reciclagem no preload, validação+reparo, GC da partida anterior, espada só no golpe, pickups/lutadores nunca invisíveis); base privado.10 — base beta.2 — destroços reconhecíveis, armadilhas/barril legíveis, explosão nova, plataformas sólidas por baixo com rotas por aberturas/elevadores e preload/zero bake no gameplay (NÃO publicado). arena shooter 2D original.
+/* SALTO ZERO v0.9.6-beta.5 (promovida da privado.14 aprovada) — diagonal seguindo a mira, painel/fila de chamada dos elevadores com botão USAR visível, LAN do convidado suave (previsão local, snapshot delta, diagnóstico ping/jitter/perda) e loading mais rápido; base privado.12/beta.4 — grade de segurança nos poços de elevador, working-set íntegro, arma na mão sincronizada, pegar sem trocar. arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -65,7 +65,7 @@ function perfSection(name,ms){
   sec.ms+=ms;sec.n++;if(ms>sec.max)sec.max=ms;
 }
 // ---------------------------------------------------------------- privado.3
-const GAME_VERSION="0.9.6-beta.4";
+const GAME_VERSION="0.9.6-beta.5";
 // Bake só em preload/warmup ou fora de partida. Durante playing/paused
 // o gameplay usa cache/stale/vetor — nunca assa sprite/tile/equipamento
 // no meio do combate (era a fonte dos uploads/travamentos da privado.2).
@@ -115,6 +115,11 @@ function diagContext(){
     c.dpr=Math.round(DPR*100)/100;
     c.fxScale=Math.round(perfFx()*100)/100;
     c.inMatch=_inMatch();
+    try{
+      const F=window.SaltoFeatures;
+      c.lan=(F&&F.lanNetStats&&F.P&&F.P.lan&&F.P.lan.role)?
+        Object.assign({role:F.P.lan.role,connected:!!F.P.lan.connected},F.lanNetStats()):null;
+    }catch(e){c.lan=null;}
     c.playing=typeof state!=="undefined"&&!!state&&state.mode==="playing";
     d.setContext(c);
   }catch(e){}
@@ -5293,7 +5298,7 @@ function resetMatch(){
     }
     for(const e of SHIP.elevators)
       state.elevators.push({x:e.x,y:e.yBottom,w:150,h:22,yTop:e.yTop,yBottom:e.yBottom,
-        dir:-1,speed:150,dy:0,waitT:0,elevator:true});
+        dir:-1,speed:150,dy:0,waitT:0,elevator:true,queue:[],targetY:null,phase:"idle",boardT:0});
   }
   // objetivos por modo
   state.core=null;state.bases=[];state.defendZone=null;
@@ -6199,13 +6204,14 @@ function queueStartGame(mapId,modeId){
       setMatchLoadingProgress(8,"Preparando mapa e lutadores");
       await tick();
       if(token.cancelled)throw {cancelled:true};
+      let glStats=null;
       if(window.SaltoGLScene&&SaltoGLScene.preloadMatchAsync){
-        const stats=await SaltoGLScene.preloadMatchAsync(
+        const stats=glStats=await SaltoGLScene.preloadMatchAsync(
           (pct,label)=>setMatchLoadingProgress(8+pct*0.82,label),
           ()=>token.cancelled);
         if(!stats||token.cancelled)throw {cancelled:true};
       }else if(window.SaltoGLScene&&SaltoGLScene.preloadMatch){
-        SaltoGLScene.preloadMatch();
+        glStats=SaltoGLScene.preloadMatch();
       }
       setMatchLoadingProgress(92,"Ajustando os últimos detalhes");
       await tick();
@@ -6214,7 +6220,7 @@ function queueStartGame(mapId,modeId){
         _warmupBake=true;_preloadBake=true;
         _spriteBakeBudget=4096;_tileBakeBudget=4096;
       }finally{_warmupBake=false;_preloadBake=false;}
-      if(typeof warmupRenderCaches==="function")warmupRenderCaches();
+      if(typeof warmupRenderCaches==="function")warmupRenderCaches(glStats&&glStats.gl);
       if(token.cancelled)throw {cancelled:true};
       setMatchLoadingProgress(100,"Pronto");
       await tick();
@@ -6272,14 +6278,16 @@ function finishPreparedGame(){
   diagContext();
 }
 function startGame(mapId,modeId){
+  let _glPreloadStats=null;
   prepareGame(mapId,modeId);
   try{
     _warmupBake=true;_preloadBake=true;
     _spriteBakeBudget=4096;_tileBakeBudget=4096;
     if(window.SaltoGLScene&&SaltoGLScene.preloadMatch)
-      SaltoGLScene.preloadMatch();
+      _glPreloadStats=SaltoGLScene.preloadMatch();
   }catch(e){}finally{_warmupBake=false;_preloadBake=false;}
-  if(typeof warmupRenderCaches==="function")warmupRenderCaches();
+  if(typeof warmupRenderCaches==="function")
+    warmupRenderCaches(_glPreloadStats&&_glPreloadStats.gl);
   finishPreparedGame();
 }
 function pauseGame(){
@@ -6338,6 +6346,8 @@ function goMenu(){
   perfState.fixedInMatch=false;
   applyPendingPerfQuality();
   refreshTouchUI();updateMusicGain();resize();diagContext();
+  if(window.SaltoGLScene&&SaltoGLScene.prewarmMenuAssets)
+    SaltoGLScene.prewarmMenuAssets();
 }
 const _rankedCache={sig:0,sig2:0,mode:"",list:null,fightersRef:null};
 function rankedFighters(){
@@ -9166,6 +9176,41 @@ function doorSensorState(d,near){
   if(near||d.open>0.04)return "yellow";
   return "red";
 }
+
+/* privado.13: painel de chamada ao lado do poço, em cada convés.
+   Chamar não exige ficar embaixo/no centro: USAR registra a chamada,
+   ela fica na fila mesmo saindo dali, uma viagem por vez sem mudar
+   de ideia no caminho. */
+function elevatorPanelPos(e,deckY){return {x:e.x-58,y:deckY};}
+function nearestElevatorPanel(f){
+  if(!f||!f.alive)return null;
+  let best=null,bestD=1e12;
+  for(const e of state.elevators)for(const deckY of elevatorDeckYs(e)){
+    const pp=elevatorPanelPos(e,deckY);
+    const dx=Math.abs(f.x-pp.x),dy=Math.abs((f.y+f.h/2)-deckY);
+    if(dx<=104&&dy<=58&&dx+dy<bestD){bestD=dx+dy;best={elevator:e,deckY,x:pp.x,y:pp.y,distance:bestD};}
+  }
+  return best;
+}
+function callElevator(f,e,deckY){
+  if(!e)return false;
+  if(!e.queue)e.queue=[];
+  const atDeck=Math.abs(e.y-deckY)<8;
+  if(atDeck&&e.phase!=="moving"){
+    e.phase="boarding";e.boardT=Math.max(e.boardT||0,1.25);e.targetY=null;
+    return true;
+  }
+  if(e.targetY!=null&&Math.abs(e.targetY-deckY)<8)return true;
+  if(!e.queue.some(y=>Math.abs(y-deckY)<8))e.queue.push(deckY);
+  if(f&&f.isPlayer)sfxAt("elevator",e.x,e.y,0.55);
+  return true;
+}
+function elevatorCallState(e,deckY){
+  if(Math.abs(e.y-deckY)<8&&e.phase!=="moving")return "here";
+  if(e.targetY!=null&&Math.abs(e.targetY-deckY)<8)return "coming";
+  if((e.queue||[]).some(y=>Math.abs(y-deckY)<8))return "queued";
+  return "idle";
+}
 function updateDoorsElevators(dt){
   for(const d of state.doors){
     // sensor: abre rápido quando qualquer lutador (jogador ou bot) chega em
@@ -9196,31 +9241,60 @@ function updateDoorsElevators(dt){
   }
   for(const e of state.elevators){
     e.dy=0;
-    if(e.waitT>0){e.waitT-=dt;continue;}
+    if(!e.queue)e.queue=[];
+    if(!e.phase)e.phase="idle";
     const riders=state.fighters.filter(f=>f.alive&&f.standingOn===e);
-    const callers=state.fighters.filter(f=>f.alive&&Math.abs(f.x-(e.x+e.w/2))<140&&
-      Math.abs((f.y+f.h/2)-e.y)>70&&Math.abs((f.y+f.h/2)-e.y)<430);
-    let dir=e.dir;
-    if(riders.length){
-      // leva quem está em cima para o outro extremo (ou para onde ele quer ir)
+    // bots chamam pelo painel ao esperar na borda (nunca embaixo)
+    for(const f of state.fighters){
+      if(!f.alive||f.isPlayer||!f.ai)continue;
+      if(f.ai.navKind!=="elevator"&&f.ai.elevatorWantUp==null)continue;
+      const feet=f.y+f.h/2;
+      for(const deckY of elevatorDeckYs(e)){
+        if(Math.abs(feet-deckY)<58&&Math.abs(f.x-(e.x+e.w/2))<260&&
+           Math.abs(e.y-deckY)>40)callElevator(f,e,deckY);
+      }
+    }
+    const riderWant=()=>{
+      if(!riders.length)return null;
       const r=riders[0];
       const wantUp=r.isPlayer?(keys["w"]||keys["arrowup"]):
         (r.ai&&(r.ai.elevatorWantUp!=null?r.ai.elevatorWantUp:r.ai.wantJump));
-      dir=wantUp?-1:(e.y<=e.yTop+4?1:e.y>=e.yBottom-4?-1:e.dir);
-      if(Math.abs(e.y-e.yTop)<6)dir=1;
-      if(Math.abs(e.y-e.yBottom)<6)dir=-1;
-    }else if(callers.length){
-      dir=callers[0].y+f0(callers[0])<e.y?-1:1;
+      if(wantUp)return e.yTop;
+      if(r.ai&&r.ai.elevatorWantUp===false)return e.yBottom;
+      return e.y<=e.yTop+8?e.yBottom:e.y>=e.yBottom-8?e.yTop:
+        (e.dir<0?e.yTop:e.yBottom);
+    };
+    if(e.phase==="boarding"){
+      e.boardT-=dt;
+      if(riders.length&&e.boardT<=0){
+        e.targetY=riderWant();e.phase="moving";
+      }else if(!riders.length&&e.boardT<=0){
+        e.phase="idle";
+      }
     }
-    function f0(f){return f.h/2;}
-    const oldY=e.y;
-    e.y=clamp(e.y+dir*e.speed*dt,e.yTop,e.yBottom);
-    e.dy=e.y-oldY;e.dir=dir;
-    if(e.dy!==0){
-      for(const f of riders){f.y+=e.dy;f.vy=0;f.onGround=true;f.jumps=0;}
-      if(riders.some(f=>f.isPlayer)&&Math.random()<dt*1.4)sfxAt("elevator",e.x,e.y,0.7);
+    if(e.phase==="idle"){
+      if(riders.length){
+        // embarcou sem chamada (cabine já estava aqui): espera curta
+        e.phase="boarding";e.boardT=Math.max(e.boardT||0,0.45);
+      }else if(e.queue.length){
+        e.targetY=e.queue.shift();e.phase="moving";
+      }
     }
-    if((e.y<=e.yTop||e.y>=e.yBottom)&&riders.length===0)e.waitT=0.7;
+    if(e.phase==="moving"&&e.targetY!=null){
+      const dir=e.targetY<e.y?-1:1;e.dir=dir;
+      const oldY=e.y;
+      const step=dir*e.speed*dt;
+      e.y=dir<0?Math.max(e.targetY,e.y+step):Math.min(e.targetY,e.y+step);
+      e.dy=e.y-oldY;
+      if(e.dy!==0){
+        for(const f of riders){f.y+=e.dy;f.vy=0;f.onGround=true;f.jumps=0;}
+        if(riders.some(f=>f.isPlayer)&&Math.random()<dt*1.4)sfxAt("elevator",e.x,e.y,0.7);
+      }
+      if(Math.abs(e.y-e.targetY)<0.5){
+        e.y=e.targetY;e.targetY=null;e.phase="boarding";e.boardT=1.25;
+        e.queue=e.queue.filter(y=>Math.abs(y-e.y)>8);
+      }
+    }
   }
 }
 function updateInteractives(dt){
@@ -10951,6 +11025,18 @@ function drawDoorsElevators(){
         ctx.moveTo(gx,deckY+10);ctx.lineTo(gx+12,deckY+3);
       }
       ctx.stroke();ctx.globalAlpha=1;
+    }
+    // painel de chamada (privado.13): ao lado do poço, luz/seta/fila
+    for(const deckY of elevatorDeckYs(e)){
+      if(deckY<dView.t-40||deckY>dView.b+40)continue;
+      const pp=elevatorPanelPos(e,deckY),st=elevatorCallState(e,deckY);
+      const col=st==="here"?"#51ff8a":st==="coming"?"#ffd76a":st==="queued"?"#ff9a5c":"#7df3ff";
+      ctx.fillStyle="rgba(10,16,40,0.92)";rr(ctx,pp.x-17,deckY-72,34,52,7);ctx.fill();
+      ctx.strokeStyle=col;ctx.lineWidth=2.2;rr(ctx,pp.x-17,deckY-72,34,52,7);ctx.stroke();
+      ctx.fillStyle=col;ctx.font="900 19px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillText(st==="here"?"⇅":(e.dir<0?"▲":"▼"),pp.x,deckY-44);
+      ctx.beginPath();ctx.arc(pp.x,deckY-30,5,0,6.29);ctx.fill();
+      if(st==="queued"){ctx.font="900 10px system-ui,sans-serif";ctx.fillText("FILA",pp.x,deckY-82);}
     }
     // cabine/plataforma do elevador com luzes e cabos
     ctx.strokeStyle="rgba(200,225,255,0.55)";ctx.lineWidth=3.4;
@@ -13224,15 +13310,18 @@ let _viewHW=0,_viewHH=0;
 function _inViewHot(x,y){
   return Math.abs(x-state.cam.x)<_viewHW&&Math.abs(y-state.cam.y)<_viewHH;
 }
-function warmupRenderCaches(){
+function warmupRenderCaches(glReady){
   // Preload síncrono na transição p/ a partida (antes de liberar o
   // combate): poses do roster, equipamentos/rótulos, fundo centrado
   // no mundo (parallax nunca pede re-bake) e a cena inicial. Durante
   // o gameplay o bake é zero — cache/stale/vetor.
   try{
     _warmupBake=true;_preloadBake=true;
-    if(typeof preloadFighterSprites==="function")preloadFighterSprites();
-    if(typeof preloadEquipmentSprites==="function")preloadEquipmentSprites();
+    // privado.14: com o working-set GL pronto, o warmup Canvas
+    // (poses/equipamentos de novo, até 2,6s) era trabalho duplicado
+    // no loading. Só aquece Canvas se o GL falhou (fallback).
+    if(!glReady&&typeof preloadFighterSprites==="function")preloadFighterSprites();
+    if(!glReady&&typeof preloadEquipmentSprites==="function")preloadEquipmentSprites();
     const camX=state.cam.x,camY=state.cam.y;
     state.cam.x=WORLD.w/2;state.cam.y=WORLD.h/2;
     try{ensureSkyNebLayer();ensureSilhouetteLayer();starTile();planetSprite();}
@@ -13783,7 +13872,7 @@ window.__SALTO__={
   hasRoofAt,eventZoneAt,eventSheltered,fighterEventEffect,eventBotGoal,eventAimOffset,
   eventAimErrorMul,envDrain,explodeCrystal,drawEventZones,drawEventDecoys,drawEventWorld,
   gravityAt,insideShip,windAt,explodeBarrel,placeDefendZone,
-  mapWalls,shipWalls,lineOfSight,doorSensorState,doorSolidRect,drawWalls,drawDoorsElevators,
+  mapWalls,shipWalls,lineOfSight,doorSensorState,doorSolidRect,drawWalls,drawDoorsElevators,updateDoorsElevators,elevatorDeckYs,elevatorPanelPos,nearestElevatorPanel,callElevator,elevatorCallState,
   auraState,characterOutlinePoints,fighterSilhouettePoints,traceSilhouettePath,
   weaponCardLayout,
   CUSTOM_COLORS,CUSTOM_OPTIONS,DEFAULT_CUSTOM,sanitizeCustom,setCustom,randomizeCustom,applyCustom,renderCustomizeControls,buildWallIndex,lineOfSight,

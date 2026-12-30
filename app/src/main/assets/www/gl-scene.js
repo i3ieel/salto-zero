@@ -232,7 +232,7 @@ function bakeGlyph(ch,master,weight,stroke){
   const mkey=master+"|"+weight+"|"+ch;
   if(map.has(mkey)){
     const hit=map.get(mkey);
-    if(hit&&GL.valid(hit.tex))return hit;
+    if(hit&&GL.valid(hit.tex)){GL.touch(hit.tex);return hit;}
     map.delete(mkey); // textura reciclada: re-assar no preload
   }
   _measureCtx.font=weight+" "+master+"px system-ui,sans-serif";
@@ -390,19 +390,24 @@ function preloadBackground(){
   try{
     const sky=ensureSkyNebLayer();
     BG.skyLayer=sky;
-    BG.skyTex=uploadCanvas(
-      "sky|"+sky.key+"|"+sky.version+"|s85",
-      scaledCanvas(sky.canvas,0.85),{large:true});
+    // privado.14: hit antes de escalar/redesenhar (antes escalava
+    // canvas grande toda partida p/ depois descartar no hit)
+    BG.skyTex=texHit("sky|"+sky.key+"|"+sky.version+"|s85")||
+      uploadCanvas("sky|"+sky.key+"|"+sky.version+"|s85",
+        scaledCanvas(sky.canvas,0.85),{large:true});
     const sil=ensureSilhouetteLayer();
     BG.silLayer=sil;
-    BG.silTex=uploadCanvas(
-      "sil|"+sil.key+"|"+(sil.version||0)+"|s75",
-      scaledCanvas(sil.canvas,0.75),{large:true});
-    BG.starTex=uploadCanvas("stars|"+settings.quality,
-      starTile(),{large:true});
+    BG.silTex=texHit("sil|"+sil.key+"|"+(sil.version||0)+"|s75")||
+      uploadCanvas("sil|"+sil.key+"|"+(sil.version||0)+"|s75",
+        scaledCanvas(sil.canvas,0.75),{large:true});
+    BG.starTex=texHit("stars|"+settings.quality)||
+      uploadCanvas("stars|"+settings.quality,starTile(),{large:true});
     // planeta + anel frontal assados juntos (1 quad; satélite dinâmico)
     const th=currentMap.theme;
-    if(th.prop!=="desert"&&th.prop!=="underwater"){
+    const planetHit=(th.prop!=="desert"&&th.prop!=="underwater")?
+      texHit("planetring|"+currentMap.id+"|"+settings.quality):null;
+    if(planetHit){BG.planetTex=planetHit;BG.planetRing=true;}
+    else if(th.prop!=="desert"&&th.prop!=="underwater"){
       const S=512,pad=210,cv=makeCanvas(S+pad*2,S+pad*2);
       const g=cv.getContext("2d");
       g.drawImage(planetSprite(),pad,pad,S,S);
@@ -1121,6 +1126,19 @@ function drawDoorsElevatorsGL(){
     }
   }
   for(const e of state.elevators){
+    if(e.x+e.w<dView.l||e.x>dView.r)continue;
+    for(const deckY of elevatorDeckYs(e)){
+      if(deckY<dView.t-40||deckY>dView.b+40)continue;
+      const pp=elevatorPanelPos(e,deckY),st=elevatorCallState(e,deckY);
+      const col=st==="here"?"#51ff8a":st==="coming"?"#ffd76a":st==="queued"?"#ff9a5c":"#7df3ff";
+      roundRectW(pp.x-17,deckY-72,34,52,7,"rgba(10,16,40,0.92)",1);
+      ringW(pp.x,deckY-46,17,26,2.2,col,1);
+      textW(st==="here"?"⇅":(e.dir<0?"▲":"▼"),pp.x,deckY-44,19,900,col,"center");
+      circleW(pp.x,deckY-30,5,col,1);
+      if(st==="queued")textW("FILA",pp.x,deckY-82,10,900,col,"center");
+    }
+  }
+  for(const e of state.elevators){
     if(e.x+e.w<dView.l||e.x>dView.r||e.y<dView.t-80||302>dView.b)continue;
     const tex=_elevTex.get(e.dy<0?-1:e.dy>0?1:0);
     if(tex)quadW(tex,e.x-16,e.y-86,e.w+32,e.h+102);
@@ -1458,7 +1476,7 @@ function drawFeaturesWorldGL(){
      F.interactPromptState){
     const p=F.interactPromptState(player);
     if(p&&p.visible){
-      const o=p.obj,x=o.x,y=p.kind==="mecha"?o.y-140:o.y-158;
+      const o=p.obj,x=p.kind==="elevator"?(p.panelX!=null?p.panelX:o.x-58):o.x,y=p.kind==="elevator"?(p.deckY!=null?p.deckY:o.y)-92:p.kind==="mecha"?o.y-140:o.y-158;
       const w=Math.max(96,textWidth(p.label,11,900)+24),h=24;
       const color=p.usable?"#51ff8a":"#ff8a5c";
       roundRectW(x-w/2,y-h/2,w,h,12,"rgba(5,3,18,0.82)",1);
@@ -1597,7 +1615,7 @@ function preloadFighters(){
     }
     const human0=isHumanFighter(f);
     const pref0=(f.personality&&f.personality.weaponPref)||[];
-    const cacheKey=sig+"|w10|"+(human0?"H":pref0.join(","))+"|"+
+    const cacheKey=sig+"|w14|"+(human0?"H":pref0.join(","))+"|"+
       (perf?"p":"q")+"|"+settings.quality;
     const cachedBank=_fighterBankCache.get(cacheKey);
     if(cachedBank&&cachedBank.length){
@@ -1644,11 +1662,21 @@ function preloadFighters(){
       :[-0.9,-0.45,0,0.45,0.9,1.35];
     const airVys=human?[-650,-150,450]:[-650,450];
     for(const weapon of weapons){
-      for(const facing of [1,-1]){
+      for(const facing of [1]){ // privado.14: esquerda = espelho (flipX), metade dos bakes
         const baseAim=facing>0?0:Math.PI;
         for(let i=0;i<runSteps;i++)
           add({ground:true,facing:facing,run:i/runSteps*Math.PI*2,
             vx:facing*300,aim:baseAim,weapon:weapon});
+        // privado.13: corrida diagonal de verdade. Antes só a corrida
+        // horizontal existia e a mira varrida era parado: andando e
+        // atirando na diagonal, braços/arma ficavam horizontais.
+        for(const ao of [-0.9,-0.45,0.45,0.9])
+          for(let i=0;i<runSteps;i+=2)
+            add({ground:true,facing:facing,run:i/runSteps*Math.PI*2,
+              vx:facing*300,pitch:ao,aim:baseAim+ao*facing,weapon:weapon});
+        for(const ao of [-0.75,0.75])
+          add({ground:false,facing:facing,vy:ao<0?-450:450,
+            vx:facing*220,pitch:ao,aim:baseAim+ao*facing,weapon:weapon});
         for(const ao of idleAims)
           add({ground:true,facing:facing,run:0,vx:0,pitch:ao,
             aim:baseAim+ao*facing,weapon:weapon,idle:true});
@@ -1677,6 +1705,10 @@ function preloadFighters(){
         for(const rp of [0.2,0.8])
           add({ground:true,facing:facing,run:Math.PI/2,
             vx:facing*300,aim:baseAim,weapon:weapon,reload:rp});
+        for(const ao of [-0.6,0.6])
+          add({ground:true,facing:facing,run:Math.PI/2,
+            vx:facing*300,pitch:ao,aim:baseAim+ao*facing,
+            weapon:weapon,reload:0.5});
         for(const rp of [0.2,0.5,0.8])
           add({ground:true,facing:facing,run:0,vx:0,aim:baseAim,
             weapon:weapon,reload:rp,idle:true});
@@ -1688,14 +1720,14 @@ function preloadFighters(){
     // a equipada de verdade — poses por arma do banco, com menos
     // passos que o ciclo principal para não pesar o preload.
     for(const weapon of weapons){
-      for(const facing of [1,-1]){
+      for(const facing of [1]){ // privado.14: esquerda = espelho (flipX), metade dos bakes
         const baseAim=facing>0?0:Math.PI;
         const meleeSteps=human?3:2;
         for(let i=0;i<meleeSteps;i++)
           add({ground:true,facing:facing,run:0,vx:0,aim:baseAim,
             weapon:weapon,melee:(i+0.5)/meleeSteps});
       }
-      add({alive:false,ground:false,facing:f.facing||1,dead:0.55,
+      add({alive:false,ground:false,facing:1,dead:0.55,
         weapon:weapon});
     }
     bank._weapons=f._bankWeapons;
@@ -1727,6 +1759,11 @@ function pickFighterPose(f){
   const bank=_fighterBank.get(sig);
   if(!bank||!bank.length)return null;
   const d=fighterDescOf(f);
+  // privado.14: banco só facing=1; facing=-1 escolhe a pose espelhada
+  // (mira/vx invertidos) e desenha com flipX — mesmo visual, metade
+  // dos bakes/uploads no loading frio.
+  const mirror=(d.facing||1)<0;
+  if(mirror){d.facing=1;d.aim=Math.PI-d.aim;d.vx=-(d.vx||0);}
   let best=null,bestScore=1e18;
   for(let i=0;i<bank.length;i++){
     const e=bank[i],bd=e.desc;
@@ -1753,21 +1790,39 @@ function pickFighterPose(f){
     if((bd.facing||1)!==d.facing)score+=14;
     if(!!bd.ground!==d.ground)score+=10;
     if(Math.abs((bd.crouch||0)-d.crouch)>0.45)score+=11;
-    score+=angDiff(bd.aim||0,d.aim)*2.4;
+    score+=angDiff(bd.aim||0,d.aim)*5.2; // privado.13: mira manda na pose
     if(d.ground&&bd.ground){
       if(d.idle&&!bd.idle)score+=3.2;
       if(!d.idle&&bd.idle)score+=3.2;
       if(!d.idle){
         let rd=Math.abs(((bd.run||0)-d.run)%(Math.PI*2));
         if(rd>Math.PI)rd=Math.PI*2-rd;
-        score+=rd*2.6;
+        score+=rd*1.7;
       }
     }
     if(!d.ground&&!bd.ground)
       score+=Math.abs((bd.vy||0)-d.vy)/420;
     if(score<bestScore){bestScore=score;best=e;}
   }
-  return best&&GL.valid(best.tex)?best:null;
+  if(!best||!GL.valid(best.tex))return null;
+  if(!mirror)return best;
+  if(!best._mirror){
+    const p=best.pose||{};
+    const mirSword=sw=>sw?Object.assign({},sw,{
+      hand:[-sw.hand[0],sw.hand[1]],angle:Math.PI-sw.angle,
+      dir:-(sw.dir||1),
+      second:sw.second?Object.assign({},sw.second,{
+        hand:[-sw.second.hand[0],sw.second.hand[1]],
+        angle:Math.PI-sw.second.angle}):sw.second}):sw;
+    best._mirror={desc:best.desc,tex:best.tex,flip:true,
+      bodyX:-(best.bodyX+best.bodyW),bodyY:best.bodyY,
+      bodyW:best.bodyW,bodyH:best.bodyH,
+      pose:Object.assign({},p,{
+        grip:p.grip?[-p.grip[0],p.grip[1]]:p.grip,
+        gunAngle:p.gunAngle!=null?Math.PI-p.gunAngle:p.gunAngle,
+        sword:mirSword(p.sword)})};
+  }
+  return best._mirror;
 }
 function fighterQuadRect(f,entry){
   const S=FIGHTER_BODY_SCALE*(f.featureScale||1);
@@ -1779,7 +1834,8 @@ function fighterQuadRect(f,entry){
     w:entry.bodyW*S,h:entry.bodyH*S,S:S,
   };
 }
-const _auraOpts={mode:0,color:null,alpha:1,p0:0,uvRect:null};
+const _auraOpts={mode:0,color:null,alpha:1,p0:0,uvRect:null,flipX:false};
+let _auraFlip=false;
 function auraQuad(tex,rect,color,alpha,radiusWorld){
   const pad=radiusWorld+2;
   const uPad=pad/rect.w*(tex.u1-tex.u0);
@@ -1791,6 +1847,7 @@ function auraQuad(tex,rect,color,alpha,radiusWorld){
   if(!_auraOpts.uvRect)_auraOpts.uvRect=[0,0,0,0];
   _auraOpts.uvRect[0]=tex.u0-uPad;_auraOpts.uvRect[1]=tex.v0-vPad;
   _auraOpts.uvRect[2]=tex.u1+uPad;_auraOpts.uvRect[3]=tex.v1+vPad;
+  _auraOpts.flipX=_auraFlip;
   GL.quad(tex,sx(rect.x-pad),sy(rect.y-pad),
     (rect.w+pad*2)*cam.zoom,(rect.h+pad*2)*cam.zoom,_auraOpts);
 }
@@ -1880,24 +1937,28 @@ function drawFighterBodyGL(f,entry){
   }
   // Contorno escuro primeiro: desenhado depois da aura (como na .5),
   // ele cobria quase toda a faixa colorida e a aura sumia no POCO.
+  _auraFlip=!!entry.flip;
   auraQuad(entry.tex,r,"#04020e",f.invisibleT>0?0.20:0.62,1.9*r.S);
   drawAuraGL(f,entry.tex,r,entry.pose);
   if(f.spawnProtectT>0&&!isHumanFighter(f))
     auraQuad(entry.tex,r,"#ffffff",
       0.42+0.30*Math.abs(Math.sin(state.time*9)),2.6*r.S);
+  _auraFlip=false;
   _glyphOpts.alpha=f.invisibleT>0?0.34:1;_glyphOpts.color=null;
+  _glyphOpts.flipX=!!entry.flip;
   quadW(entry.tex,r.x,r.y,r.w,r.h,_glyphOpts);
-  _glyphOpts.alpha=1;
+  _glyphOpts.alpha=1;_glyphOpts.flipX=false;
   if((f.slowT||0)>0){
     _auraOpts.mode=GL.MODE.TINT;_auraOpts.color="#9be9ff";
     _auraOpts.alpha=0.34;_auraOpts.p0=0;_auraOpts.uvRect=null;
+    _auraOpts.flipX=!!entry.flip;
     GL.quad(entry.tex,sx(r.x),sy(r.y),r.w*cam.zoom,r.h*cam.zoom,
       _auraOpts);
   }
   if((f.hurtFlash||0)>0){
     _auraOpts.mode=GL.MODE.TINT;_auraOpts.color="#ff3b3b";
     _auraOpts.alpha=clamp(f.hurtFlash/160,0,1)*0.34;
-    _auraOpts.p0=0;_auraOpts.uvRect=null;
+    _auraOpts.p0=0;_auraOpts.uvRect=null;_auraOpts.flipX=!!entry.flip;
     GL.quad(entry.tex,sx(r.x),sy(r.y),r.w*cam.zoom,r.h*cam.zoom,
       _auraOpts);
   }
@@ -1932,7 +1993,7 @@ function preloadLabels(){
       const label=f.name+(ally?" · ALIADO":"");
       const key=label+"|"+(ally?1:0);
       const hit=_labelTex.get(key);
-      if(hit&&GL.valid(hit.tex))continue;
+      if(hit&&GL.valid(hit.tex)){GL.touch(hit.tex);continue;}
       const ls=fighterLabelSprite(label,ally);
       const tex=uploadCanvas("flabel|"+key,ls.canvas,{kind:"t"});
       if(tex)_labelTex.set(key,{tex:tex,w:ls.w,h:ls.h});
@@ -3161,6 +3222,39 @@ async function preloadMatchAsync(onProgress,isCancelled){
   if(onProgress)onProgress(100,"Pronto");
   return stats;
 }
+/* privado.14: prewarm seguro no menu/seleção — glifos e fundo em
+   fatias ociosas (uma combinação por vez), só fora de partida/
+   loading. O loading depois encontra hit e anda mais rápido; menu
+   continua responsivo e Cancelar/porcentagem não mudam. */
+let _prewarmTimer=0,_prewarmStep=0;
+function prewarmMenuAssets(){
+  if(_prewarmTimer||PL.active)return;
+  const run=()=>{
+    _prewarmTimer=0;
+    if(PL.active||state.mode==="playing"||state.mode==="paused"||
+       state.mode==="loading")return;
+    if(!ensureGL())return;
+    checkGLGen();
+    const combos=GLYPH_COMBOS.length+2;
+    if(_prewarmStep>=combos)return;
+    preloadContextBegin();
+    try{
+      if(_prewarmStep<GLYPH_COMBOS.length){
+        const c=GLYPH_COMBOS[_prewarmStep];
+        for(const ch of GLYPH_CHARS)bakeGlyph(ch,c[0],c[1],c[2]);
+      }else if(_prewarmStep===GLYPH_COMBOS.length){
+        for(const ch of GLYPH_CHARS)bakeStrokeGlyph(ch,13,900);
+      }else{
+        preloadBackground();
+        PL.bgSig=backgroundSignature();
+      }
+    }catch(e){}
+    preloadContextEnd();
+    _prewarmStep++;
+    if(_prewarmStep<combos)_prewarmTimer=setTimeout(run,40);
+  };
+  _prewarmTimer=setTimeout(run,350);
+}
 function preloadBackgroundOnly(){
   checkGLGen();
   const sig=currentMap.id+"|"+settings.quality+"|"+VW+"x"+VH;
@@ -3321,6 +3415,7 @@ window.SaltoGLScene={
   render:renderGL,
   preloadMatch:preloadMatch,
   preloadMatchAsync:preloadMatchAsync,
+  prewarmMenuAssets:prewarmMenuAssets,
   preloadStats:function(){return PL.stats;},
   active:function(){return GL.active()&&glPreference;},
   status:function(){

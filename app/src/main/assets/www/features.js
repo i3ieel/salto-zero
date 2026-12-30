@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.6-beta.4"; // beta oficial
+const VERSION="0.9.6-beta.5"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -540,7 +540,7 @@ function queueGuestAction(name){
 }
 function sendGuestInput(){
   const net=lanNet();
-  return sendLan({type:"input",seq:++net.inputSeq,ack:net.lastSeq,
+  return sendLan({type:"input",seq:++net.inputSeq,sentAt:lanNowMs(),ack:net.lastSeq,
     net:{jitterMs:Math.round(net.jitterMs),interpMs:Math.round(net.interpMs)},
     input:guestInput(),actions:net.pendingActions.slice(),
     autoSword:settings.autoSword,swordModel:settings.custom.sword});
@@ -647,7 +647,13 @@ function updateUseButton(){
   const f=player;
   if(f&&f.alive){
     if(f.vehicleId||f.turretId)bits=1|4;
-    else{
+    else if(typeof nearestElevatorPanel==="function"&&
+            nearestElevatorPanel(f)){
+      // privado.14: a varredura rápida esquecia o painel do elevador
+      // (prompt existia, botão USAR nunca aparecia no POCO).
+      const panel=nearestElevatorPanel(f);
+      bits=1|(elevatorCallState(panel.elevator,panel.deckY)==="idle"?2:8);
+    }else{
       let usable=false,near=false;
       for(let i=0;i<P.turrets.length;i++){
         const t=P.turrets[i];
@@ -975,6 +981,15 @@ function interactPromptState(f,out){
     r.kind=f.vehicleId?"mecha":"turret";
     return r;
   }
+  const panel=(typeof nearestElevatorPanel==="function")?nearestElevatorPanel(f):null;
+  if(panel){
+    const st=elevatorCallState(panel.elevator,panel.deckY);
+    r.visible=true;r.usable=st==="idle";r.highlight=st!=="idle";
+    r.status=st;r.kind="elevator";r.type="elevator";r.obj=panel.elevator;
+    r.label=st==="here"?"ELEVADOR AQUI":st==="coming"?"ELEVADOR VINDO":
+      st==="queued"?"ELEVADOR NA FILA":"USAR · CHAMAR ELEVADOR";
+    r.distance=panel.distance;r.radius=104;r.deckY=panel.deckY;r.panelX=panel.x;return r;
+  }
   let near=nearestUsable(f,_nearScratch);
   if(near)near.radius=equipmentRadius(near.type);
   else near=nearestEquipment(f,_nearScratch);
@@ -1065,7 +1080,7 @@ function drawInteractPrompt(){
   if(!player||!player.alive||(state.mode!=="playing"&&state.mode!=="paused"))return null;
   const p=interactPromptState(player,_promptScratch);
   if(!p.visible)return null;
-  const o=p.obj,x=o.x,y=p.kind==="mecha"?o.y-140:o.y-158;
+  const o=p.obj,x=p.kind==="elevator"?(p.panelX!=null?p.panelX:o.x-58):o.x,y=p.kind==="elevator"?(p.deckY!=null?p.deckY:o.y)-92:p.kind==="mecha"?o.y-140:o.y-158;
   ctx.save();
   ctx.font="900 11px system-ui,sans-serif";ctx.textAlign="center";
   const w=Math.max(96,measureTextCached(ctx,p.label)+24),h=24;
@@ -1159,6 +1174,12 @@ function exitMecha(f,v,auto){
 }
 function useInteract(f){
   if(!f||!f.alive||state.mode!=="playing")return false;
+  const panel=(typeof nearestElevatorPanel==="function")?nearestElevatorPanel(f):null;
+  if(panel){
+    const ok=callElevator(f,panel.elevator,panel.deckY);
+    if(ok&&f.isPlayer){notice("Elevador chamado","#7df3ff",1.6);safeSfx("pickup");}
+    return ok;
+  }
   const near=nearestUsable(f);if(!near||!near.obj)return false;
   const o=near.obj;
   if(near.type==="turret"){
@@ -3515,7 +3536,7 @@ function afterUpdate(dt){
     net.snapHz=lanSnapRateHz(state.fps,net.sendFails);
     P.lan.sendT-=dt;
     if(P.lan.sendT<=0){
-      const ok=sendLan(snapshot());
+      const ok=sendLan(lanEncodeSnapshot(snapshot()));
       net.sendFails=ok?0:net.sendFails+1;
       P.lan.sendT=1/net.snapHz;
     }
@@ -4190,6 +4211,8 @@ function freshLanNet(){
     received:0,discarded:0,extrapolated:0,teleports:0,bulletSeq:0,
     correction:{x:0,y:0},predHistory:[],inputSeq:0,lastInputSeq:0,
     actionSeq:0,pendingActions:[],lastActionId:0,sendFails:0,
+    lastSentSnap:null,lastRecvFull:null,lastInputAtGuest:null,
+    pingMs:null,pingJitterMs:0,seqGaps:0,seqExpected:0,snapBytes:0,snapCount:0,
     snapHz:LAN_NET.snapHz,guestJitterMs:0,guestInterpMs:0,
     metrics:{maxStep:0,errSum:0,errN:0,maxErr:0,lastErr:0}};
 }
@@ -4209,7 +4232,11 @@ function lanNetStats(){
     meanErr:n.metrics.errN?Math.round(n.metrics.errSum/n.metrics.errN*10)/10:0,
     maxErr:Math.round(n.metrics.maxErr*10)/10,
     maxCorrectionStep:Math.round(n.metrics.maxStep*10)/10,
-    guestJitterMs:n.guestJitterMs,guestInterpMs:n.guestInterpMs};
+    guestJitterMs:n.guestJitterMs,guestInterpMs:n.guestInterpMs,
+    pingMs:n.pingMs==null?null:Math.round(n.pingMs),
+    pingJitterMs:Math.round(n.pingJitterMs*10)/10,
+    lossPct:n.seqExpected?Math.round(1000*n.seqGaps/n.seqExpected)/10:0,
+    avgSnapBytes:n.snapCount?Math.round(n.snapBytes/n.snapCount):0};
 }
 /* Amostra o buffer no instante de renderização (relógio do host):
    devolve par de snapshots + fração, ou extrapolação limitada. */
@@ -4384,7 +4411,7 @@ function snapshot(){
   const remap=i=>i===0?1:i===1?0:i;
   const net=lanNet();
   return {type:"snap",seq:++P.lan.seq,ts:Math.round(lanNowMs()*10)/10,
-    relation:lanRelation(),ackInputSeq:net.lastInputSeq,ackActionId:net.lastActionId,
+    relation:lanRelation(),ackInputSeq:net.lastInputSeq,ackActionId:net.lastActionId,ackInputAt:net.lastInputAtGuest,
     ended:state.mode==="ended",winnerTeam:state.winnerTeam,
     map:currentMap.id,mode:state.matchMode,timeLeft:state.timeLeft,effectiveDifficulty:effectiveDifficultyId(),tutorialPause:lanTutorialPauseSnapshot(),
     teamScore:state.teamScore,fighters:ordered.map(fighterSnap),
@@ -4396,7 +4423,7 @@ function snapshot(){
     }),
     pickups:state.pickups.map(p=>({kind:p.kind,weapon:p.weapon,buff:p.buff,rarity:p.rarity,x:p.x,y:p.y,active:p.active})),
     doors:state.doors.map(d=>({open:d.open,sensor:d.sensor})),
-    elevators:state.elevators.map(e=>({y:e.y,dy:e.dy})),
+    elevators:state.elevators.map(e=>({y:e.y,dy:e.dy,dir:e.dir,phase:e.phase,targetY:e.targetY,queue:(e.queue||[]).slice()})),
     covers:[], // compat: versões antigas esperam o campo; sem coberturas
     turrets:P.turrets.filter(t=>!t.mini).map(t=>({hp:t.hp,maxHp:t.maxHp,active:t.active,angle:t.angle,useT:+(t.useT==null?TURRET_USE_TIME:t.useT).toFixed(2),rechargeT:+(t.rechargeT||0).toFixed(2),respawnT:+(t.respawnT||0).toFixed(2),occupant:t.occupant?remap(state.fighters.indexOf(t.occupant)):-1})),
     vehicles:P.vehicles.map(v=>({x:Math.round(v.x),y:Math.round(v.y),vx:Math.round(v.vx||0),vy:Math.round(v.vy||0),
@@ -4408,6 +4435,65 @@ function snapshot(){
       occupant:v.occupant?remap(state.fighters.indexOf(v.occupant)):-1})),
     core:state.core?{x:state.core.x,y:state.core.y,carrier:state.core.carrier?remap(state.fighters.indexOf(state.core.carrier)):-1}:null,
     defendZone:state.defendZone,wave:state.wave,event:state.event?JSON.parse(JSON.stringify(state.event)):null};
+}
+
+/* privado.13: snapshot delta — só o que mudou (look/inventário/evento
+   não viajam 30x/s). Full a cada 30 snapshots ou sob pedido. */
+function _lanDiffObj(a,b,always){
+  const out={};
+  for(const k of always)if(b[k]!==undefined)out[k]=b[k];
+  for(const k in b){
+    if(always.includes(k))continue;
+    if(JSON.stringify(a?a[k]:undefined)!==JSON.stringify(b[k]))out[k]=b[k];
+  }
+  return out;
+}
+function lanEncodeSnapshot(full){
+  const net=lanNet();
+  const prev=net.lastSentSnap;
+  net.lastSentSnap=full;
+  if(!prev||full.seq%30===1||prev.map!==full.map||prev.mode!==full.mode){
+    full.delta=false;return full;
+  }
+  const d={type:"snapd",seq:full.seq,ts:full.ts,baseSeq:prev.seq,
+    relation:full.relation,ackInputSeq:full.ackInputSeq,
+    ackActionId:full.ackActionId,ackInputAt:full.ackInputAt,
+    ended:full.ended,winnerTeam:full.winnerTeam,map:full.map,mode:full.mode,
+    timeLeft:full.timeLeft,effectiveDifficulty:full.effectiveDifficulty,
+    tutorialPause:full.tutorialPause,teamScore:full.teamScore,wave:full.wave,
+    fighters:full.fighters.map((f,i)=>_lanDiffObj(prev.fighters[i],f,
+      ["x","y","vx","vy","aim","facing","alive","hp","shield","weapon","onGround"])),
+    bullets:full.bullets,
+    doors:full.doors,elevators:full.elevators,core:full.core};
+  if(JSON.stringify(prev.pickups)!==JSON.stringify(full.pickups))d.pickups=full.pickups;
+  if(JSON.stringify(prev.event)!==JSON.stringify(full.event))d.event=full.event;
+  if(JSON.stringify(prev.defendZone)!==JSON.stringify(full.defendZone))d.defendZone=full.defendZone;
+  d.turrets=full.turrets.map((t,i)=>_lanDiffObj(prev.turrets[i],t,["angle","occupant","active"]));
+  d.vehicles=full.vehicles.map((v,i)=>_lanDiffObj(prev.vehicles[i],v,["x","y","vx","vy","angle","phase","occupant","active"]));
+  return d;
+}
+function lanDecodeSnapshot(msg){
+  const net=lanNet();
+  if(msg.type!=="snapd"){
+    net.lastRecvFull=JSON.parse(JSON.stringify(msg));return msg;
+  }
+  const base=net.lastRecvFull;
+  if(!base||base.seq!==msg.baseSeq){
+    sendLan({type:"needFull"});return null;
+  }
+  const full=JSON.parse(JSON.stringify(base));
+  for(const k of ["seq","ts","relation","ackInputSeq","ackActionId","ackInputAt",
+    "ended","winnerTeam","map","mode","timeLeft","effectiveDifficulty",
+    "tutorialPause","teamScore","wave","bullets","doors","elevators","core"])
+    if(msg[k]!==undefined)full[k]=msg[k];
+  for(const k of ["pickups","event","defendZone"])
+    if(msg[k]!==undefined)full[k]=msg[k];
+  full.fighters=base.fighters.map((f,i)=>Object.assign({},f,msg.fighters[i]||{}));
+  full.turrets=(base.turrets||[]).map((t,i)=>Object.assign({},t,(msg.turrets||[])[i]||{}));
+  full.vehicles=(base.vehicles||[]).map((v,i)=>Object.assign({},v,(msg.vehicles||[])[i]||{}));
+  full.type="snap";
+  net.lastRecvFull=JSON.parse(JSON.stringify(full));
+  return full;
 }
 function ensureGuestMatch(msg){
   if(msg.relation)applyLanRelation(msg.relation);
@@ -4457,6 +4543,22 @@ function applySnapSword(f,sf){
 function applySnapshot(msg,nowMs){
   const now=nowMs==null?lanNowMs():nowMs;
   let net=lanNet();
+  net.snapBytes+=JSON.stringify(msg).length;net.snapCount++;
+  if(msg.seq!=null&&net.lastSeq&&msg.seq>net.lastSeq+1){
+    net.seqGaps+=msg.seq-net.lastSeq-1;
+  }
+  if(msg.seq!=null)net.seqExpected=Math.max(net.seqExpected,msg.seq);
+  if(msg.ackInputAt!=null){
+    const rtt=Math.max(0,now-msg.ackInputAt);
+    if(net.pingMs==null)net.pingMs=rtt;
+    else{
+      net.pingJitterMs=lerp(net.pingJitterMs,Math.abs(rtt-net.pingMs),0.2);
+      net.pingMs=lerp(net.pingMs,rtt,0.25);
+    }
+  }
+  msg=lanDecodeSnapshot(msg);
+  if(!msg)return false;
+  net=lanNet();
   // atrasado/fora de ordem: descarta sem tocar no estado (seq e ts do host)
   if(P.lan.guestStarted&&msg.seq!=null&&net.lastSeq&&msg.seq<=net.lastSeq){
     net.discarded++;return false;
@@ -4544,17 +4646,22 @@ function applySnapshot(msg,nowMs){
     const incoming=msg.bullets||[];
     const keep=new Map();
     for(const b of state.bullets)if(b._nid!=null)keep.set(b._nid,b);
-    state.bullets=incoming.map(sb=>{
+    const pred=state.bullets.filter(b=>b._pred&&lanNowMs()-b._pred<220&&
+      !incoming.some(sb=>sb.owner===0&&Math.hypot(sb.x-b.x,sb.y-b.y)<260));
+    state.bullets=pred.concat(incoming.map(sb=>{
       const old=sb.id!=null?keep.get(sb.id):null;
       if(old){old.weapon=sb.weapon;old.color=sb.color;old.r=sb.r;old.grav=sb.grav||0;
         old.owner=(sb.owner>=0&&state.fighters[sb.owner])||old.owner;return old;}
       return Object.assign({},sb,{_nid:sb.id,
         owner:(sb.owner>=0&&state.fighters[sb.owner])||state.fighters[1]||player,
         life:0.6});
-    });
+    }));
   }
   (msg.pickups||[]).forEach((sp,i)=>{const p=state.pickups[i];if(p)Object.assign(p,sp);});
   (msg.doors||[]).forEach((sd,i)=>{const d=state.doors[i];if(d)d.sensor=sd.sensor;});
+  (msg.elevators||[]).forEach((se,i)=>{const e=state.elevators[i];if(!e)return;
+    e.dir=se.dir!=null?se.dir:e.dir;e.phase=se.phase||e.phase;
+    e.targetY=se.targetY!=null?se.targetY:null;e.queue=(se.queue||[]).slice();});
   /* msg.covers de snapshot antigo é ignorado: não recria sólidos. */
   (msg.turrets||[]).forEach((st,i)=>{const t=P.turrets.filter(x=>!x.mini)[i];if(!t)return;
     const occ=(typeof st.occupant==="number"&&st.occupant>=0)?state.fighters[st.occupant]:null;
@@ -4670,6 +4777,7 @@ function handleLanMessage(msg){
       net.discarded++;return; // movimento atrasado não volta no tempo
     }
     if(msg.seq!=null)net.lastInputSeq=msg.seq;
+    if(msg.sentAt!=null)net.lastInputAtGuest=msg.sentAt;
     if(msg.net){net.guestJitterMs=msg.net.jitterMs||0;net.guestInterpMs=msg.net.interpMs||0;}
     if(f){
       const keep={};
@@ -4682,7 +4790,9 @@ function handleLanMessage(msg){
     applyRemoteSwordConfig(msg);
   }else if(msg.type==="start"&&P.lan.role==="guest"){
     ensureGuestMatch(msg);
-  }else if(msg.type==="snap"&&P.lan.role==="guest"){
+  }else if(msg.type==="needFull"&&P.lan.role==="host"){
+    lanNet().lastSentSnap=null;
+  }else if((msg.type==="snap"||msg.type==="snapd")&&P.lan.role==="guest"){
     P.lan.connected=true;applySnapshot(msg);
   }else if(msg.type==="end"&&P.lan.role==="guest"){
     if(msg.relation)applyLanRelation(msg.relation);
@@ -4775,7 +4885,7 @@ function pollLan(){
       let msg=ev.data;
       if(typeof msg==="string"){try{msg=JSON.parse(msg);}catch(e){continue;}}
       handleLanMessage(msg);
-    }else if(ev.type==="hello"||ev.type==="welcome"||ev.type==="input"||ev.type==="start"||ev.type==="snap"||ev.type==="bye"||ev.type==="end"||ev.type==="tutorialPause"){
+    }else if(ev.type==="hello"||ev.type==="welcome"||ev.type==="input"||ev.type==="start"||ev.type==="snap"||ev.type==="snapd"||ev.type==="needFull"||ev.type==="bye"||ev.type==="end"||ev.type==="tutorialPause"){
       handleLanMessage(ev);
     }
   }
@@ -4819,6 +4929,18 @@ function updateGuest(dt){
     updateFighterTimers(player,dt);
     if(player.meleeT>0)player.meleeT=Math.max(0,player.meleeT-dt);
     if(player.meleeCd>0)player.meleeCd-=dt;
+    // privado.13: tiro previsto na hora (cosmético; dano é do host).
+    // O projétil autoritativo substitui o previsto ao chegar.
+    if(playerFiring()&&!player.turretId&&!player.vehicleId){
+      const before=state.bullets.length;
+      if(tryShoot(player))
+        for(let i=before;i<state.bullets.length;i++)
+          state.bullets[i]._pred=lanNowMs();
+    }
+    for(const b of state.bullets)if(b._pred){
+      b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=(b.grav||0)*dt;
+    }
+    state.bullets=state.bullets.filter(b=>!b._pred||lanNowMs()-b._pred<260);
     // histórico da previsão p/ reconciliar no instante certo
     net.predHistory.push({t:now,x:player.x,y:player.y});
     while(net.predHistory.length&&now-net.predHistory[0].t>1200)net.predHistory.shift();
@@ -5011,7 +5133,7 @@ function tutorialSteps(){
     {id:"usar",title:"USAR: torreta e mecha",targets:["btnUse"],forceUse:true,
      text:"Chegue perto de uma torreta ou do mecha e o botão verde USAR aparece (longe ele some para não poluir a tela). Toque para entrar e toque de novo para sair. Dentro, você não usa a arma pessoal: a torreta tem 20s de uso por carga e o mecha 30s, com recarga de 25s. No computador: H."},
     {id:"portas-elevadores",title:"Portas e elevadores",targets:[],
-     text:"Na Estação Aurora, as portas são planas e abrem para cima quando você chega perto — o sensor muda de vermelho para amarelo e verde. Nos elevadores, fique parado na cabine e ela leva você entre os conveses. Paredes e plataformas protegem: tiros e explosões não atravessam parede."},
+     text:"Na Estação Aurora, as portas são planas e abrem para cima quando você chega perto — o sensor muda de vermelho para amarelo e verde. Nos elevadores, use o painel ao lado do poço para chamar (botão USAR), entre quando a cabine chegar e ela leva você entre os conveses; chamadas entram em fila. Paredes e plataformas protegem: tiros e explosões não atravessam parede."},
     {id:"itens",title:"Itens do mapa",targets:[],
      text:"Pegue armas novas, cura ✚, escudo e melhorias temporárias (dano, velocidade, recarga, propulsor e resistência) espalhados pelo mapa. Eles mudam de lugar a cada reaparecimento, então explore em vez de esperar no mesmo ponto."},
     {id:"escudo-regen",title:"Escudo e regeneração",targets:[],rect:"hud",
@@ -5327,7 +5449,7 @@ window.SaltoFeatures={
   wearMultiplier,speedMultiplier,bulletColor,rarityColor,rarityLabel,raritySuffix,rollRarity,
   adjustDamage,beforeKill,afterKill,afterPickup,bulletHitSolid,bulletHitEntity,explosionHit,damageCover,
   updateFighterFeature,updatePlayerFeature,beforeUpdate,afterUpdate,updateGuest,drawWorld,drawScreen,drawBuffPickup,equipmentSpriteForGL,equipmentSequenceForGL:equipmentSpriteForGL,preloadEquipmentForGL,equipmentCacheStats,handleBack,showMissionBriefing,onAimAssistChanged,refreshLanDifficulty,lanEffectiveDifficulty,lanDifficultyNote,useButtonShouldShow,updateUseButton,
-  lanAvailable,hostLan,joinLan,closeLan,startLanMatch,startSoloFromLan,openLanPicker,closeLanPicker,startLanDiscovery,stopLanDiscovery,snapshot,applySnapshot,handleLanMessage,pollLan,
+  lanAvailable,hostLan,joinLan,closeLan,startLanMatch,startSoloFromLan,openLanPicker,closeLanPicker,startLanDiscovery,stopLanDiscovery,snapshot,applySnapshot,handleLanMessage,pollLan,lanEncodeSnapshot,lanDecodeSnapshot,lanNetStats,
   LAN_NET,lanNetStats,resetLanNet,applyLanInterpolation,lanSnapRateHz,lanSampleBuffer,
   setLanRelation,applyLanRelation,lanRelation,lanRelationLabel,lanRelationNote,lanRelationHtml,
   sendGuestInput,queueGuestAction,isFriendly,
