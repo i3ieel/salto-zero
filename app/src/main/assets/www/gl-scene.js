@@ -2642,7 +2642,7 @@ function preloadHUDAssets(){
       },{budget:false,kind:"t"});
     }
     for(const id of WEAPON_ORDER){
-      const gk="gun|"+id+"|"+lookKey(player.look)+"|"+settings.quality;
+      const gk="gun|beta6|"+id+"|"+lookKey(player.look)+"|"+settings.quality;
       const hit=_gunTex.get(id);
       if(hit&&hit.key===gk&&GL.valid(hit))continue;
       const tex=GL.texture(gk,()=>{

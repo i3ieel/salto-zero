@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.6-beta.5"; // beta oficial
+const VERSION="0.9.6-beta.6"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */

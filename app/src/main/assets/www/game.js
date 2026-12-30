@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.6-beta.5 (promovida da privado.14 aprovada) — diagonal seguindo a mira, painel/fila de chamada dos elevadores com botão USAR visível, LAN do convidado suave (previsão local, snapshot delta, diagnóstico ping/jitter/perda) e loading mais rápido; base privado.12/beta.4 — grade de segurança nos poços de elevador, working-set íntegro, arma na mão sincronizada, pegar sem trocar. arena shooter 2D original.
+/* SALTO ZERO v0.9.6-beta.6 (promovida da privado.14 aprovada) — diagonal seguindo a mira, painel/fila de chamada dos elevadores com botão USAR visível, LAN do convidado suave (previsão local, snapshot delta, diagnóstico ping/jitter/perda) e loading mais rápido; base privado.12/beta.4 — grade de segurança nos poços de elevador, working-set íntegro, arma na mão sincronizada, pegar sem trocar. arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -65,7 +65,7 @@ function perfSection(name,ms){
   sec.ms+=ms;sec.n++;if(ms>sec.max)sec.max=ms;
 }
 // ---------------------------------------------------------------- privado.3
-const GAME_VERSION="0.9.6-beta.5";
+const GAME_VERSION="0.9.6-beta.6";
 // Bake só em preload/warmup ou fora de partida. Durante playing/paused
 // o gameplay usa cache/stale/vetor — nunca assa sprite/tile/equipamento
 // no meio do combate (era a fonte dos uploads/travamentos da privado.2).
@@ -2373,6 +2373,24 @@ const WEAPON_GRIPS={
   cryo:   {back:[-4.5,9], front:[14,5],    mag:[1,14]},
 };
 function weaponGrips(id){return WEAPON_GRIPS[id]||WEAPON_GRIPS.rifle;}
+// beta.6: limites visuais REAIS de cada design. Card/chão centralizam por
+// estes limites e usam escala própria: pistola continua curta, sniper
+// continua extralonga e nenhuma arma é esticada para parecer igual.
+const WEAPON_VISUAL={
+  pistol:{x0:-12,x1:23,y0:-11,y1:18,card:1.72,pickup:1.28},
+  smg:{x0:-24,x1:34,y0:-12,y1:20,card:1.52,pickup:1.16},
+  rifle:{x0:-27,x1:42,y0:-14,y1:18,card:1.28,pickup:1.02},
+  shotgun:{x0:-27,x1:38,y0:-10,y1:19,card:1.34,pickup:1.06},
+  sniper:{x0:-30,x1:52,y0:-15,y1:18,card:1.08,pickup:0.92},
+  heavy:{x0:-30,x1:46,y0:-20,y1:20,card:1.18,pickup:0.98},
+  grenade:{x0:-28,x1:38,y0:-13,y1:18,card:1.34,pickup:1.06},
+  rocket:{x0:-31,x1:41,y0:-20,y1:19,card:1.22,pickup:1.0},
+  energy:{x0:-24,x1:37,y0:-13,y1:18,card:1.42,pickup:1.1},
+  rail:{x0:-27,x1:41,y0:-12,y1:18,card:1.3,pickup:1.04},
+  plasma:{x0:-24,x1:36,y0:-18,y1:18,card:1.4,pickup:1.08},
+  cryo:{x0:-24,x1:45,y0:-16,y1:19,card:1.28,pickup:1.02},
+};
+function weaponVisual(id){return WEAPON_VISUAL[id]||WEAPON_VISUAL.rifle;}
 // Armas que um bot pode equipar: as que têm poses no banco GL
 // (preferidas + pistola + a que ele tinha no preload, ex. chefe/drone).
 // Fora disso o bot nem pega a arma do chão — sem pose da arma certa, o
@@ -7073,11 +7091,10 @@ function updateCards(force){
     card.dataset.weapon=id;
     card.setAttribute("aria-label",WEAPONS[id].name);
     const icon=document.createElement("canvas");
-    icon.width=84;icon.height=42;
-    const ictx=icon.getContext("2d");
-    const fit=Math.min(1.35,78/(WEAPONS[id].len+30));
-    ictx.translate(42,21);ictx.scale(fit,fit);ictx.translate(-WEAPONS[id].len/2+6,0);
-    drawGunShape(ictx,id,1,player.look);
+    icon.width=116;icon.height=62;
+    const ictx=icon.getContext("2d"),vis=weaponVisual(id);
+    ictx.translate(58-(vis.x0+vis.x1)/2*vis.card,31-(vis.y0+vis.y1)/2*vis.card);
+    drawGunShape(ictx,id,vis.card,player.look);
     const ammo=document.createElement("span");
     ammo.className="ammo";
     const total=totalAmmo(player,id);
@@ -12006,9 +12023,9 @@ function drawPickup(p){
     ctx.lineTo(-13,-12);ctx.closePath();
     ctx.fillStyle="#e8fbff";ctx.fill();
   }else{
-    const sc=Math.min(1.5,92/(WEAPONS[p.weapon].len+34));
-    ctx.translate(-WEAPONS[p.weapon].len*sc/2+8,-4);ctx.scale(sc,sc);
-    drawGunShape(ctx,p.weapon,1,settings.custom);
+    const vis=weaponVisual(p.weapon);
+    ctx.translate(-(vis.x0+vis.x1)/2*vis.pickup,-4-(vis.y0+vis.y1)/2*vis.pickup);
+    drawGunShape(ctx,p.weapon,vis.pickup,settings.custom);
   }
   ctx.restore();
   const label=p.kind==="health"?"CURA +45":p.kind==="shield"?"ESCUDO +75":WEAPONS[p.weapon].name.toUpperCase()+((window.SaltoFeatures&&SaltoFeatures.raritySuffix)?SaltoFeatures.raritySuffix(p.rarity):"");
@@ -12025,18 +12042,18 @@ function drawPickup(p){
 // WEAPON_MUZZLE_X[id]. A skin muda cor de destaque/padrao sem apagar a
 // identidade de cada arma.
 const GUN_BODY={
-  pistol:{body:"#3a4152",dark:"#20242f",mid:"#8b96ad"},
-  smg:{body:"#1f4d4a",dark:"#12302e",mid:"#3f8a80"},
-  rifle:{body:"#2c4a6e",dark:"#182c44",mid:"#5b84ad"},
-  shotgun:{body:"#4a3421",dark:"#2c1e12",mid:"#8a5a2b"},
-  sniper:{body:"#24382e",dark:"#14221b",mid:"#4d7263"},
-  heavy:{body:"#5c4a14",dark:"#382c0c",mid:"#a8892e"},
-  grenade:{body:"#3d5c1e",dark:"#243812",mid:"#6da33a"},
-  rocket:{body:"#6e3a1e",dark:"#42220f",mid:"#b06a35"},
-  energy:{body:"#4a1e5c",dark:"#2c1238",mid:"#8a3fae"},
-  rail:{body:"#1e3a5c",dark:"#102238",mid:"#3f6eae"},
-  plasma:{body:"#3a2a6e",dark:"#221844",mid:"#6a54b8"},
-  cryo:{body:"#2a5c6e",dark:"#173842",mid:"#54a8c2"},
+  pistol:{body:"#d7e1f2",dark:"#39415a",mid:"#8fa3c4"},
+  smg:{body:"#159a8c",dark:"#0b4f4a",mid:"#52d6c2"},
+  rifle:{body:"#2477c9",dark:"#123d6e",mid:"#63b7ff"},
+  shotgun:{body:"#7a4a22",dark:"#2c1e12",mid:"#c07a35"},
+  sniper:{body:"#159a68",dark:"#0b4a34",mid:"#63ffc0"},
+  heavy:{body:"#d8a928",dark:"#5c4308",mid:"#ffd76a"},
+  grenade:{body:"#58a832",dark:"#2c5c16",mid:"#9dff57"},
+  rocket:{body:"#e06a28",dark:"#6e2f10",mid:"#ffab63"},
+  energy:{body:"#a832c9",dark:"#4a1e5c",mid:"#ff6ee7"},
+  rail:{body:"#1e7fae",dark:"#103d5c",mid:"#54e9ff"},
+  plasma:{body:"#7a54d8",dark:"#35245f",mid:"#c792ff"},
+  cryo:{body:"#76bfd4",dark:"#2a5c6e",mid:"#dff8ff"},
 };
 function drawGunShapeVector(c,id,scale,skin){
   const w=WEAPONS[id],pal=GUN_BODY[id]||GUN_BODY.rifle;
@@ -12048,12 +12065,12 @@ function drawGunShapeVector(c,id,scale,skin){
   const acc=sk?sk.weaponColor:w.color;
   c.lineCap="round";c.lineJoin="round";
   const rect=(x,y,ww,hh,col,r)=>{c.fillStyle=col;rr(c,x,y,ww,hh,r==null?2.2:r);c.fill();
-    c.strokeStyle="rgba(8,6,20,0.6)";c.lineWidth=0.9;rr(c,x,y,ww,hh,r==null?2.2:r);c.stroke();};
+    c.strokeStyle="rgba(5,3,16,0.88)";c.lineWidth=1.35;rr(c,x,y,ww,hh,r==null?2.2:r);c.stroke();};
   const poly=(pts,col)=>{c.fillStyle=col;c.beginPath();
     pts.forEach((q,i)=>i===0?c.moveTo(q[0],q[1]):c.lineTo(q[0],q[1]));
-    c.closePath();c.fill();c.strokeStyle="rgba(8,6,20,0.6)";c.lineWidth=0.9;c.stroke();};
+    c.closePath();c.fill();c.strokeStyle="rgba(5,3,16,0.88)";c.lineWidth=1.35;c.stroke();};
   const circ=(x,y,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,6.29);c.fill();
-    c.strokeStyle="rgba(8,6,20,0.55)";c.lineWidth=0.85;c.stroke();};
+    c.strokeStyle="rgba(5,3,16,0.88)";c.lineWidth=1.25;c.stroke();};
   const line=(x1,y1,x2,y2,col,lw)=>{c.strokeStyle=col;c.lineWidth=lw||2;
     c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();};
   const grip=(x,col)=>poly([[x,3],[x+7,3],[x+5.4,16],[x-1.6,16]],col||dark);
@@ -12068,16 +12085,16 @@ function drawGunShapeVector(c,id,scale,skin){
 
   if(id==="pistol"){
     // pistola compacta: slide prateado, cano curto, cabo inclinado
-    grip(-4);rect(-10,-6.5,27,8.5,body,2.6);rect(-10,-6.5,27,3.2,mid,2);
+    grip(-5,"#7a4b16");rect(-11,-8,29,10.5,body,2.6);rect(-11,-8,29,4,mid,2);
     rect(15,-5.4,7,6.4,dark,1.8);rect(19.5,-4.2,2.6,3.8,"#11141c",1);
     sight(11);rect(-11,-8.6,4.5,3.4,dark,1.2);
-    c.fillStyle=acc;c.fillRect(-6,-2.2,13,2.1);
+    c.fillStyle=acc;c.fillRect(-7,-2.6,16,3.2);
     line(-1,4.5,4.5,4.5,light,1.5); // guarda-mato
     for(let i=0;i<3;i++)line(-7+i*2.6,-5.6,-7+i*2.6,-1.4,dark,1.1);
   }else if(id==="smg"){
     // submetralhadora: supressor cilindrico, carregador curvo, coronha dobravel
-    stock(-21,mid);grip(-7);mag(1,dark,true);
-    rect(-13,-6,30,10,body,3);rect(15,-4.6,18,7.6,dark,3.6); // supressor
+    line(-23,-5,-12,-5,light,2.6);line(-23,5,-12,5,light,2.6);line(-23,-5,-23,5,light,2.6);grip(-7);poly([[0,3],[8,3],[13,19],[5,20],[1,10]],dark);
+    rect(-13,-7,30,12,body,3);rect(15,-5.4,19,9,dark,4); // supressor
     for(let i=0;i<4;i++)line(19+i*3.6,-4.4,19+i*3.6,2.8,mid,1.5);
     rect(-9,-10,17,4,mid,1.6);sight(4);
     c.fillStyle=acc;c.fillRect(-11,-1.8,20,2.4);
@@ -12087,7 +12104,7 @@ function drawGunShapeVector(c,id,scale,skin){
     stock(-24);grip(-9);mag(-0.5);
     poly([[-15,-6],[24,-6],[29,-2.6],[29,3.4],[-15,4.6]],body);
     rect(27,-3.4,14,4.6,dark,1.6);rect(38,-4.4,3.4,6.6,mid,1.2);
-    scope(0,17);c.fillStyle=acc;c.fillRect(-12,-1.6,26,2.3);
+    rect(-2,-14,22,7.5,dark,3.5);circ(17,-10.2,3.2,"#a8ecff");rect(1,-7,3.4,4,mid,1);rect(13,-7,3.4,4,mid,1);c.fillStyle=acc;c.fillRect(-12,-1.6,26,2.3);
     for(let i=0;i<4;i++)line(16+i*3.4,-4.8,16+i*3.4,2.6,dark,1.4);
   }else if(id==="shotgun"){
     // escopeta de madeira: cano duplo, bomba de madeira, cartuchos
@@ -12095,22 +12112,22 @@ function drawGunShapeVector(c,id,scale,skin){
     grip(-8,"#6e4520");rect(-13,-6.5,34,6,dark,2.6);rect(-13,-0.8,34,5.4,mid,2.4);
     rect(19,-7.6,18,5.6,"#2c2c38",2);rect(19,-2.2,18,5.6,"#3d3d4d",2);
     circ(36,-4.8,2.1,"#0c0c14");circ(36,0.6,2.1,"#0c0c14");
-    rect(2,4.2,17,7,"#a06a33",3); // bomba
+    rect(0,3.6,20,8.4,"#c07a35",3.4); // bomba
     for(let i=0;i<4;i++)line(5.5+i*3.8,4.8,5.5+i*3.8,10.6,"#6e4520",1.5);
     c.fillStyle="#e8323e";c.fillRect(-4,12.5,4.6,5);c.fillStyle="#ffd76a";c.fillRect(-4,12.5,4.6,1.8);
     sight(15,dark);
   }else if(id==="sniper"){
     // precisao: cano finissimo e longo, luneta grande, bipé
     stock(-27);grip(-11);mag(-2);
-    rect(-17,-4.6,44,8.4,body,2.6);rect(25,-2.2,26,3.6,dark,1.6);
+    rect(-17,-4.2,42,7.6,body,2.6);rect(23,-1.8,29,3,dark,1.4);
     rect(45,-3.6,6,6.4,mid,1.4);line(47.5,-3.4,47.5,2.6,dark,1.6);
-    scope(-4,24);c.fillStyle=acc;c.fillRect(-14,-0.8,24,2);
+    rect(-7,-15,28,8.5,dark,4);circ(18,-10.7,3.8,"#dff8ff");rect(-3,-7,3.6,4.4,mid,1);rect(12,-7,3.6,4.4,mid,1);c.fillStyle=acc;c.fillRect(-14,-0.8,24,2);
     line(20,4,25.5,15,light,2.2);line(28,4,31,15,light,2.2);
     circ(25.5,15.4,1.8,dark);circ(31,15.4,1.8,dark);
   }else if(id==="heavy"){
     // metralhadora pesada: corpo caixa dourado, cano triplo, caixa de municao
     stock(-27,mid);grip(-12);
-    rect(-19,-9,42,17,body,3.4);rect(-19,-9,42,5,mid,2.6);
+    rect(-20,-10,44,19,body,3.4);rect(-19,-9,42,5,mid,2.6);
     for(const dy of[-6.4,-1.6,3.2]){rect(21,dy,24,3.8,dark,1.8);circ(44,dy+1.9,1.5,"#0c0c14");}
     rect(-6,7.5,17,11.5,dark,2.4); // caixa de municao
     c.fillStyle="#ffd76a";for(let i=0;i<4;i++)c.fillRect(-3.4+i*4,10,2.4,5.4);
@@ -12121,15 +12138,15 @@ function drawGunShapeVector(c,id,scale,skin){
   }else if(id==="grenade"){
     // lanca-granadas: tambor grosso verde, boca larga, granada visivel
     stock(-25,mid);grip(-10);
-    rect(-17,-8.5,36,16,body,6);circ(2,0,8.6,mid);circ(2,0,5.6,dark);
+    rect(-18,-9.5,37,18,body,7);circ(1,0,9.6,mid);circ(2,0,5.6,dark);
     circ(2,0,3.2,acc);
-    rect(17,-10.5,20,20,mid,5);circ(36.5,0,7.6,dark);circ(36.5,0,4.6,"#0c1408");
+    rect(17,-11.5,21,22,mid,6);circ(37,0,8.4,dark);circ(36.5,0,4.6,"#0c1408");
     c.fillStyle=acc;c.fillRect(-14,-6.4,24,2.6);
     sight(8);mag(-3,dark);
   }else if(id==="rocket"){
     // lancador: tubo enorme laranja, cone traseiro, aletas, mira caixa
     poly([[-28,-6],[-19,-9],[-19,9],[-28,6]],mid); // cone de exaustao
-    grip(-9);rect(-20,-10.5,52,21,body,8);rect(-20,-10.5,52,6.4,mid,4);
+    grip(-9);rect(-21,-11.5,53,23,body,9);rect(-20,-10.5,52,6.4,mid,4);
     rect(29,-10.5,11,21,acc,4);circ(39.5,0,7.8,dark);circ(39.5,0,4.4,"#140c08");
     poly([[8,9],[18,9],[13,17]],mid);poly([[8,-9],[18,-9],[13,-17]],mid); // aletas
     rect(-2,-18.5,16,8,dark,2.6);circ(10.5,-14.5,3,"#9be9ff");circ(11.4,-15.4,1.1,"#fff");
@@ -12139,7 +12156,7 @@ function drawGunShapeVector(c,id,scale,skin){
     // pulso neon: bobinas magenta com cristais, sem cano convencional
     stock(-21,dark);grip(-8);mag(0,dark);
     poly([[-14,-7],[24,-5],[30,0],[24,6],[-14,7]],body);
-    for(let i=0;i<3;i++){const x=-5+i*12.5,r=7.6-i*1.5;
+    for(let i=0;i<3;i++){const x=-6+i*13,r=8.8-i*1.6;
       circ(x,0,r,mid);circ(x,0,r-2.6,acc);circ(x,0,2.1,"#fff");}
     poly([[27,-5.5],[36,0],[27,5.5],[30.5,0]],acc); // cristal da ponta
     line(-12,-9.5,20,-9.5,acc,2.2);
@@ -12150,15 +12167,15 @@ function drawGunShapeVector(c,id,scale,skin){
     rect(-17,-7,20,13,body,3.4);
     for(let i=0;i<4;i++){const x=-6+i*12;
       c.strokeStyle=acc;c.lineWidth=3.4;c.beginPath();
-      c.moveTo(x,-9);c.lineTo(x,9);c.stroke();
-      circ(x,-9,2,acc);circ(x,9,2,acc);}
+      c.moveTo(x,-11);c.lineTo(x,11);c.stroke();
+      circ(x,-11,2.4,acc);circ(x,11,2.4,acc);}
     poly([[31,-8],[40,-2.6],[34,-1]],acc);poly([[31,8],[40,2.6],[34,1]],acc);
     circ(24,0,3.4,"#fff");
   }else if(id==="plasma"){
     // plasma: tanque bulboso roxo, mangueira, bocal curto
     stock(-21,dark);grip(-8);mag(0,dark);
     poly([[-14,-7.5],[20,-6],[27,0],[20,7],[-14,7.5]],body);
-    c.fillStyle=acc;c.beginPath();c.ellipse(1,0,14.5,7,0,0,6.29);c.fill();
+    c.fillStyle=acc;c.beginPath();c.ellipse(1,0,16,8.4,0,0,6.29);c.fill();
     c.strokeStyle="rgba(8,6,20,0.55)";c.lineWidth=0.9;c.stroke();
     c.fillStyle="#f3e8ff";c.beginPath();c.ellipse(1,0,8,3.8,0,0,6.29);c.fill();
     circ(-8,0,3.4,"#fff");
@@ -12172,7 +12189,7 @@ function drawGunShapeVector(c,id,scale,skin){
     rect(-15,-7,38,13.4,body,5);rect(-15,-7,38,4.6,mid,3);
     rect(-6,5.5,14,12.5,"#bffcff",3.4); // tanque de gelo
     c.fillStyle=acc;c.fillRect(-6,11.5,14,2.4);
-    poly([[21,-8.5],[36,-13],[44,0],[36,13],[21,8.5]],mid); // sino
+    poly([[20,-9.5],[35,-14.5],[45,0],[35,14.5],[20,9.5]],mid); // sino
     circ(41,0,5.4,dark);circ(41,0,3,"#dff8ff");
     for(let i=0;i<3;i++){const x=-9+i*11;
       poly([[x,-7],[x+3,-13.5],[x+6,-7]],"#dff8ff");}
@@ -12197,10 +12214,6 @@ function drawGunShapeVector(c,id,scale,skin){
     c.globalAlpha=1;c.restore();
   }
   if(carbono){c.fillStyle=acc;c.globalAlpha=0.85;c.fillRect(-20,5.2,50,2.1);c.globalAlpha=1;}
-  // brilho superior + parafusos
-  c.fillStyle="rgba(255,255,255,0.20)";rr(c,-15,-8.6,42,2.4,1.2);c.fill();
-  c.fillStyle="rgba(10,10,26,0.55)";
-  c.beginPath();c.arc(-9,3,1.7,0,6.29);c.arc(9,3,1.7,0,6.29);c.fill();
   c.restore();
 }
 
@@ -12215,7 +12228,7 @@ function drawGunShape(c,id,scale,skin){
   const color=!skin?"none":(/^#[0-9a-fA-F]{6}$/.test(skin.weaponColor||"")
     ?skin.weaponColor:DEFAULT_CUSTOM.weaponColor);
   const quality=settings.quality==="performance"?"p":"q";
-  const key=id+"|"+color+"|"+pattern+"|"+quality;
+  const key="beta6|"+id+"|"+color+"|"+pattern+"|"+quality;
   let entry=_gunSpriteCache.get(key);
   if(entry)perfStats.gunHit++;
   else if(!_bakeAllowed()){
@@ -13894,7 +13907,7 @@ window.__SALTO__={
   startGame,queueStartGame,cancelMatchLoading,setMatchLoadingProgress,pickupPointSafe,sanitizePickupPoints,pauseGame,resumeGame,damage,swapWeapon,selectWeapon,giveWeapon,ownedWeapons,update,updateInteractives,
   jump,moveFighter,WORLD,resetAllInputs,endMatch,tryShoot,nearestEnemy,respawnPickup,startReload,reloadProgress,MAX_WEAPONS,weaponUsable,weaponUtility,weakestWeapon,trimInventory,switchToUsableWeapon,reloadBarRect,drawReloadBar,backgroundAnimState,drawStructures,
   fighterGunPose,fighterRunPose,advanceRunPhase,WEAPON_MUZZLE_X,WEAPON_SPAWN_AHEAD,
-  FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,WEAPON_GRIPS,weaponGrips,botWeaponAllowed,
+  FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,WEAPON_GRIPS,weaponGrips,WEAPON_VISUAL,weaponVisual,botWeaponAllowed,
   cameraZoom,setCamera,save,playerRank,totalAmmo,updateCards,touch,keys,aim,mouse,
   CAMERA_VIEWS,CAMERA_VIEW_MIN,CAMERA_VIEW_MAX,clampCameraView,cameraPresetForView,
   setCameraView,updateCameraView,cameraViewState,cameraViewLabel,cameraConeFactor,

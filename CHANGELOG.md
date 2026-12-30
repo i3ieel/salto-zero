@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.9.6-beta.6
+
+- As 12 armas agora são claramente diferentes no card inferior, na
+  mão e no chão: pistola curta prateada sem coronha, Vespa compacta
+  verde-água com carregador curvo, Rifle Vetor azul longo com luneta,
+  escopeta de madeira de cano duplo, Rifle Prisma verde extralongo
+  com bipé, Muralha dourada em caixa com três canos, lança-granadas
+  verde de tambor, Cometa laranja de tubo gigante com aletas, Pulso
+  Neon magenta de bobinas e cristal, Lança de Íons ciano de trilhos
+  gêmeos, Plasma roxo de tanque bulboso e Congelante azul-claro de
+  sino com cristais. Cards inferiores maiores e proporções reais
+  preservadas, sem mudar dano, mecânicas, desempenho ou o resto
+  aprovado da beta.5. Atualiza por cima preservando o save.
+
 ## v0.9.6-beta.5
 
 - Promoção integral da versão privada final aprovada por Gabriel no
