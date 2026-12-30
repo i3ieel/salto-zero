@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.6-beta.3"; // beta oficial
+const VERSION="0.9.6-beta.4"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -1387,7 +1387,7 @@ function updateVehicles(dt){
       }
     }
     for(const pl of allPlatforms()){
-      if(pl.ground)continue;
+      if(pl.ground||pl.elevatorBridge)continue; // grade do elevador: sem lateral
       if(!(v.y+42>pl.y+5&&v.y-42<pl.y+pl.h-3))continue;
       if(v.vx>0&&prevRight<=pl.x+7&&v.x+48>pl.x){v.x=pl.x-48;v.vx=Math.min(v.vx,0);}
       else if(v.vx<0&&prevLeft>=pl.x+pl.w-7&&v.x-48<pl.x+pl.w){
@@ -1507,7 +1507,18 @@ function streakReward(f){
     P.drones.push({x:f.x,y:f.y-120,vx:0,vy:0,hp:120,active:true,owner:f,cd:0.5,life:22,phase:rand(0,6)});
     if(f.isPlayer)notice("Sequência 5 · DRONE DE APOIO","#7df3ff",3.4);
   }else if(f.streak===7){
-    giveWeapon(f,"rail","legendary");f.weapon="rail";updateCards(true);
+    // privado.10: humano recebe e equipa a Lança lendária (recompensa,
+    // com animação/cooldown de troca); bot sem pose de rail recebe a
+    // preferida lendária sem trocar — mão nunca mostra outra arma.
+    if(isHumanFighter(f)||botWeaponAllowed(f,"rail")){
+      giveWeapon(f,"rail","legendary");
+      if(f.weapon!=="rail")selectWeapon(f,"rail");
+      if(f.weapon!=="rail"){f.weapon="rail";f.swapAnimT=0.22;f.reloadT=0;f.reloadDur=0;}
+    }else{
+      const pref=(f.personality&&f.personality.weaponPref)||["rifle"];
+      giveWeapon(f,pref[0],"legendary");
+    }
+    updateCards(true);
     if(f.isPlayer)notice("Sequência 7 · ÍON LENDÁRIO","#ffd76a",3.6);
   }else if(f.streak===9){
     P.strikes.push({owner:f,t:1.1,x:f.x,y:f.y});
@@ -4148,7 +4159,10 @@ function applyRemoteInput(dt){
   if(inp.melee){doMelee(f);inp.melee=false;}
   if(inp.ability){doAbility(f);inp.ability=false;}
   if(inp.use){useInteract(f);inp.use=false;}
-  if(inp.weapon&&f.inv[inp.weapon]&&!f.turretId&&!f.vehicleId)f.weapon=inp.weapon;
+  // troca pedida pelo convidado: completa (animação/cooldown/recarga
+  // cancelada), igual ao toque no card local — privado.10
+  if(inp.weapon&&f.inv[inp.weapon]&&!f.turretId&&!f.vehicleId&&f.weapon!==inp.weapon)
+    selectWeapon(f,inp.weapon);
 }
 /* ---------- netcode LAN suave (pós-v0.9.3) ----------
    Host autoritativo continua, mas o convidado não teleporta mais a cada
@@ -4352,6 +4366,9 @@ function fighterSnap(f){
     shieldRegenT:Math.round((f.shieldRegenT||0)*100)/100,
     meleeT:Math.round((f.meleeT||0)*1000)/1000,meleeDur:f.meleeDur||0.46,
     reloadT:Math.round(f.reloadT||0),reloadDur:Math.round(f.reloadDur||0),
+    muzzle:Math.round(f.muzzle||0),recoilT:Math.round(f.recoilT||0),
+    pickupAnimT:Math.round((f.pickupAnimT||0)*1000)/1000,
+    swapAnimT:Math.round((f.swapAnimT||0)*1000)/1000,
     crouchAmt:Math.round((f.crouchAmt||0)*100)/100,
     meleeCd:Math.round((f.meleeCd||0)*100)/100,
     swordModel:swordModelFor(f),
@@ -4428,6 +4445,10 @@ function applySnapSword(f,sf){
   if(sf.meleeCd!=null)f.meleeCd=sf.meleeCd;
   if(sf.reloadDur!=null)f.reloadDur=sf.reloadDur;
   if(sf.reloadT!=null)f.reloadT=sf.reloadT;
+  if(sf.muzzle!=null)f.muzzle=sf.muzzle;
+  if(sf.recoilT!=null)f.recoilT=sf.recoilT;
+  if(sf.pickupAnimT!=null)f.pickupAnimT=sf.pickupAnimT;
+  if(sf.swapAnimT!=null)f.swapAnimT=sf.swapAnimT;
   if(sf.crouchAmt!=null)f.crouchAmt=sf.crouchAmt;
   if("swordModel" in sf)
     f.swordModel=(sf.swordModel&&SWORD_IDS.includes(sf.swordModel))?sf.swordModel:null;

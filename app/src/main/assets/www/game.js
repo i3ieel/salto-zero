@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.6-beta.3 — correções de input/vazio/HUD/loading; base beta.2 — destroços reconhecíveis, armadilhas/barril legíveis, explosão nova, plataformas sólidas por baixo com rotas por aberturas/elevadores e preload/zero bake no gameplay (NÃO publicado). arena shooter 2D original.
+/* SALTO ZERO v0.9.6-beta.4 (promovida da privado.12 aprovada) — grade de segurança nos poços de elevador (atravessa o convés sem cabine, sem enganchar); base privado.11 — working-set do preload íntegro (kinds protegidos p/t, sem reciclagem no preload, validação+reparo, GC da partida anterior, espada só no golpe, pickups/lutadores nunca invisíveis); base privado.10 — base beta.2 — destroços reconhecíveis, armadilhas/barril legíveis, explosão nova, plataformas sólidas por baixo com rotas por aberturas/elevadores e preload/zero bake no gameplay (NÃO publicado). arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -65,7 +65,7 @@ function perfSection(name,ms){
   sec.ms+=ms;sec.n++;if(ms>sec.max)sec.max=ms;
 }
 // ---------------------------------------------------------------- privado.3
-const GAME_VERSION="0.9.6-beta.3";
+const GAME_VERSION="0.9.6-beta.4";
 // Bake só em preload/warmup ou fora de partida. Durante playing/paused
 // o gameplay usa cache/stale/vetor — nunca assa sprite/tile/equipamento
 // no meio do combate (era a fonte dos uploads/travamentos da privado.2).
@@ -93,7 +93,7 @@ function _diagLookup(){
 }
 function diagInit(){
   const d=_diagLookup();if(!d||!d.init)return false;
-  try{d.init({appVersion:GAME_VERSION});}catch(e){return false;}
+  try{d.init({appVersion:GAME_VERSION,enabled:true});}catch(e){return false;} // beta.4/privado.9: coleta sempre ligada ao abrir (toggle vale na sessão); export sem quadros não ajuda
   _diagInited=true;diagContext();return true;
 }
 function diagContext(){
@@ -2347,6 +2347,39 @@ const WEAPONS={
   cryo:   {id:"cryo",   name:"Congelante Geada",     dmg:9, rate:140, speed:920, mag:24,reload:1250,spread:0.03, pellets:1,auto:true, color:"#9be9ff",len:40,sfx:"cryo",   pickupAmmo:96, life:0.82,recoil:14, range:860,  weight:3,wear:0.9,slow:true},
 };
 const WEAPON_ORDER=["pistol","smg","rifle","shotgun","sniper","heavy","grenade","rocket","energy","rail","plasma","cryo"];
+// Empunhaduras REAIS de cada modelo (privado.10), nas coordenadas locais
+// do desenho da arma (drawGunShapeVector): back = mão do cabo/gatilho,
+// front = mão de apoio (guarda-mão/bomba/alça), mag = onde a mão da
+// frente vai na recarga. Antes as mãos ficavam numa posição genérica
+// igual para as 12 armas — flutuando fora do cabo e do guarda-mão, a
+// arma na mão parecia outra (relato do Gabriel na privado.9).
+const WEAPON_GRIPS={
+  pistol: {back:[-0.5,9], front:[2.0,10],  mag:[0,12]},
+  smg:    {back:[-3.5,9], front:[4.5,10],  mag:[4.5,12]},
+  rifle:  {back:[-5.5,9], front:[16,3],    mag:[3,11]},
+  shotgun:{back:[-4.5,9], front:[9,8],     mag:[9,10]},
+  sniper: {back:[-7.5,9], front:[14,2.5],  mag:[1.5,11]},
+  heavy:  {back:[-8.5,9], front:[0,-12.5], mag:[2,13]},
+  grenade:{back:[-6.5,9], front:[17,8],    mag:[0.5,11]},
+  rocket: {back:[-5.5,9], front:[16,11],   mag:[3.5,11]},
+  energy: {back:[-4.5,9], front:[14,4],    mag:[3.5,11]},
+  rail:   {back:[-6.5,9], front:[13,5],    mag:[2.5,11]},
+  plasma: {back:[-4.5,9], front:[13,5],    mag:[3.5,11]},
+  cryo:   {back:[-4.5,9], front:[14,5],    mag:[1,14]},
+};
+function weaponGrips(id){return WEAPON_GRIPS[id]||WEAPON_GRIPS.rifle;}
+// Armas que um bot pode equipar: as que têm poses no banco GL
+// (preferidas + pistola + a que ele tinha no preload, ex. chefe/drone).
+// Fora disso o bot nem pega a arma do chão — sem pose da arma certa, o
+// banco desenhava outra na mão enquanto ele atirava com a pegada.
+function botWeaponAllowed(f,id){
+  if(!id)return false;
+  if(isHumanFighter(f))return true;
+  if(f._bankWeapons)return f._bankWeapons.includes(id);
+  if(id==="pistol"||id===f.weapon)return true;
+  const pref=(f.personality&&f.personality.weaponPref)||[];
+  return pref.includes(id);
+}
 
 function randomWeaponId(){
   const pool=WEAPON_ORDER.filter(id=>WEAPONS[id].weight>0);
@@ -2718,20 +2751,32 @@ function fighterRigPose(f){
   const gunYAxis=ax>=0?[-ay,ax]:[ay,-ax]; // lado de baixo do desenho da arma
   const pickupRaise=(f.pickupAnimT||0)>0?Math.sin(clamp(1-f.pickupAnimT/0.55,0,1)*Math.PI)*7:0;
   const swapDip=(f.swapAnimT||0)>0?Math.sin(clamp(f.swapAnimT/0.22,0,1)*Math.PI)*5:0;
-  let grip=[shoulderC[0]+ax*(11.5-recoil*3.0),
-            shoulderC[1]+3.2+ay*(11.5-recoil*3.0)-pickupRaise+swapDip+hurt*1.6];
+  // privado.10: a arma é posicionada pela empunhadura do modelo — a mão
+  // de trás fica a ~9px do ombro na direção da mira e as duas mãos caem
+  // exatamente no cabo e no guarda-mão/bomba/alça desenhados (antes a
+  // posição era genérica e as mãos flutuavam fora da arma).
+  const grips=weaponGrips(f.weapon);
+  const gunScale=typeof FIGHTER_GUN_SCALE!=="undefined"?FIGHTER_GUN_SCALE:0.68;
+  const gripAhead=clamp(9-3-grips.back[0]*gunScale,5,12.5);
+  let grip=[shoulderC[0]+ax*(gripAhead-recoil*3.0),
+            shoulderC[1]+3.2+ay*(gripAhead-recoil*3.0)-pickupRaise+swapDip+hurt*1.6];
   let gunAngle=f.aim||0;
   const rp=typeof reloadProgress==="function"?reloadProgress(f):0;
   if((f.reloadT||0)>0)gunAngle+=Math.sin(rp*Math.PI)*0.5*(ax>=0?1:-1);
-  // Empunhaduras acompanham a arma ~15% menor (FIGHTER_GUN_SCALE 0,68):
-  // mão de trás no cabo/gatilho, mão da frente sobre o guarda-mão.
-  const gripDist=clamp((WEAPONS[f.weapon]?WEAPONS[f.weapon].len:36)*0.225,5.6,9.0);
-  let handBack=[grip[0]+ax*1.4+gunYAxis[0]*3.3,grip[1]+ay*1.4+gunYAxis[1]*3.3];
-  let handFront=[grip[0]+ax*gripDist+gunYAxis[0]*2.65,grip[1]+ay*gripDist+gunYAxis[1]*2.65];
+  // Ponto local do desenho da arma -> rig: origem 3px à frente do grip,
+  // escala da arma na mão e achatamento vertical 0,94 do desenho, com o
+  // lado de baixo seguindo o flip quando mira para a esquerda.
+  const gax=Math.cos(gunAngle),gay=Math.sin(gunAngle);
+  const gunDown=gax>=0?[-gay,gax]:[gay,-gax];
+  const gunOrigin=[grip[0]+gax*3,grip[1]+gay*3];
+  const gunPoint=p=>[gunOrigin[0]+gax*p[0]*gunScale+gunDown[0]*p[1]*gunScale*0.94,
+                     gunOrigin[1]+gay*p[0]*gunScale+gunDown[1]*p[1]*gunScale*0.94];
+  let handBack=gunPoint(grips.back);
+  let handFront=gunPoint(grips.front);
   if((f.reloadT||0)>0){
-    // mão da frente sai do apoio, busca o carregador e volta
+    // mão da frente sai do apoio, busca o carregador daquela arma e volta
     const amt=Math.sin(clamp(rp,0,1)*Math.PI);
-    const mag=[grip[0]+ax*4.0+gunYAxis[0]*9.8,grip[1]+ay*4.0+gunYAxis[1]*9.8];
+    const mag=gunPoint(grips.mag);
     handFront=[lerp(handFront[0],mag[0],amt),lerp(handFront[1],mag[1],amt)];
   }
   // ---- espada sacada (v0.9): mão da frente saca das costas, corta
@@ -4410,10 +4455,13 @@ function drawRigFigure(c,f,pose){
     if(Math.cos(pose.gunAngle)<0)c.scale(1,-1);
     drawGunShape(c,f.weapon,FIGHTER_GUN_SCALE,f.look);
     if((f.reloadT||0)>0&&f.alive){
+      // carregador cai do encaixe real daquela arma (privado.10)
       const rp=reloadProgress(f),drop=Math.sin(clamp(rp*1.15,0,1)*Math.PI)*9.5;
-      c.fillStyle="#22223e";rr(c,-0.8,6+drop,6.4,10.2,2);c.fill();
-      c.strokeStyle=OUTLINE;c.lineWidth=0.9;rr(c,-0.8,6+drop,6.4,10.2,2);c.stroke();
-      c.fillStyle="#ffd76a";c.fillRect(0.9,7.8+drop,3.1,2.4);
+      const mg=weaponGrips(f.weapon).mag;
+      const mx0=mg[0]*FIGHTER_GUN_SCALE-3.2,my0=mg[1]*FIGHTER_GUN_SCALE*0.94-2+drop;
+      c.fillStyle="#22223e";rr(c,mx0,my0,6.4,10.2,2);c.fill();
+      c.strokeStyle=OUTLINE;c.lineWidth=0.9;rr(c,mx0,my0,6.4,10.2,2);c.stroke();
+      c.fillStyle="#ffd76a";c.fillRect(mx0+1.7,my0+1.8,3.1,2.4);
     }
     if(!spriteBaking&&(f.muzzle||0)>0&&f.alive){
       const mx=WEAPON_MUZZLE_X[f.weapon]*FIGHTER_GUN_SCALE+1;
@@ -5298,8 +5346,11 @@ function startWave(n){
       spawnFighter(f,true);f.hp=f.hpMax;
       f.shield=lanGuestEnemy?HUMAN_SURVIVAL.spawnShield:30+Math.min(50,n*5);
       if(lanGuestEnemy)f.spawnProtectT=HUMAN_SURVIVAL.spawnImmunity;
-      if(!lanGuestEnemy&&n>=3&&i===0)giveWeapon(f,"heavy");
-      if(!lanGuestEnemy&&n>=2)giveWeapon(f,["smg","rifle","energy","shotgun"][i%4]);
+      // privado.10: arma de onda é da preferência do bot (tem pose no
+      // banco); arma fora do banco deixava a mão com outro modelo.
+      const wavePref=(f.personality&&f.personality.weaponPref)||["rifle","smg","energy"];
+      if(!lanGuestEnemy&&n>=3&&i===0)giveWeapon(f,wavePref[0],"rare");
+      if(!lanGuestEnemy&&n>=2)giveWeapon(f,wavePref[i%wavePref.length]);
     }else{f.alive=false;f.respawnT=99999;f.x=-500;f.y=-500;}
   });
   state.banner={text:"ONDA "+n,sub:count+" inimigos a caminho",t:2.6};
@@ -6884,7 +6935,8 @@ function switchToUsableWeapon(f,reason){
   trimInventory(f);
   if(weaponUsable(f,f.weapon))return false;
   const pref=["rifle","energy","smg","heavy","cryo","plasma","shotgun","grenade","rocket","sniper","rail","pistol"];
-  const next=pref.find(id=>weaponUsable(f,id))||"pistol";
+  // bot só cai para arma com pose no banco (senão a mão mostra outra)
+  const next=pref.find(id=>weaponUsable(f,id)&&botWeaponAllowed(f,id))||"pistol";
   const changed=f.weapon!==next;
   f.weapon=next;f.reloadT=0;f.reloadDur=0;f.swapAnimT=0.25;
   f.cooldown=Math.max(f.cooldown,120);
@@ -6906,8 +6958,13 @@ function giveWeapon(f,id,rarity){
   }
   trimInventory(f);
   if(ownedWeapons(f).length>=MAX_WEAPONS){
-    // Cheio: substitui a arma em uso; com a pistola na mão, sai a mais fraca.
-    const replaceId=f.weapon!=="pistol"?f.weapon:weakestWeapon(f,id);
+    // Cheio (privado.10): sai a mais fraca que NÃO está na mão — pegar
+    // arma nunca derruba/troca a equipada (antes substituía a em uso e
+    // o boneco caía para a pistola sozinho).
+    const replaceId=weakestWeapon(f,id)===f.weapon
+      ?ownedWeapons(f).filter(x=>x!=="pistol"&&x!==id&&x!==f.weapon)
+        .sort((a,b)=>weaponUtility(f,a)-weaponUtility(f,b))[0]||null
+      :weakestWeapon(f,id);
     if(replaceId){
       delete f.inv[replaceId];
       f.lastReplacedWeapon=replaceId;
@@ -7414,15 +7471,28 @@ function updatePickups(dt){
         if(window.SaltoFeatures&&SaltoFeatures.applyBuffPickup)SaltoFeatures.applyBuffPickup(f,p);
         f.pickupAnimT=0.55;
       }else{
+        // Bot não pega arma fora do banco dele (sem pose = mão errada);
+        // deixa no chão para o jogador/outro bot. Repetida ele pega:
+        // só soma munição e restaura a durabilidade.
+        if(!isHumanFighter(f)&&!f.inv[p.weapon]&&!botWeaponAllowed(f,p.weapon))continue;
         const isNew=giveWeapon(f,p.weapon,p.rarity),replaced=f.lastReplacedWeapon;f.pickupAnimT=0.55;
         spawnFx({kind:"ring",x:p.x,y:p.y,t:0,dur:0.55,color:"#ffd76a"});
-        if(f.isPlayer){
-          if(isNew)f.weapon=p.weapon;
-          const pp={x:VW/2+(p.x-state.cam.x)*cameraZoom(),y:VH/2+(p.y-state.cam.y)*cameraZoom()};
-          spawnFx({kind:"flyWeapon",weapon:p.weapon,sx:pp.x,sy:pp.y,t:0,dur:0.55,color:"#ffd76a"});
-          addText(f.x,f.y-64,WEAPONS[p.weapon].name+(isNew?(replaced?" (trocou "+WEAPONS[replaced].name+")":"!"):" +munição"),"#ffd76a",19);SFX.pickup();
+        if(isHumanFighter(f)){
+          // privado.10 (pedido do Gabriel): pegar NÃO troca a arma da
+          // mão — ela entra no inventário/card e ele troca quando quer.
+          // Só troca sozinho se a atual quebrou/acabou (fallback).
+          if(!weaponUsable(f,f.weapon))switchToUsableWeapon(f,"empty");
+          if(f.isPlayer){
+            const pp={x:VW/2+(p.x-state.cam.x)*cameraZoom(),y:VH/2+(p.y-state.cam.y)*cameraZoom()};
+            spawnFx({kind:"flyWeapon",weapon:p.weapon,sx:pp.x,sy:pp.y,t:0,dur:0.55,color:"#ffd76a"});
+            addText(f.x,f.y-64,WEAPONS[p.weapon].name+(isNew?(replaced?" guardada (saiu "+WEAPONS[replaced].name+")":" guardada"):" +munição"),"#ffd76a",19);SFX.pickup();
+            updateCards(true);
+          }
         }else{
-          if(isNew&&Math.random()<0.8)f.weapon=p.weapon;
+          // bot pode equipar a que pegou (lógica dele), mas com a troca
+          // completa: animação, cooldown e recarga cancelada — nunca a
+          // atribuição direta que herdava recarga/cooldown da anterior.
+          if(isNew&&Math.random()<0.8)selectWeapon(f,p.weapon);
           sfxAt("pickup",f.x,f.y,0.5);
         }
       }
@@ -7744,17 +7814,20 @@ function botThink(f,dt){
     const curInv=f.inv[f.weapon];
     const needsWeapon=ownedWeapons(f).length<5||(curInv&&curInv.dur!=null&&curInv.dur<30);
     if(!ai.goal&&needsWeapon&&Math.random()<0.8){
-      const wp=state.pickups.filter(p=>p.active&&p.kind==="weapon"&&(!f.inv[p.weapon]||f.inv[p.weapon].dur<45))
+      const wp=state.pickups.filter(p=>p.active&&p.kind==="weapon"&&(f.inv[p.weapon]?f.inv[p.weapon].dur<45:botWeaponAllowed(f,p.weapon)))
         .sort((a,b)=>dist2(f.x,f.y,a.x,a.y)-dist2(f.x,f.y,b.x,b.y))[0];
       if(wp&&dist2(f.x,f.y,wp.x,wp.y)<760*760)ai.goal=wp;
     }
-    const pref=[...pers.weaponPref,"sniper","rail","rocket","grenade","plasma","heavy","energy","rifle","cryo","smg","shotgun","pistol"];
+    // privado.10: bot só equipa arma do banco dele (preferidas +
+    // pistola + inicial); fora disso a mão desenharia outra arma.
+    const pref=[...pers.weaponPref,"pistol"].filter(id=>botWeaponAllowed(f,id));
+    if(f._bankWeapons)for(const id of f._bankWeapons)if(!pref.includes(id))pref.push(id);
     for(const id of pref){
       const inv=f.inv[id];
       if(inv&&weaponUsable(f,id)&&(id==="pistol"||inv.dur==null||inv.dur>12)){
         // escopeta só de perto; longe, prefere outra
         if(id==="shotgun"&&target&&bestD>420*420)continue;
-        if(f.weapon!==id&&Math.random()<0.8)f.weapon=id;
+        if(f.weapon!==id&&Math.random()<0.8)selectWeapon(f,id);
         break;
       }
     }
@@ -8001,8 +8074,27 @@ function jump(f){
   }
   return false;
 }
+// privado.12: grade de segurança em cada convés do poço do elevador.
+// Sem ela, o vão de 150px entre conveses fazia o lutador cair um pouco
+// e a lateral sólida do convés oposto zerava o movimento (enganchava
+// andando). A grade sustenta a travessia horizontal quando a cabine
+// está em outro andar; quem para no centro para embarcar continua
+// caindo/transferindo para a cabine (ver filtro em moveFighter), e
+// quem está na cabine atravessa a grade sem bater a cabeça.
+function elevatorDeckYs(e){
+  const ys=[];
+  for(let y=e.yTop;y<=e.yBottom+1;y+=300)ys.push(y);
+  if(ys[ys.length-1]!==e.yBottom)ys.push(e.yBottom);
+  return ys;
+}
+function elevatorBridges(e){
+  if(!e._bridges)e._bridges=elevatorDeckYs(e).map(y=>({
+    x:e.x,y,w:e.w,h:24,elevatorBridge:true,elevatorRef:e}));
+  return e._bridges;
+}
 function allPlatforms(){
   const list=PLATFORMS.concat(state.elevators);
+  for(const e of state.elevators)list.push(...elevatorBridges(e));
   if(state.shortcut&&state.shortcut.t>0)list.push(state.shortcut);
   return list;
 }
@@ -8060,6 +8152,7 @@ function moveFighter(f,dt,moveDir){
   if(g<0.6&&!f.onGround)f.vx*=Math.pow(0.55,dt); // leve deriva, sem perder controle
   f.vy=Math.min(f.vy+GRAV*g*dt,g<0.6?300:1250);
   const prevBottom=f.y+f.h/2,prevTop=f.y-f.h/2;
+  const prevStandingOn=f.standingOn;
   const prevLeft=f.x-f.w/2,prevRight=f.x+f.w/2;
   f.x+=f.vx*dt;f.y+=f.vy*dt;
   f.x=clamp(f.x,52,WORLD.w-52);
@@ -8071,7 +8164,21 @@ function moveFighter(f,dt,moveDir){
   // jogador, bots, chefe, convidado LAN (previsão local) e anfitrião
   // (simulação autoritativa do remoto), pois todos passam por aqui.
   // O pouso por cima continua o mesmo de antes.
-  const platsNow=allPlatforms();
+  const movingHoriz=moveDir!==0||Math.abs(f.vx)>55;
+  const platsNow=allPlatforms().filter(p=>{
+    if(!p.elevatorBridge)return true;
+    const cab=p.elevatorRef;
+    // passageiro da cabine (ou pulando logo acima dela, já abaixo da
+    // grade) não bate a cabeça na grade ao passar pelo convés
+    if(prevStandingOn===cab)return false;
+    if(prevBottom>p.y+30&&Math.abs(prevBottom-cab.y)<96)return false;
+    // parado no centro esperando embarcar: a grade recolhe quando a
+    // cabine está logo abaixo, e o lutador desce para dentro dela
+    const centered=Math.abs(f.x-(cab.x+cab.w/2))<62;
+    const cabBelow=cab.y-p.y;
+    if(!movingHoriz&&centered&&cabBelow>6&&cabBelow<112)return false;
+    return true;
+  });
   if(f.vy<0){
     for(const p of platsNow){
       if(p.ground)continue;
@@ -8085,7 +8192,7 @@ function moveFighter(f,dt,moveDir){
   }
   // lateral da espessura: não entra pelo lado p/ depois "nascer" em cima
   for(const p of platsNow){
-    if(p.ground)continue;
+    if(p.ground||p.elevatorBridge)continue; // grade: sem lateral p/ enganchar
     const overlapY=f.y+f.h/2>p.y+5&&f.y-f.h/2<p.y+p.h-3;
     if(!overlapY)continue;
     if(f.vx>0&&prevRight<=p.x+7&&f.x+f.w/2>p.x){
@@ -8095,7 +8202,15 @@ function moveFighter(f,dt,moveDir){
     }
   }
   if(f.vy>=0){
-    for(const p of platsNow){
+    // atravessando (em movimento ou fora do centro) a grade vence a
+    // cabine alinhada — ninguém é carregado sem querer no meio da
+    // travessia; parado no centro, a cabine vence e embarca.
+    const landingPlats=platsNow.slice().sort((a,b)=>{
+      const rank=p=>p.elevatorBridge?
+        ((movingHoriz||Math.abs(f.x-(p.elevatorRef.x+p.elevatorRef.w/2))>=62)?0:2):1;
+      return rank(a)-rank(b);
+    });
+    for(const p of landingPlats){
       if(f.x+f.w/2>p.x+4&&f.x-f.w/2<p.x+p.w-4){
         const bottom=f.y+f.h/2;
         if(prevBottom<=p.y+14&&bottom>=p.y){
@@ -10822,6 +10937,21 @@ function drawDoorsElevators(){
   }
   for(const e of state.elevators){
     if(e.x+e.w<dView.l||e.x>dView.r||e.y<dView.t-80||302>dView.b)continue;
+    // grade de segurança do convés (privado.12): visível quando a
+    // cabine não está neste andar, some quando ela chega
+    for(const deckY of elevatorDeckYs(e)){
+      const dist=Math.abs(e.y-deckY);
+      if(dist<10||deckY<dView.t-40||deckY>dView.b+40)continue;
+      ctx.globalAlpha=clamp((dist-10)/60,0,1)*0.85;
+      ctx.fillStyle="rgba(20,42,72,0.72)";ctx.fillRect(e.x,deckY,e.w,10);
+      ctx.fillStyle="#7df3ff";ctx.fillRect(e.x,deckY,e.w,3);
+      ctx.strokeStyle="rgba(191,252,255,0.55)";ctx.lineWidth=2;
+      ctx.beginPath();
+      for(let gx=e.x+12;gx<e.x+e.w-4;gx+=24){
+        ctx.moveTo(gx,deckY+10);ctx.lineTo(gx+12,deckY+3);
+      }
+      ctx.stroke();ctx.globalAlpha=1;
+    }
     // cabine/plataforma do elevador com luzes e cabos
     ctx.strokeStyle="rgba(200,225,255,0.55)";ctx.lineWidth=3.4;
     ctx.beginPath();ctx.moveTo(e.x+18,302);ctx.lineTo(e.x+18,e.y);
@@ -13474,6 +13604,13 @@ function _frameStats(presentedDt){
 }
 function _diagFrameEnd(fs,presentedDt,workMs,updateMs,renderMs,steps){
   if(!_diagOn||!_diagRef.frameEnd)return;
+  try{_diagFrameEndInner(fs,presentedDt,workMs,updateMs,renderMs,steps);}
+  catch(e){ // métrica quebrada nunca pode zerar a coleta de quadros
+    try{_diagRef.frameEnd({dtMs:presentedDt*1000,workMs:workMs,
+      updateMs:updateMs,renderMs:renderMs,simSteps:steps});}catch(e2){}
+  }
+}
+function _diagFrameEndInner(fs,presentedDt,workMs,updateMs,renderMs,steps){
   const m=_diagMetrics,gl=webglIsActive();
   const bakes=perfStats.spriteBake+perfStats.tileBake+
     perfStats.contourBake+perfStats.maskBake+perfStats.gunBake+
@@ -13668,7 +13805,7 @@ window.__SALTO__={
   startGame,queueStartGame,cancelMatchLoading,setMatchLoadingProgress,pickupPointSafe,sanitizePickupPoints,pauseGame,resumeGame,damage,swapWeapon,selectWeapon,giveWeapon,ownedWeapons,update,updateInteractives,
   jump,moveFighter,WORLD,resetAllInputs,endMatch,tryShoot,nearestEnemy,respawnPickup,startReload,reloadProgress,MAX_WEAPONS,weaponUsable,weaponUtility,weakestWeapon,trimInventory,switchToUsableWeapon,reloadBarRect,drawReloadBar,backgroundAnimState,drawStructures,
   fighterGunPose,fighterRunPose,advanceRunPhase,WEAPON_MUZZLE_X,WEAPON_SPAWN_AHEAD,
-  FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,
+  FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,WEAPON_GRIPS,weaponGrips,botWeaponAllowed,
   cameraZoom,setCamera,save,playerRank,totalAmmo,updateCards,touch,keys,aim,mouse,
   CAMERA_VIEWS,CAMERA_VIEW_MIN,CAMERA_VIEW_MAX,clampCameraView,cameraPresetForView,
   setCameraView,updateCameraView,cameraViewState,cameraViewLabel,cameraConeFactor,

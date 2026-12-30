@@ -600,6 +600,7 @@
         startedAt: new Date(state.sessionStartWall).toISOString(),
         durationMs: Math.round(relMs()),
         framesRecorded: state.frames,
+        enabled: state.enabled,
         ringCapacityFrames: CAP,
         pausesOver1s: state.gaps,
         timesHidden: state.hiddenCount,

@@ -34,7 +34,7 @@ function scaleBucket(){return captureScale();}       // compat interna
 const PL={
   active:false,        // dentro de preloadMatch (bake permitido)
   done:false,          // working-set da assinatura atual pronto
-  sig:"", bgSig:"", gen:-1,
+  sig:"", bgSig:"", gen:-1, mapId:"",
   stats:null,          // {textures,bakes,uploads,ms,missing,...}
   missing:0, missingBy:{},
 };
@@ -52,7 +52,10 @@ function captureStale(prefix){
 }
 function texHit(key){
   const e=GL.cache.get(key)||GL.large.get(key);
-  if(e&&GL.valid(e)){e.last=GL.stats.frames;GL.stats.cacheHit++;return e;}
+  if(e&&GL.valid(e)){
+    e.last=GL.stats.frames;e.wsGen=GL.wsGen;GL.stats.cacheHit++;
+    return e;
+  }
   return null;
 }
 
@@ -166,7 +169,7 @@ function capture(key,bounds,scale,draw,opts){
       t:bounds.y,b:bounds.y+bounds.h};
     try{draw();}finally{ctx=prevCtx;_cullOverride=prevCull;}
     return cv;
-  },{budget:false,large:!!opts.large,
+  },{budget:false,large:!!opts.large,kind:opts.kind,
      stalePrefix:opts.stalePrefix||undefined});
   if(tex&&opts.stalePrefix)rememberStale(opts.stalePrefix,key);
   return tex;
@@ -1104,6 +1107,19 @@ function drawDoorsElevatorsGL(){
     lineW(e.x+18,302,e.x+18,e.y,3.4,"rgba(200,225,255,0.55)",1);
     lineW(e.x+e.w-18,302,e.x+e.w-18,e.y,3.4,"rgba(200,225,255,0.55)",1);
   }
+  // grade de segurança do convés (privado.12), igual ao Canvas
+  for(const e of state.elevators){
+    if(e.x+e.w<dView.l||e.x>dView.r)continue;
+    for(const deckY of elevatorDeckYs(e)){
+      const dist=Math.abs(e.y-deckY);
+      if(dist<10||deckY<dView.t-40||deckY>dView.b+40)continue;
+      const a=clamp((dist-10)/60,0,1)*0.85;
+      rectW(e.x,deckY,e.w,10,"rgba(20,42,72,0.72)",a);
+      rectW(e.x,deckY,e.w,3,"#7df3ff",a);
+      for(let gx=e.x+12;gx<e.x+e.w-4;gx+=24)
+        lineW(gx,deckY+10,gx+12,deckY+3,2,"rgba(191,252,255,0.55)",a);
+    }
+  }
   for(const e of state.elevators){
     if(e.x+e.w<dView.l||e.x>dView.r||e.y<dView.t-80||302>dView.b)continue;
     const tex=_elevTex.get(e.dy<0?-1:e.dy>0?1:0);
@@ -1273,7 +1289,7 @@ function preloadPickups(){
            SaltoFeatures.drawBuffPickup)
           SaltoFeatures.drawBuffPickup(fake);
         else drawPickup(fake);
-      },{});
+      },{kind:"p"}); // privado.11: página protegida, nunca reciclada
     if(tex)_pickupTex.set(key2,tex);else miss("pickup");
   };
   bake("health",{kind:"health",x:0,y:0,active:true,bob:0});
@@ -1291,7 +1307,19 @@ function drawPickupGL(p,showLabel){
   const key2=p.kind==="weapon"?"weapon|"+p.weapon:
     p.kind==="buff"?"buff|"+p.buff:p.kind;
   const tex=_pickupTex.get(key2);
-  if(tex)quadW(tex,p.x-70,p.y-70,140,140); // pedestal fixo, sem flutuar
+  if(tex&&GL.valid(tex))quadW(tex,p.x-70,p.y-70,140,140);
+  else{
+    // privado.11: fallback primitivo — pickup NUNCA invisível, mesmo se
+    // a textura faltar (pedestal + ícone colorido + símbolo).
+    const col=p.kind==="health"?"#51ff8a":
+      p.kind==="shield"?"#7df3ff":p.kind==="buff"?"#c4b5fd":"#ffd76a";
+    roundRectW(p.x-30,p.y+34,60,10,5,"rgba(10,6,26,0.85)",1);
+    ringW(p.x,p.y+39,30,5,2,col,1);
+    circleW(p.x,p.y+8,17,"rgba(10,6,26,0.85)",1);
+    ringW(p.x,p.y+8,17,17,2.4,col,1);
+    textW(p.kind==="health"?"✚":p.kind==="shield"?"⬢":
+      p.kind==="buff"?"★":"◆",p.x,p.y+14,17,900,col,"center");
+  }
   if(showLabel)drawPickupLabelGL(p,pickupLabel(p));
 }
 function drawPickupLabelGL(p,label){
@@ -1324,7 +1352,7 @@ function preloadEquipment(){
     for(const item of stats.entries){
       if(!item||!item.entry||!item.entry.canvas)continue;
       const hit=_equipTex.get(item.key);
-      if(hit&&GL.valid(hit))continue;
+      if(hit&&GL.valid(hit)){GL.touch(hit);continue;}
       const tex=uploadCanvas("equip|"+item.key,item.entry.canvas,
         {large:true});
       if(tex)_equipTex.set(item.key,tex);else miss("equip");
@@ -1509,10 +1537,11 @@ function bakeFighterPose(f,desc){
   // é reusada sem re-assar nem re-subir — vale entre partidas.
   const specKey=fighterSpriteSpec(clone).key+"|body";
   const cached=_fighterTexByKey.get(specKey);
-  if(cached&&GL.valid(cached.tex))
+  if(cached&&GL.valid(cached.tex)){
+    GL.touch(cached.tex);
     return {desc:desc,tex:cached.tex,pose:cached.pose,
       bodyX:cached.bodyX,bodyY:cached.bodyY,bodyW:cached.bodyW,
-      bodyH:cached.bodyH};
+      bodyH:cached.bodyH};}
   if(cached)_fighterTexByKey.delete(specKey);
   const sprite=fighterSprite(clone);
   if(!sprite){miss("fighterSprite");return null;}
@@ -1521,7 +1550,7 @@ function bakeFighterPose(f,desc){
   if(entry&&!GL.valid(entry.tex)){_fighterTexByKey.delete(cacheKey);entry=null;}
   if(!entry){
     const cropped=fighterBodyCanvas(sprite);
-    const tex=uploadCanvas("fighter|"+cacheKey,cropped.canvas,{});
+    const tex=uploadCanvas("fighter|"+cacheKey,cropped.canvas,{kind:"f"});
     if(!tex){miss("fighterTex");return null;}
     entry={tex:tex,pose:sprite.pose,bodyX:cropped.bodyX,
       bodyY:cropped.bodyY,bodyW:cropped.bodyW,bodyH:cropped.bodyH};
@@ -1556,17 +1585,26 @@ function preloadFighters(){
       roster.push(drone);
     }
   }
+  const bankWeaponsBySig=new Map();
   for(const f of roster){
     const sig=fighterBankSig(f);
-    if(_fighterBank.has(sig))continue;
+    delete f._glBankSig; // visual pode ter mudado entre partidas
+    if(_fighterBank.has(sig)){
+      // mesmo visual: compartilha o banco E a lista de armas dele —
+      // o bot só equipa arma que tem pose nesse banco (privado.10)
+      f._bankWeapons=bankWeaponsBySig.get(sig)||f._bankWeapons;
+      continue;
+    }
     const human0=isHumanFighter(f);
     const pref0=(f.personality&&f.personality.weaponPref)||[];
-    const cacheKey=sig+"|"+(human0?"H":pref0.join(","))+"|"+
+    const cacheKey=sig+"|w10|"+(human0?"H":pref0.join(","))+"|"+
       (perf?"p":"q")+"|"+settings.quality;
     const cachedBank=_fighterBankCache.get(cacheKey);
     if(cachedBank&&cachedBank.length){
+      f._bankWeapons=cachedBank._weapons||f._bankWeapons;
+      bankWeaponsBySig.set(sig,f._bankWeapons);
       let valid=0;
-      for(const e of cachedBank)if(GL.valid(e.tex))valid++;
+      for(const e of cachedBank)if(GL.valid(e.tex)){valid++;GL.touch(e.tex);}
       if(valid===cachedBank.length){
         _fighterBank.set(sig,cachedBank);continue;
       }
@@ -1594,8 +1632,12 @@ function preloadFighters(){
     const pushW=w=>{if(w&&!weapons.includes(w))weapons.push(w);};
     pushW(f.weapon);
     if(human)for(const id of WEAPON_ORDER)pushW(id);
-    else for(const id of pref)pushW(id);
-    const mainWeapon=weapons[0];
+    else{for(const id of pref)pushW(id);pushW("pistol");}
+    // privado.10: bot só equipa arma desta lista (preferidas + pistola
+    // + inicial). Antes a pistola nem tinha pose no banco do bot e arma
+    // pega fora da preferência aparecia errada na mão.
+    f._bankWeapons=weapons.slice();
+    bankWeaponsBySig.set(sig,f._bankWeapons);
     const runSteps=human?(perf?6:8):(perf?4:6);
     const idleAims=human?(perf?[-0.9,-0.45,0,0.45,0.9,1.35]
         :[-1.35,-0.9,-0.45,0,0.45,0.9,1.35])
@@ -1642,19 +1684,21 @@ function preloadFighters(){
           aim:baseAim,weapon:weapon,reload:0.5});
       }
     }
-    // espada/morte: pose independe da arma na mão (a lâmina manda);
-    // a penalidade de espada no pick garante a escolha mesmo com
-    // outra arma equipada.
-    for(const facing of [1,-1]){
-      const baseAim=facing>0?0:Math.PI;
-      const meleeSteps=human?6:3;
-      for(let i=0;i<meleeSteps;i++)
-        add({ground:true,facing:facing,run:0,vx:0,aim:baseAim,
-          weapon:mainWeapon,melee:(i+0.5)/meleeSteps});
+    // espada/morte (privado.10): a arma de fogo baixada na outra mão é
+    // a equipada de verdade — poses por arma do banco, com menos
+    // passos que o ciclo principal para não pesar o preload.
+    for(const weapon of weapons){
+      for(const facing of [1,-1]){
+        const baseAim=facing>0?0:Math.PI;
+        const meleeSteps=human?3:2;
+        for(let i=0;i<meleeSteps;i++)
+          add({ground:true,facing:facing,run:0,vx:0,aim:baseAim,
+            weapon:weapon,melee:(i+0.5)/meleeSteps});
+      }
+      add({alive:false,ground:false,facing:f.facing||1,dead:0.55,
+        weapon:weapon});
     }
-    for(const dp of [0.25,0.8])
-      add({alive:false,ground:false,facing:f.facing||1,dead:dp,
-        weapon:mainWeapon});
+    bank._weapons=f._bankWeapons;
     _fighterBank.set(sig,bank);
     _fighterBankCache.set(cacheKey,bank);
     if(_fighterBankCache.size>24){
@@ -1683,10 +1727,20 @@ function pickFighterPose(f){
   const bank=_fighterBank.get(sig);
   if(!bank||!bank.length)return null;
   const d=fighterDescOf(f);
-  let best=bank[0],bestScore=1e18;
+  let best=null,bestScore=1e18;
   for(let i=0;i<bank.length;i++){
     const e=bank[i],bd=e.desc;
     if(!GL.valid(e.tex))continue;
+    // privado.10: arma na mão é a equipada, sem exceção — pose de outra
+    // arma nunca vence por estado parecido (antes a penalidade 9 perdia
+    // para agachar/recarregar/facing e ele segurava uma atirando outra).
+    if(bd.weapon!==d.weapon)continue;
+    // privado.11: classe de estado é rígida — sem espada na mão fora do
+    // golpe, sem pose de morte vivo, sem pose normal morto. Antes, com
+    // poses de corrida recicladas, a pose de espada (assada por último)
+    // vencia e o boneco atirava/andava de espada gigante (privado.10).
+    if((bd.melee!=null)!==(d.melee!=null))continue;
+    if((bd.dead!=null)!==(d.dead!=null))continue;
     let score=0;
     if((bd.alive!==false)!==!!d.alive)score+=200;
     if(d.dead!=null&&bd.dead!=null)
@@ -1696,7 +1750,6 @@ function pickFighterPose(f){
     else if(d.melee!=null)score+=Math.abs(bd.melee-d.melee)*22;
     if((bd.reload!=null)!==(d.reload!=null))score+=12;
     else if(d.reload!=null)score+=Math.abs(bd.reload-d.reload)*4;
-    if(bd.weapon!==d.weapon)score+=9;
     if((bd.facing||1)!==d.facing)score+=14;
     if(!!bd.ground!==d.ground)score+=10;
     if(Math.abs((bd.crouch||0)-d.crouch)>0.45)score+=11;
@@ -1714,7 +1767,7 @@ function pickFighterPose(f){
       score+=Math.abs((bd.vy||0)-d.vy)/420;
     if(score<bestScore){bestScore=score;best=e;}
   }
-  return GL.valid(best.tex)?best:null;
+  return best&&GL.valid(best.tex)?best:null;
 }
 function fighterQuadRect(f,entry){
   const S=FIGHTER_BODY_SCALE*(f.featureScale||1);
@@ -1813,6 +1866,18 @@ function drawSwordTrailGL(f,pose){
 }
 function drawFighterBodyGL(f,entry){
   const r=fighterQuadRect(f,entry);
+  // privado.10: recoil da arma equipada no caminho GL (o banco de poses
+  // é assado sem recoil) — corpo+arma recuam juntos na direção contrária
+  // da mira, mais nas armas pesadas; o clarão acompanha a ponta.
+  let recoilX=0,recoilY=0;
+  if((f.recoilT||0)>0&&f.alive&&!(f.meleeT>0)&&!f.turretId){
+    const w=WEAPONS[f.weapon];
+    const amt=clamp(f.recoilT/130,0,1)*
+      Math.min(6,1.5+((w&&w.recoil)||16)*0.03)*r.S;
+    recoilX=-Math.cos(f.aim||0)*amt;
+    recoilY=-Math.sin(f.aim||0)*amt;
+    r.x+=recoilX;r.y+=recoilY;
+  }
   // Contorno escuro primeiro: desenhado depois da aura (como na .5),
   // ele cobria quase toda a faixa colorida e a aura sumia no POCO.
   auraQuad(entry.tex,r,"#04020e",f.invisibleT>0?0.20:0.62,1.9*r.S);
@@ -1839,9 +1904,9 @@ function drawFighterBodyGL(f,entry){
   const pose=entry.pose;
   if((f.meleeT||0)>0)drawSwordTrailGL(f,pose);
   if((f.muzzle||0)>0&&f.alive&&pose&&!pose.turret){
-    const gx=f.x+(pose.grip[0]+
+    const gx=f.x+recoilX+(pose.grip[0]+
       Math.cos(pose.gunAngle)*GUN_ORIGIN_AHEAD)*r.S;
-    const gy=f.y+31+(pose.grip[1]+
+    const gy=f.y+31+recoilY+(pose.grip[1]+
       Math.sin(pose.gunAngle)*GUN_ORIGIN_AHEAD-31)*r.S;
     const mx=(WEAPON_MUZZLE_X[f.weapon]||30)*FIGHTER_GUN_SCALE+1;
     const fl=(16+Math.sin(state.time*90+(f.idx||0)*7)*5)*r.S;
@@ -1906,10 +1971,23 @@ function drawFightersGL(){
   // corpos (banco de poses; stale se lutador novo sem banco)
   for(const f of visible){
     if(!f.alive&&!((f.deadT||0)<1.15&&f.respawnT<9000))continue;
-    const entry=pickFighterPose(f)||f._glPoseEntry||null;
+    const stale=f._glPoseEntry;
+    const meleeNow=(f.meleeT||0)>0,deadNow=!f.alive;
+    const entry=pickFighterPose(f)||
+      (stale&&stale.desc&&stale.desc.weapon===f.weapon&&
+       (stale.desc.melee!=null)===meleeNow&&
+       (stale.desc.dead!=null)===deadNow&&GL.valid(stale.tex)?stale:null);
     if(entry){
       f._glPoseEntry=entry;
       drawFighterBodyGL(f,entry);
+    }else if(f.alive){
+      // privado.11: lutador nunca invisível — silhueta primitiva com a
+      // arma equipada na direção da mira até o banco se recuperar.
+      const col=(f.look&&f.look.primary)||"#8b5cf6";
+      circleW(f.x,f.y-38,11,col,1);
+      roundRectW(f.x-11,f.y-28,22,52,8,col,1);
+      lineW(f.x,f.y-14,f.x+Math.cos(f.aim||0)*34,
+        f.y-14+Math.sin(f.aim||0)*34,5,"#e8e4ff",1);
     }
   }
   // marcadores/rótulos/barras
@@ -2517,8 +2595,12 @@ function preloadHUDAssets(){
     }
   }
   const mw=176,mh=mw*WORLD.h/WORLD.w;
-  const mm=minimapPlatformSprite(mw,mh);
-  if(mm)_minimapTex=uploadCanvas("minimap|"+currentMap.id+"|"+mw,mm,{kind:"t"});
+  const mmHit=texHit("minimap|"+currentMap.id+"|"+mw);
+  if(mmHit)_minimapTex=mmHit;
+  else{
+    const mm=minimapPlatformSprite(mw,mh);
+    if(mm)_minimapTex=uploadCanvas("minimap|"+currentMap.id+"|"+mw,mm,{kind:"t"});
+  }
   // strings estáticas frequentes (1 quad cada; resto vai por glifos)
   const statics=[
     ["VIDA",10,800,"#cfc6ff"],["ESCUDO",10,800,"#9be9ff"],
@@ -2906,6 +2988,11 @@ function checkGLGen(){
 }
 function preloadMatchSteps(){
   return [
+    // beta.4: textos/HUD PRIMEIRO p/ reservar as páginas protegidas
+    // "t" antes de o atlas encher de sprites/mapa. Com "t" protegido
+    // de reciclagem, a ordem não apaga mais nada (beta.3 punha por
+    // último e cada texto reciclava uma página do jogo).
+    {label:"Preparando textos e HUD",weight:6,run:()=>{preloadGlyphs();preloadLabels();preloadHUDAssets();}},
     {label:"Preparando o céu do mapa",weight:8,run:preloadBackground},
     {label:"Preparando torretas e mechas",weight:12,run:preloadEquipment},
     {label:"Preparando portas e elevadores",weight:8,run:preloadDoorsElevators},
@@ -2914,9 +3001,6 @@ function preloadMatchSteps(){
     {label:"Preparando estruturas",weight:12,run:preloadStructures},
     {label:"Montando o mapa",weight:16,run:preloadChunks},
     {label:"Preparando lutadores e animações",weight:22,run:preloadFighters},
-    // beta.3: textos/HUD por ÚLTIMO, em páginas protegidas — o banco
-    // de poses não recicla mais as informações da tela.
-    {label:"Preparando textos e HUD",weight:6,run:()=>{preloadGlyphs();preloadLabels();preloadHUDAssets();}},
   ];
 }
 function preloadContextBegin(){
@@ -2935,7 +3019,76 @@ function preloadContextEnd(saved){
   GL.bakeBudget=saved.bake;
   _warmupBake=saved.warm;_preloadBake=saved.pre;
 }
-function preloadFinish(sig,t0,bakes0,uploads0){
+/* privado.11: inventário completo do working-set. Upload "bem-sucedido"
+   reciclando página alheia não conta como pronto: cada pickup, pose,
+   chunk, estrutura, armadilha, porta, equipamento e glifo precisa estar
+   VÁLIDO ao fim do preload, senão repara (re-assa o inválido) antes de
+   liberar o combate. Era a falta desta conferência que deixava a
+   privado.10 entrar em partida com pickups invisíveis e poses mortas. */
+function validateWorkingSet(){
+  let invalid=0;const by={};
+  const bad=(cat,n)=>{if(n>0){invalid+=n;by[cat]=(by[cat]||0)+n;}};
+  const expect=["health","shield"];
+  for(const id of WEAPON_ORDER)expect.push("weapon|"+id);
+  const F=window.SaltoFeatures;
+  if(F&&F.BUFFS)for(const id of Object.keys(F.BUFFS))expect.push("buff|"+id);
+  for(const k of expect){
+    const tex=_pickupTex.get(k);
+    if(!tex||!GL.valid(tex))bad("pickup",1);
+  }
+  for(const bank of _fighterBank.values()){
+    const runByWeapon={};
+    for(const e of bank){
+      if(!GL.valid(e.tex)){bad("fighterPose",1);continue;}
+      if(e.desc.ground&&!e.desc.idle&&e.desc.melee==null&&
+         e.desc.reload==null&&!e.desc.crouch)
+        runByWeapon[e.desc.weapon]=(runByWeapon[e.desc.weapon]||0)+1;
+    }
+    for(const w of (bank._weapons||[]))
+      if(!runByWeapon[w])bad("fighterRun",1);
+  }
+  for(const layer of ["A","B"])
+    for(const c of CHUNKS[layer])if(!GL.valid(c.tex))bad("chunk",1);
+  for(const bank of _structBank)
+    for(const tex of bank.frames)if(tex&&!GL.valid(tex))bad("struct",1);
+  for(const bank of _trapBank)
+    for(const phase of ["idle","warning","active","cooldown"])
+      for(const tex of (bank[phase]||[]))
+        if(tex&&!GL.valid(tex))bad("trap",1);
+  for(const tex of _doorTex.values())if(!GL.valid(tex))bad("door",1);
+  for(const tex of _elevTex.values())if(!GL.valid(tex))bad("elev",1);
+  for(const tex of _interTex.values())if(!GL.valid(tex))bad("inter",1);
+  for(const tex of _equipTex.values())if(!GL.valid(tex))bad("equip",1);
+  for(const e of _glyphs.values())if(!GL.valid(e.tex))bad("glyph",1);
+  for(const e of _glyphStroke.values())if(!GL.valid(e.tex))bad("glyph",1);
+  return {invalid:invalid,by:by};
+}
+function preloadBegin(sig){
+  // geração nova do working-set: o que não for tocado neste preload é
+  // da partida anterior e será liberado no fim (pruneUnused).
+  GL.wsGen=(GL.wsGen||0)+1;
+  if(PL.mapId&&PL.mapId!==currentMap.id){
+    // mapa trocou: libera já o cenário anterior p/ o novo caber no
+    // atlas sem reciclar nada da partida atual.
+    for(const pre of ["chunk|","struct|","trap|","planetring|",
+                      "sky|","sil|","minimap|"])
+      GL.invalidate(pre);
+  }
+  PL.mapId=currentMap.id;
+}
+function preloadFinish(sig,t0,bakes0,uploads0,repairDepth){
+  let validation=validateWorkingSet();
+  if(validation.invalid>0&&(repairDepth||0)<2){
+    // repara: re-executa as etapas (só o inválido re-assa/re-sobe) e
+    // confere de novo, ainda na tela de carregamento.
+    const saved=preloadContextBegin();
+    try{for(const step of preloadMatchSteps())step.run();}
+    finally{preloadContextEnd(saved);}
+    return preloadFinish(sig,t0,bakes0,uploads0,(repairDepth||0)+1);
+  }
+  const pruned=GL.pruneUnused?
+    GL.pruneUnused(["g|","gs|","txt|","gun|","portrait|","flabel|",
+                    "stars|"]):0;
   const t1=(typeof performance!=="undefined"&&performance.now)?
     performance.now():Date.now();
   PL.sig=sig;PL.done=true;
@@ -2948,6 +3101,9 @@ function preloadFinish(sig,t0,bakes0,uploads0){
     pages:GL.pages?GL.pages.length:0,
     fighters:_fighterBank.size,
     equipParts:_equipTex.size,
+    invalid:validation.invalid,invalidBy:validation.by,
+    repairs:repairDepth||0,pruned:pruned,
+    pageRecycles:GL.stats.pageRecycles||0,
   };
   return PL.stats;
 }
@@ -2961,6 +3117,7 @@ function preloadMatch(){
     performance.now():Date.now();
   const bakes0=GL.stats.bakes||0,uploads0=GL.stats.uploads||0;
   PL.missing=0;PL.missingBy={};PL.done=false;
+  preloadBegin(sig);
   const saved=preloadContextBegin();
   try{for(const step of preloadMatchSteps())step.run();}
   finally{preloadContextEnd(saved);}
@@ -2984,10 +3141,11 @@ async function preloadMatchAsync(onProgress,isCancelled){
     performance.now():Date.now();
   const bakes0=GL.stats.bakes||0,uploads0=GL.stats.uploads||0;
   PL.missing=0;PL.missingBy={};PL.done=false;
+  preloadBegin(sig);
   const steps=preloadMatchSteps();
   const total=steps.reduce((a,st)=>a+st.weight,0);
   let doneWeight=0;
-  const tick=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+  const tick=()=>new Promise(r=>requestAnimationFrame(r)); // privado.9: 1 frame/etapa, sem espera extra
   for(const step of steps){
     if(isCancelled&&isCancelled())return null;
     if(onProgress)onProgress(Math.round(doneWeight/total*100),step.label);
@@ -3202,5 +3360,11 @@ window.SaltoGLScene={
     return out;
   },
   pickFighterPose:pickFighterPose,
+  validateWorkingSet:validateWorkingSet,
+  pickupTexInfo:function(){
+    const out={};
+    for(const pair of _pickupTex)out[pair[0]]=GL.valid(pair[1]);
+    return out;
+  },
 };
 })();

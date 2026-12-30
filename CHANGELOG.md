@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.9.6-beta.4
+
+- Promoção da versão privada final aprovada por Gabriel no POCO,
+  corrigindo de vez o fantasma/duplicação da beta.3: o conjunto de
+  imagens da partida (mapa, personagens, textos, HUD e itens) fica
+  protegido e conferido antes de começar, sem nada ser apagado por
+  cima durante o preparo ou o combate. HUD, textos e personagens
+  voltam ao normal e o carregamento ficou mais rápido, mantendo
+  porcentagem real e botão Cancelar.
+- Arma na mão sincronizada: modelo, mãos nas empunhaduras, animação,
+  recuo, clarão e tiro são sempre da mesma arma equipada, para
+  jogador, bots e multiplayer local. A espada só aparece no golpe.
+- Pegar uma arma não troca mais sozinho: ela fica guardada e a troca
+  é escolha do jogador nos cards. Com o inventário cheio, sai a mais
+  fraca guardada, nunca a que está na mão.
+- Armas, vida e escudo do mapa sempre visíveis nos pedestais, e
+  andar normal com qualquer arma, sem deslizar.
+- Elevadores da Aurora com grade de segurança nos conveses: sem a
+  cabine no andar, atravessa andando sem cair nem enganchar (jogador
+  e inimigos); parando no centro, embarca e sobe/desce normal.
+- Diagnóstico em Configurações volta a registrar os quadros da
+  partida. Atualiza por cima da beta.3 preservando o save.
+
 ## v0.9.6-beta.3
 
 - Correção direta da beta.2 a partir dos três vídeos do Gabriel no

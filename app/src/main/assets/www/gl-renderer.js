@@ -48,8 +48,17 @@
 const MAX_VERTS=131072;          // vértices por submissão (overflow submete e segue)
 const STRIDE=16;                 // x,y,u,v, r,g,b,a, mode,p0,p1,p2, p3,p4,p5,p6
 const ATLAS_PAD=2;
-const MAX_PAGES=11, MAX_PAGES_PER_KIND=8;   // páginas de 2048 = 16MB cada
-const MAX_DEDICATED=80, MAX_DEDICATED_BYTES=128*1048576;
+// privado.11: páginas por classe com teto próprio (alocação preguiçosa,
+// só quando o working-set pede). "t" textos/HUD e "p" pickups são
+// PROTEGIDAS (nunca recicladas); "f" poses de lutadores, "s" sprites do
+// mapa, "l" grandes. Antes tudo dividia "s" com teto 11/8: ao reentrar
+// em partida o banco de poses reciclava páginas de pickups e das poses
+// de corrida (sobravam espada/morte, assadas por último) — pickups
+// invisíveis e boneco de espada atirando no POCO (privado.10).
+const MAX_PAGES=14;
+const KIND_CAPS={t:2,p:2,f:9,s:9,l:7};
+const PROTECTED_KINDS={t:1,p:1};
+const MAX_DEDICATED=640, MAX_DEDICATED_BYTES=192*1048576;
 const BLEND_NORMAL=0, BLEND_ADD=1, BLEND_NONE=2;
 const MODE_TEX=0, MODE_SOLID=1, MODE_AURA=2, MODE_GLOW=3, MODE_VIGNETTE=4,
       MODE_TINT=5, MODE_RING=6, MODE_RRECT=7, MODE_DISC=8;
@@ -66,7 +75,7 @@ const G={
   verts:new Float32Array(MAX_VERTS*STRIDE), vcount:0,
   pages:[], pageSeq:0, cache:new Map(), cacheBytes:0,
   large:new Map(), dedicatedBytes:0,   // texturas dedicadas (>1024 num eixo)
-  gameplayLock:false, preloadMode:false,
+  gameplayLock:false, preloadMode:false, wsGen:0,
   gpu:null,
   stats:{frames:0,drawCalls:0,quads:0,verts:0,uploads:0,uploadPx:0,
     cacheHit:0,cacheMiss:0,bakes:0,bakeMs:0,flushes:0,fallbacks:0,
@@ -445,10 +454,13 @@ function atlasAlloc(w,h,kind){
   }
   let kindCount=0;
   for(let i=0;i<G.pages.length;i++)if(G.pages[i].kind===kind)kindCount++;
-  if(G.pages.length<MAX_PAGES&&kindCount<MAX_PAGES_PER_KIND){
+  if(G.pages.length<MAX_PAGES&&kindCount<(KIND_CAPS[kind]||4)){
     return allocInPage(newPage(kind),w,h);
   }
-  if(locked())return null; // sem reciclagem durante o gameplay
+  // privado.11: NUNCA reciclar página durante o preload da partida —
+  // reciclar apaga sprites já preparados desta partida (pickups/poses).
+  // Sem slot no atlas, o upload cai para textura dedicada (válida).
+  if(locked()||G.preloadMode||preloadDepth>0)return null;
   /* recicla a página LRU da mesma classe que NÃO foi usada neste quadro
      (ranges pendentes ainda vão amostrar as usadas — nunca sobrescrever) */
   let oldest=null;
@@ -458,7 +470,8 @@ function atlasAlloc(w,h,kind){
     // era a reciclagem delas pelo banco de poses que apagava vida/
     // escudo/feed/arma/nomes (informações pretas no POCO). Para alocar
     // texto com o atlas cheio, recicla a página comum mais antiga.
-    if(kind==="t"?p.kind==="t":p.kind!==kind)continue;
+    if(PROTECTED_KINDS[p.kind])continue; // t/p nunca recicladas
+    if(PROTECTED_KINDS[kind]?false:p.kind!==kind)continue;
     if(p.usedFrame>=G.stats.frames)continue;
     if(texInPendingRanges(p.tex))continue;
     if(!oldest||p.usedFrame<oldest.usedFrame||
@@ -466,10 +479,18 @@ function atlasAlloc(w,h,kind){
   }
   if(!oldest)return null;
   resetPage(oldest);
+  /* beta.4: a página reciclada ADOTA o kind pedido. Sem isto, texto
+     (kind "t") com atlas cheio reciclava uma página "s" por glifo/
+     rótulo — cada upload destruía uma página de sprites/mapa e os
+     textos anteriores (fantasma/duplicação, HUD preto, personagens
+     invisíveis no POCO, beta.3). */
+  oldest.kind=kind;
   return allocInPage(oldest,w,h);
 }
 function evictDedicated(keepKey){
-  if(locked())return;
+  // privado.11: dedicada criada no preload é working-set da partida;
+  // expulsar no meio do preload apagava sprite já preparado.
+  if(locked()||G.preloadMode||preloadDepth>0)return;
   while(G.large.size>MAX_DEDICATED||
         G.dedicatedBytes>MAX_DEDICATED_BYTES){
     let vk=null,vt=Infinity;
@@ -534,7 +555,7 @@ G.texture=function(key,makeCanvasFn,opts){
   const hit=G.cache.get(key)||G.large.get(key);
   if(hit){
     if(G.valid(hit)){
-      hit.last=G.stats.frames;G.stats.cacheHit++;
+      hit.last=G.stats.frames;hit.wsGen=G.wsGen;G.stats.cacheHit++;
       if(opts.stalePrefix)staleIndex.set(opts.stalePrefix,key);
       return hit;
     }
@@ -603,6 +624,7 @@ function uploadImpl(key,cv,opts){
     G.dedicatedBytes+=entry.bytes;
     evictDedicated(key);
   }
+  entry.wsGen=G.wsGen;
   G.cacheBytes+=entry.bytes;
   G.frameUploads++;G.stats.uploads++;G.stats.uploadPx+=w*h;
   return entry;
@@ -611,7 +633,7 @@ G.upload=function(key,cv,opts){
   opts=opts||{};
   if(locked()&&!opts.force){
     const hit=G.cache.get(key)||G.large.get(key);
-    if(hit&&G.valid(hit)){hit.last=G.stats.frames;return hit;}
+    if(hit&&G.valid(hit)){hit.last=G.stats.frames;hit.wsGen=G.wsGen;return hit;}
     G.stats.lockedMisses++;fLocked++;
     return staleFor(opts);
   }
@@ -636,6 +658,41 @@ G.invalidate=function(prefix){
       releaseEntry(e);
     }
   }
+};
+
+/* privado.11: marca entrada como parte do working-set atual e, ao fim
+   do preload, libera tudo que não foi tocado nesta geração (partida
+   anterior) — sem isso o cache acumulava mapas/bancos antigos até o
+   atlas estourar e reciclar sprites da partida atual. Prefixos globais
+   (glifos/HUD) são mantidos pela cena via keepPrefixes. */
+G.touch=function(e){
+  if(e&&G.valid(e)){e.last=G.stats.frames;e.wsGen=G.wsGen;}
+  return e;
+};
+G.pruneUnused=function(keepPrefixes){
+  let pruned=0;
+  const keep=k=>{
+    if(!keepPrefixes)return false;
+    for(const pre of keepPrefixes)if(k.startsWith(pre))return true;
+    return false;
+  };
+  for(const pair of Array.from(G.cache)){
+    const k=pair[0],e=pair[1];
+    if(e.wsGen===G.wsGen||keep(k))continue;
+    e.dead=true;
+    if(e.page)e.page.entries.delete(k);
+    G.cache.delete(k);G.cacheBytes-=e.bytes||0;
+    releaseEntry(e);pruned++;
+  }
+  for(const pair of Array.from(G.large)){
+    const k=pair[0],e=pair[1];
+    if(e.wsGen===G.wsGen||keep(k))continue;
+    e.dead=true;
+    G.large.delete(k);G.cacheBytes-=e.bytes||0;
+    G.dedicatedBytes-=e.bytes||0;
+    releaseEntry(e);pruned++;
+  }
+  return pruned;
 };
 
 /* ---------------- init / resize / contexto ---------------- */
@@ -890,7 +947,7 @@ G.quad=function(tex,x,y,w,h,opts){
   if(_ca<=0&&blend!==BLEND_NONE){
     G.stats.skippedAlpha++;fSkipped++;return;
   }
-  tex.last=G.stats.frames;tex.usedFrame=G.stats.frames;
+  tex.last=G.stats.frames;tex.usedFrame=G.stats.frames;tex.wsGen=G.wsGen;
   if(tex.page)tex.page.usedFrame=G.stats.frames;
   ensureRange(tex.tex,blend,true,6);
   setParams(mode,opts.p0,opts.p1,opts.p2,opts.p3,opts.p4,opts.p5,opts.p6);
@@ -1160,6 +1217,9 @@ G.status=function(){
     textureSwitches:G.stats.textureSwitches,
     overdrawPx:lastFrame.overdrawPx,
     gameplayLock:G.gameplayLock,preloadMode:G.preloadMode,
+    pageRecycles:G.stats.pageRecycles,evictions:G.stats.evictions,
+    atlasFallbacks:G.stats.atlasFallbacks,wsGen:G.wsGen,
+    pageKinds:G.pages.map(p=>p.kind).join(""),
     lockedMisses:G.stats.lockedMisses,
     fallbacks:G.stats.fallbacks,gpu:G.gpu,lastFrame:lastFrame};
 };

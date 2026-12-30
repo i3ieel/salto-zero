@@ -3,7 +3,7 @@
 Transforma o jogo HTML5 Canvas/JS puro (offline, sem CDN) em APK Android
 instalável: landscape travado, imersivo (sem barras), tela acesa, save em
 `localStorage` e sem nenhuma dependência (sem npm, Expo, Capacitor ou
-Firebase). A v0.9.6-beta.3 (versionCode 21) pede só 4 permissões:
+Firebase). A v0.9.6-beta.4 (versionCode 22) pede só 4 permissões:
 INTERNET + ACCESS_NETWORK_STATE + CHANGE_WIFI_MULTICAST_STATE para o
 multiplayer local Wi-Fi/LAN (sockets na rede local, descoberta automática
 de salas; a WebView continua sem rede externa) e VIBRATE.
