@@ -1483,7 +1483,7 @@ function bakeFighterPose(f,desc){
   clone.vx=desc.vx||0;clone.vy=desc.vy||0;
   clone.runPhase=desc.run||0;
   clone.facing=desc.facing||1;
-  clone.aim=desc.aim||0;clone.aimPitch=0;
+  clone.aim=desc.aim||0;clone.aimPitch=desc.pitch||0;
   clone.weapon=desc.weapon||f.weapon;
   clone.crouchAmt=desc.crouch||0;
   clone.landT=0;clone.flinchT=0;clone.takeoffT=0;clone.recoilT=0;
@@ -1555,8 +1555,9 @@ function preloadFighters(){
     else for(const id of pref)pushW(id);
     const mainWeapon=weapons[0];
     const runSteps=human?(perf?6:8):(perf?4:6);
-    const idleAims=human?(perf?[-0.45,0,0.45]:[-0.9,-0.45,0,0.45,0.9])
-      :[-0.45,0,0.45];
+    const idleAims=human?(perf?[-0.9,-0.45,0,0.45,0.9,1.35]
+        :[-1.35,-0.9,-0.45,0,0.45,0.9,1.35])
+      :[-0.9,-0.45,0,0.45,0.9,1.35];
     const airVys=human?[-650,-150,450]:[-650,450];
     for(const weapon of weapons){
       for(const facing of [1,-1]){
@@ -1565,15 +1566,38 @@ function preloadFighters(){
           add({ground:true,facing:facing,run:i/runSteps*Math.PI*2,
             vx:facing*300,aim:baseAim,weapon:weapon});
         for(const ao of idleAims)
-          add({ground:true,facing:facing,run:0,vx:0,
+          add({ground:true,facing:facing,run:0,vx:0,pitch:ao,
             aim:baseAim+ao*facing,weapon:weapon,idle:true});
         for(const vy of airVys)
           add({ground:false,facing:facing,vy:vy,vx:facing*180,
             aim:baseAim,weapon:weapon});
+        // mira p/ baixo coerente em todo estado (beta.2): agachado,
+        // correndo e no ar têm pose própria com pitch — antes só havia
+        // agachado mirando reto e o pick caía em pose torta/estática.
         add({ground:true,facing:facing,crouch:1,vx:0,
           aim:baseAim,weapon:weapon});
-        add({ground:true,facing:facing,run:0,vx:0,aim:baseAim,
-          weapon:weapon,reload:0.5});
+        for(const ao of [0.9,1.35])
+          add({ground:true,facing:facing,crouch:1,vx:0,pitch:ao,
+            aim:baseAim+ao*facing,weapon:weapon});
+        for(let i=0;i<runSteps;i+=2)
+          add({ground:true,facing:facing,run:i/runSteps*Math.PI*2,
+            vx:facing*300,pitch:1.2,aim:baseAim+1.2*facing,weapon:weapon});
+        add({ground:false,facing:facing,vy:450,vx:facing*180,pitch:1.2,
+          aim:baseAim+1.2*facing,weapon:weapon});
+        // recarga andando (beta.2): ciclo de corrida completo com as
+        // mãos recarregando — antes só existia recarga parado e o
+        // personagem deslizava estático ao recarregar em movimento.
+        for(let i=0;i<runSteps;i++)
+          add({ground:true,facing:facing,run:i/runSteps*Math.PI*2,
+            vx:facing*300,aim:baseAim,weapon:weapon,reload:0.5});
+        for(const rp of [0.2,0.8])
+          add({ground:true,facing:facing,run:Math.PI/2,
+            vx:facing*300,aim:baseAim,weapon:weapon,reload:rp});
+        for(const rp of [0.2,0.5,0.8])
+          add({ground:true,facing:facing,run:0,vx:0,aim:baseAim,
+            weapon:weapon,reload:rp,idle:true});
+        add({ground:false,facing:facing,vy:450,vx:facing*180,
+          aim:baseAim,weapon:weapon,reload:0.5});
       }
     }
     // espada/morte: pose independe da arma na mão (a lâmina manda);
@@ -1622,13 +1646,13 @@ function pickFighterPose(f){
     else if((d.dead!=null)!==(bd.dead!=null))score+=60;
     if((bd.melee!=null)!==(d.melee!=null))score+=26;
     else if(d.melee!=null)score+=Math.abs(bd.melee-d.melee)*22;
-    if((bd.reload!=null)!==(d.reload!=null))score+=7;
+    if((bd.reload!=null)!==(d.reload!=null))score+=12;
     else if(d.reload!=null)score+=Math.abs(bd.reload-d.reload)*4;
     if(bd.weapon!==d.weapon)score+=9;
     if((bd.facing||1)!==d.facing)score+=14;
     if(!!bd.ground!==d.ground)score+=10;
-    if(Math.abs((bd.crouch||0)-d.crouch)>0.45)score+=8;
-    score+=angDiff(bd.aim||0,d.aim)*((d.ground&&!d.idle)?1.1:2.4);
+    if(Math.abs((bd.crouch||0)-d.crouch)>0.45)score+=11;
+    score+=angDiff(bd.aim||0,d.aim)*2.4;
     if(d.ground&&bd.ground){
       if(d.idle&&!bd.idle)score+=3.2;
       if(!d.idle&&bd.idle)score+=3.2;
@@ -2770,30 +2794,14 @@ function drawFeaturesScreenGL(){
   }
 }
 function drawDiagnosticGL(){
-  if(!diag.enabled&&!settings.showFps&&
-     !(typeof perfDebugOn!=="undefined"&&perfDebugOn))return;
-  const fs=window.__saltoFrameStats||{};
-  const lf=(GL.stats&&GL.stats.lastFrame)||{};
-  const lines=[
-    "GL "+Math.round(state.fps)+" FPS · p95 "+
-      (fs.p95?fs.p95.toFixed(1):"--")+"ms · "+
-      GL.canvas.width+"x"+GL.canvas.height,
-    "update "+(fs.updateMs?fs.updateMs.toFixed(1):"--")+
-      "ms render "+(fs.renderMs?fs.renderMs.toFixed(1):"--")+"ms",
-    "draws "+(lf.drawCalls||0)+" quads "+(lf.quads||0)+
-      " bake "+(lf.bakes||0)+" upload "+(lf.uploads||0)+
-      " miss "+(lf.lockedMisses||0),
-    "cache "+(GL.cache?GL.cache.size:0)+"+"+(GL.large?GL.large.size:0)+
-      " · preload "+(PL.stats?Math.round(PL.stats.ms)+"ms "+
-        PL.stats.textures+"tex miss "+PL.stats.missing:"—")+
-      " · lock "+(GL.gameplayLock?"SIM":"não")+
-      " zoom "+Math.round(cameraViewCurrent),
-  ];
-  const w=340,h=lines.length*16+14,x=10,y=VH-h-118;
-  GL.roundRect(x,y,w,h,9,"rgba(4,6,20,0.84)",1);
-  GL.ring(x+w/2,y+h/2,w/2,h/2,1.2,"rgba(125,243,255,0.6)",0.9);
-  for(let i=0;i<lines.length;i++)
-    textS(lines[i],x+10,y+20+i*16,11.5,800,"#9be9ff","left");
+  // beta.2: overlay técnico (GL/p95/draws/bake/cache) removido da
+  // HUD/partida/pause. Diagnóstico vive só em Configurações
+  // (simplificado). Mostrar FPS = só o contador normal, sem caixa.
+  if(!settings.showFps)return;
+  const label=Math.round(state.fps)+" FPS";
+  const w=textWidth(label,13,800)+26;
+  GL.roundRect(VW-w-10,VH-34,w,24,8,"rgba(6,3,18,0.62)",1);
+  textS(label,VW-23,VH-17,13,800,"#51ff8a","right");
 }
 
 /* ---------- preloadMatch: working-set síncrono e idempotente ---------- */

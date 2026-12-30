@@ -8,7 +8,7 @@
  * IP, identificadores do aparelho nem dados pessoais.
  *
  * Integração (o jogo chama; tudo é opcional e barato por frame):
- *   SaltoDiag.init({ appVersion: '0.9.6-beta.1' });
+ *   SaltoDiag.init({ appVersion: '0.9.6-beta.2' });
  *   SaltoDiag.setContext({ map:'Aurora', mode:'mata-mata', inMatch:true,
  *     quality:'quality', renderer:'canvas', zoom:1.0,
  *     resolution:'2322x1069', canvasWidth:2322, canvasHeight:1069 });

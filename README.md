@@ -3,7 +3,7 @@
 Transforma o jogo HTML5 Canvas/JS puro (offline, sem CDN) em APK Android
 instalável: landscape travado, imersivo (sem barras), tela acesa, save em
 `localStorage` e sem nenhuma dependência (sem npm, Expo, Capacitor ou
-Firebase). A v0.9.6-beta.1 (versionCode 19) pede só 4 permissões:
+Firebase). A v0.9.6-beta.2 (versionCode 20) pede só 4 permissões:
 INTERNET + ACCESS_NETWORK_STATE + CHANGE_WIFI_MULTICAST_STATE para o
 multiplayer local Wi-Fi/LAN (sockets na rede local, descoberta automática
 de salas; a WebView continua sem rede externa) e VIBRATE.
@@ -77,7 +77,7 @@ Contrato opcional com o jogo (nada obrigatório):
 
 ## Estado
 
-v0.9.6-beta.1 (versionCode 19): código aprovado na privado.8 promovido ao oficial — preload/WebGL, animação/auras, menu limpo, loading %/Cancelar, pedestais, destroços, armadilhas/barril, plataformas sólidas e diagnóstico simplificado. Publicação em andamento nesta rodada; detalhes no documento da versão do objetivo.
+v0.9.6-beta.1 (versionCode 19): código aprovado na privado.8 promovido ao oficial — preload/WebGL, animação/auras, menu limpo, loading %/Cancelar, pedestais, destroços, armadilhas/barril, plataformas sólidas e diagnóstico simplificado. Publicada em 2026-12-29 após aprovação da privado.8 no POCO: prerelease https://github.com/i3ieel/salto-zero/releases/tag/v0.9.6-beta.1 (commit b51ac22886, build run 52638529867 em 59 s, publish run 52640553130 em 15 s, custo zero; APK 1.181.943 bytes, versionCode 19, mesma assinatura da v0.9.5, SHA-256 8da970ccd46f7d366b98964c5430a3b50c379dc38c5cf1cf6dea8b384b8eca75). Galeria v13 + catálogo 0.9.6-beta.1 BETA na i3-Store (servidor v59/D1, dois endereços, deploy 29,1 s) e notificação única (pushed 2, failed 0). Detalhes no documento SALTO-ZERO-v0.9.6-beta.1.md do objetivo.
 
 Histórico: v0.9.4-beta.1: LAN suave (snapshot 30/24/20/s, interpolação,
 previsão+reconciliação) com equipes ALIADO/OPONENTE escolhidas pelo

@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.6-beta.1 — destroços reconhecíveis, armadilhas/barril legíveis, explosão nova, plataformas sólidas por baixo com rotas por aberturas/elevadores e preload/zero bake no gameplay (NÃO publicado). arena shooter 2D original.
+/* SALTO ZERO v0.9.6-beta.2 — destroços reconhecíveis, armadilhas/barril legíveis, explosão nova, plataformas sólidas por baixo com rotas por aberturas/elevadores e preload/zero bake no gameplay (NÃO publicado). arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -65,7 +65,7 @@ function perfSection(name,ms){
   sec.ms+=ms;sec.n++;if(ms>sec.max)sec.max=ms;
 }
 // ---------------------------------------------------------------- privado.3
-const GAME_VERSION="0.9.6-beta.1";
+const GAME_VERSION="0.9.6-beta.2";
 // Bake só em preload/warmup ou fora de partida. Durante playing/paused
 // o gameplay usa cache/stale/vetor — nunca assa sprite/tile/equipamento
 // no meio do combate (era a fonte dos uploads/travamentos da privado.2).
@@ -13357,40 +13357,7 @@ function render(){
       drawCrossPlus(cx,cy,(aim.active||touch.aimJoy.firing)?"#ffb35c":"#d9fbff",2.4);
     }
   }
-  if(perfDebugOn)drawPerfOverlay(performance.now()-_perfT0);
 }
-// Instrumentação leve (só com ?perf=1 / localStorage): tempos por
-// sistema, resolução, degraus dinâmicos e memória estimada dos caches.
-function drawPerfOverlay(frameMs){
-  const lines=[
-    "PERF "+frameMs.toFixed(1)+"ms fps "+Math.round(state.fps)+
-      " canvas "+canvas.width+"x"+canvas.height+" dpr "+DPR.toFixed(2),
-    "fx "+perfFx().toFixed(2)+" dprScale "+perfState.dprScale.toFixed(2)+
-      " tileScale "+tileScaleBucket().toFixed(2),
-  ];
-  for(const k in perfStats.sections){
-    const sec=perfStats.sections[k];
-    lines.push(k+" "+(sec.n?sec.ms/sec.n:0).toFixed(2)+"ms (max "+sec.max.toFixed(1)+")");
-  }
-  const tc=tileCacheStats();
-  lines.push("tiles A "+tc.A.tiles+"/"+(tc.A.bytes/1048576).toFixed(1)+"MB"+
-    " B "+tc.B.tiles+"/"+(tc.B.bytes/1048576).toFixed(1)+"MB"+
-    " hit "+perfStats.tileHit+" bake "+perfStats.tileBake+
-    " fallback "+perfStats.tileFallback);
-  lines.push("grad hit/miss "+perfStats.gradHit+"/"+perfStats.gradMiss+
-    " glow "+perfStats.glow+" shadow "+perfStats.shadow+
-    " measure "+perfStats.measureHit+"/"+perfStats.measureMiss);
-  lines.push("contour hit/bake "+perfStats.contourHit+"/"+perfStats.contourBake+
-    " mask "+perfStats.maskBake+" gun "+perfStats.gunHit+"/"+perfStats.gunBake);
-  ctx.save();
-  ctx.font="700 11px system-ui,sans-serif";ctx.textAlign="left";
-  const w=340,h=lines.length*15+12,x=VW-w-10,y=VH-h-44;
-  ctx.fillStyle="rgba(4,6,20,0.82)";rr(ctx,x,y,w,h,8);ctx.fill();
-  ctx.fillStyle="#9be9ff";
-  lines.forEach((ln,i)=>ctx.fillText(ln,x+9,y+19+i*15));
-  ctx.restore();
-}
-
 // ---------------------------------------------------------------- loop principal
 // Frame pacing 60 estável (privado.3): simulação fixa de 60Hz com
 // acumulador (cap 3 passos, backlog descartado — sem espiral) +

@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.9.6-beta.2
+
+- Correção direta da beta.1 a partir do vídeo e do diagnóstico do
+  Gabriel no POCO (59,6 FPS médios mantidos): removida a caixa
+  técnica de diagnóstico (GL/FPS/p95/draws/bake/cache) da HUD, da
+  partida e da pausa. O diagnóstico continua só em Configurações,
+  simplificado e opcional; "Mostrar FPS" mostra apenas o contador
+  normal de FPS, sem caixa técnica.
+- Mira para baixo coerente: jogador, bots e convidado LAN ganharam
+  poses próprias de atirar para baixo agachado, correndo e no ar,
+  com arma, mãos e corpo acompanhando a mira.
+- Recarga andando de verdade: as pernas continuam correndo enquanto
+  braços e arma recarregam (também parado e pulando), sem deslizar
+  estático — para jogador, bots e LAN, que agora sincroniza a
+  recarga e o agachamento.
+- Desempenho, auras, menu limpo, loading com porcentagem/Cancelar,
+  pedestais, destroços, armadilhas, barris e plataformas sólidas da
+  beta.1 preservados. Atualiza por cima preservando o save.
+
 ## v0.9.6-beta.1
 
 - Desempenho reconstruído por dentro, sem mudar a essência do jogo:

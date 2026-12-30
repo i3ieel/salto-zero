@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.6-beta.1"; // beta oficial
+const VERSION="0.9.6-beta.2"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -4343,6 +4343,8 @@ function fighterSnap(f){
     auraHitX:Math.round(f.auraHitX||0),auraHitY:Math.round(f.auraHitY||0),
     shieldRegenT:Math.round((f.shieldRegenT||0)*100)/100,
     meleeT:Math.round((f.meleeT||0)*1000)/1000,meleeDur:f.meleeDur||0.46,
+    reloadT:Math.round(f.reloadT||0),reloadDur:Math.round(f.reloadDur||0),
+    crouchAmt:Math.round((f.crouchAmt||0)*100)/100,
     meleeCd:Math.round((f.meleeCd||0)*100)/100,
     swordModel:swordModelFor(f),
     autoSword:isHumanFighter(f)?autoSwordEnabledFor(f):null,
@@ -4416,6 +4418,9 @@ function applySnapSword(f,sf){
   if(sf.meleeDur!=null)f.meleeDur=sf.meleeDur;
   if(sf.meleeT!=null)f.meleeT=sf.meleeT;
   if(sf.meleeCd!=null)f.meleeCd=sf.meleeCd;
+  if(sf.reloadDur!=null)f.reloadDur=sf.reloadDur;
+  if(sf.reloadT!=null)f.reloadT=sf.reloadT;
+  if(sf.crouchAmt!=null)f.crouchAmt=sf.crouchAmt;
   if("swordModel" in sf)
     f.swordModel=(sf.swordModel&&SWORD_IDS.includes(sf.swordModel))?sf.swordModel:null;
   if(typeof sf.autoSword==="boolean")f.autoSword=sf.autoSword;
@@ -4800,6 +4805,7 @@ function updateGuest(dt){
     if(f.auraHitT>0)f.auraHitT-=dt;
     if(f.meleeT>0)f.meleeT=Math.max(0,f.meleeT-dt);
     if(f.meleeCd>0)f.meleeCd-=dt;
+    if(f.reloadT>0)f.reloadT=Math.max(0,f.reloadT-dt*1000);
   }
   if(!net.buffer.length)for(const b of state.bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;}
   for(const n of P.notices)n.t-=dt;
