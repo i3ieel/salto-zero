@@ -454,7 +454,11 @@ function atlasAlloc(w,h,kind){
   let oldest=null;
   for(let i=0;i<G.pages.length;i++){
     const p=G.pages[i];
-    if(p.kind!==kind)continue;
+    // beta.3: páginas de texto/HUD (kind "t") nunca são recicladas —
+    // era a reciclagem delas pelo banco de poses que apagava vida/
+    // escudo/feed/arma/nomes (informações pretas no POCO). Para alocar
+    // texto com o atlas cheio, recicla a página comum mais antiga.
+    if(kind==="t"?p.kind==="t":p.kind!==kind)continue;
     if(p.usedFrame>=G.stats.frames)continue;
     if(texInPendingRanges(p.tex))continue;
     if(!oldest||p.usedFrame<oldest.usedFrame||
@@ -571,7 +575,7 @@ function uploadImpl(key,cv,opts){
   const groupable=w<=G.groupLimit&&h<=G.groupLimit&&
     w<=G.atlasSize-ATLAS_PAD*2&&h<=G.atlasSize-ATLAS_PAD*2;
   if(groupable){
-    const kind=opts.large?"l":"s";
+    const kind=opts.kind||(opts.large?"l":"s");
     const slot=atlasAlloc(w,h,kind);
     if(slot){
       gl.bindTexture(gl.TEXTURE_2D,slot.page.tex);

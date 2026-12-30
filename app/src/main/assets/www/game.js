@@ -1,5 +1,5 @@
 "use strict";
-/* SALTO ZERO v0.9.6-beta.2 — destroços reconhecíveis, armadilhas/barril legíveis, explosão nova, plataformas sólidas por baixo com rotas por aberturas/elevadores e preload/zero bake no gameplay (NÃO publicado). arena shooter 2D original.
+/* SALTO ZERO v0.9.6-beta.3 — correções de input/vazio/HUD/loading; base beta.2 — destroços reconhecíveis, armadilhas/barril legíveis, explosão nova, plataformas sólidas por baixo com rotas por aberturas/elevadores e preload/zero bake no gameplay (NÃO publicado). arena shooter 2D original.
    HTML5 Canvas + JavaScript puro, sem dependências externas (offline).
    Todo o conteúdo (arte, nomes, mapa, sons) é original, desenhado/sintetizado em código. */
 
@@ -65,7 +65,7 @@ function perfSection(name,ms){
   sec.ms+=ms;sec.n++;if(ms>sec.max)sec.max=ms;
 }
 // ---------------------------------------------------------------- privado.3
-const GAME_VERSION="0.9.6-beta.2";
+const GAME_VERSION="0.9.6-beta.3";
 // Bake só em preload/warmup ou fora de partida. Durante playing/paused
 // o gameplay usa cache/stale/vetor — nunca assa sprite/tile/equipamento
 // no meio do combate (era a fonte dos uploads/travamentos da privado.2).
@@ -5710,11 +5710,9 @@ function endPointer(e){
 }
 window.addEventListener("pointerup",endPointer);
 window.addEventListener("pointercancel",endPointer);
-window.addEventListener("blur",()=>{
-  cancelCameraPinch();
-  activePointers.clear();aim.active=false;aim.pointerId=null;mouse.down=false;
-  touch.left=touch.right=false;resetJoystick();resetAimJoystick();recomputeTouchButtons();
-});
+window.addEventListener("blur",resetAllInputs);
+document.addEventListener("pointerup",endPointer,true);
+document.addEventListener("pointercancel",endPointer,true);
 
 // ---- botões de toque com multitouch real (um registro por dedo) ----
 function controlAtPoint(x,y){
@@ -5728,6 +5726,21 @@ function controlAtPoint(x,y){
     if(x>=r.left-pad&&x<=r.right+pad&&y>=r.top-pad&&y<=r.bottom+pad)return key;
   }
   return null;
+}
+/* beta.3: nenhum dedo/tecla fantasma atravessa pausa, morte, menu,
+   loading ou fim de partida. Antes, pausar com o dedo na seta e soltar
+   durante a pausa deixava o registro em activePointers; ao retomar,
+   recomputeTouchButtons() reacendia a seta e o personagem andava
+   sozinho para sempre (vídeo do Gabriel). */
+function resetAllInputs(){
+  cancelCameraPinch();
+  activePointers.clear();
+  for(const k in keys)keys[k]=false;
+  aim.active=false;aim.pointerId=null;mouse.down=false;
+  jumpQueued=false;
+  touch.left=touch.right=false;
+  resetJoystick();resetAimJoystick();
+  recomputeTouchButtons();
 }
 function recomputeTouchButtons(){
   const held=new Set();
@@ -5839,6 +5852,9 @@ function bindTouchControls(){
       }
     });
     el.addEventListener("contextmenu",e=>e.preventDefault());
+    el.addEventListener("lostpointercapture",e=>{
+      if(activePointers.has(e.pointerId))endPointer(e);
+    });
   }
 }
 bindTouchControls();
@@ -6124,7 +6140,7 @@ function queueStartGame(mapId,modeId){
   const tick=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
   (async()=>{
     try{
-      await tick();await tick(); // loading pintado antes do trabalho
+      await tick(); // loading pintado antes do trabalho
       if(token.cancelled)throw {cancelled:true};
       setMatchLoadingProgress(4,"Preparando mapa e lutadores");
       await tick();
@@ -6193,11 +6209,11 @@ function prepareGame(mapId,modeId){
   $("touchUI").classList.add("hidden");
   $("btnPause").classList.add("hidden");
   $("weaponCards").classList.add("hidden");
-  touch.left=touch.right=false;mouse.down=false;aim.active=false;aim.pointerId=null;
-  activePointers.clear();resetJoystick();resetAimJoystick();
+  resetAllInputs();
   if(window.SaltoFeatures&&SaltoFeatures.onStartGame)SaltoFeatures.onStartGame(currentMap.id,state.matchMode);
 }
 function finishPreparedGame(){
+  resetAllInputs();
   state.mode="playing";show(null);
   $("btnPause").classList.remove("hidden");
   $("weaponCards").classList.remove("hidden");
@@ -6220,12 +6236,12 @@ function pauseGame(){
   cancelCameraPinch();
   state.mode="paused";renderScore($("pauseScore"));show("pause");
   $("btnPause").classList.add("hidden");
-  aim.active=false;aim.pointerId=null;mouse.down=false;
-  touch.left=touch.right=false;resetJoystick();resetAimJoystick();refreshTouchUI();updateMusicGain();
+  resetAllInputs();refreshTouchUI();updateMusicGain();
   diagContext();
 }
 function resumeGame(){
   if(state.mode!=="paused")return;
+  resetAllInputs();
   state.mode="playing";show(null);$("btnPause").classList.remove("hidden");
   refreshTouchUI();updateMusicGain();diagContext();
 }
@@ -6261,7 +6277,7 @@ function syncLayoutEditorUI(){
   $("layoutOpacity").value=settings.btnOpacity;
 }
 function goMenu(){
-  cancelCameraPinch();
+  resetAllInputs();
   finishSplash();
   layoutEditing=false;$("layoutEditor").classList.add("hidden");
   state.mode="menu";show("menu");showBest();
@@ -6298,7 +6314,7 @@ function rankedFighters(){
 }
 function endMatch(){
   if(state.mode==="ended")return;
-  cancelCameraPinch();
+  resetAllInputs();
   state.mode="ended";
   const ranked=rankedFighters();
   const top=ranked[0], second=ranked[1];
@@ -7307,6 +7323,7 @@ function damage(victim,amount,attacker,weaponId,hitX,hitY){
   if(victim.hp<=0)kill(victim,attacker,weaponId);
 }
 function kill(victim,attacker,weaponId){
+  if(victim&&victim.isPlayer)resetAllInputs();
   if(window.SaltoFeatures&&SaltoFeatures.beforeKill)SaltoFeatures.beforeKill(victim,attacker,weaponId);
   victim.hp=0;victim.alive=false;victim.deaths++;victim.deadT=0;victim.respawnT=2.6;
   victim.deathDir=attacker&&attacker!==victim?(Math.sign(victim.x-attacker.x)||victim.facing):victim.facing;
@@ -8100,18 +8117,16 @@ function moveFighter(f,dt,moveDir){
   }else if(wasGround&&f.jumps===0){
     f.jumps=1; // saiu da borda: ainda tem o propulsor
   }
-  // retorno seguro: caiu longe da nave / do mundo -> cabo de segurança
-  // traz de volta até a plataforma da quilha (sem bater no fundo do casco)
-  if(SHIP&&!f.inShip&&f.y+f.h/2>1630){
-    f.vy=Math.min(f.vy,-420);
-    if(f.x>SHIP.x&&f.x<SHIP.x+SHIP.w)
-      f.vx+=clamp(1700-f.x,-1,1)*900*dt; // mira a plataforma da quilha
-    if(f.isPlayer&&state.gravityWarnT<=0){
-      state.banner={text:"CABO DE SEGURANÇA",sub:"Trazendo você de volta para a nave",t:1.8,small:true};
-      state.gravityWarnT=2;
-    }
+  // beta.3: caiu no espaço/fora do mapa = morte e respawn normal,
+  // para jogador, bots e convidado LAN (previsão local) e remoto
+  // (anfitrião autoritativo) — todos passam por moveFighter.
+  // O antigo "cabo de segurança" empurrava para cima para sempre e,
+  // somado ao clamp de y em features.afterUpdate, prendia o lutador
+  // vivo flutuando fora da nave (vídeo do Gabriel).
+  if(f.alive&&(f.y-f.h/2>WORLD.h+40||f.x<-240||f.x>WORLD.w+240)){
+    f.hp=0;kill(f,null,null);
+    return;
   }
-  if(f.y>WORLD.h+160)damage(f,999,null,null);
   advanceRunPhase(f,dt);
   if(f.slowT>0&&Math.random()<dt*14)
     state.particles.push({x:f.x+rand(-16,16),y:f.y+rand(-26,26),vx:rand(-20,20),vy:rand(-30,10),
@@ -13651,7 +13666,7 @@ window.__SALTO__={
   characterOf,skinOf,drawFighter,drawFighterBody,
   drawAura,auraOutlinePoints,drawPickup,drawPickupPedestal,fighterMaskCanvas,drawMaskContour,drawShip,drawMapPreview,playerMarkerGeometry,drawPlayerMarker,MOVE_SPEEDS,drawCustomizePreview,crosshairPos,vibrate,startWave,drawDynamicLighting,drawGunShape,GUN_BODY,
   startGame,queueStartGame,cancelMatchLoading,setMatchLoadingProgress,pickupPointSafe,sanitizePickupPoints,pauseGame,resumeGame,damage,swapWeapon,selectWeapon,giveWeapon,ownedWeapons,update,updateInteractives,
-  jump,endMatch,tryShoot,nearestEnemy,respawnPickup,startReload,reloadProgress,MAX_WEAPONS,weaponUsable,weaponUtility,weakestWeapon,trimInventory,switchToUsableWeapon,reloadBarRect,drawReloadBar,backgroundAnimState,drawStructures,
+  jump,moveFighter,WORLD,resetAllInputs,endMatch,tryShoot,nearestEnemy,respawnPickup,startReload,reloadProgress,MAX_WEAPONS,weaponUsable,weaponUtility,weakestWeapon,trimInventory,switchToUsableWeapon,reloadBarRect,drawReloadBar,backgroundAnimState,drawStructures,
   fighterGunPose,fighterRunPose,advanceRunPhase,WEAPON_MUZZLE_X,WEAPON_SPAWN_AHEAD,
   FIGHTER_GUN_SCALE,GUN_ORIGIN_AHEAD,
   cameraZoom,setCamera,save,playerRank,totalAmmo,updateCards,touch,keys,aim,mouse,

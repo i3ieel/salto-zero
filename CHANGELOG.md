@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.9.6-beta.3
+
+- Correção direta da beta.2 a partir dos três vídeos do Gabriel no
+  POCO. Personagem não anda mais sozinho: nenhum toque/tecla fantasma
+  atravessa pausa, morte, menu, carregamento ou fim de partida, e no
+  multiplayer local um comando antigo do convidado para de valer se
+  parar de chegar.
+- Cair no espaço ou para fora do mapa agora mata e renasce normal
+  (jogador, bots e multiplayer local), sem ficar vivo flutuando para
+  sempre fora da nave.
+- Informações da tela de volta: vida/escudo, feed de abates, arma,
+  nome e barras sobre a cabeça não ficam mais pretos — os textos e o
+  HUD ganharam espaço protegido na memória de vídeo e são preparados
+  por último, sem o banco de animações apagar nada.
+- Carregamento da partida mais rápido: animações, nomes, HUD e
+  equipamentos já preparados são reaproveitados entre partidas em vez
+  de refeitos, mantendo porcentagem real e botão Cancelar, sem
+  preparar nada no meio do combate.
+- Mira para baixo, recarga andando, auras, desempenho e menu limpo
+  da beta.2 preservados. Atualiza por cima preservando o save.
+
 ## v0.9.6-beta.2
 
 - Correção direta da beta.1 a partir do vídeo e do diagnóstico do

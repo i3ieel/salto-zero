@@ -5,7 +5,7 @@
    perfil/XP e multiplayer em rede local. Nada aqui publica ou envia
    dados para a internet; LAN usa somente a ponte TCP do app oficial. */
 (function(){
-const VERSION="0.9.6-beta.2"; // beta oficial
+const VERSION="0.9.6-beta.3"; // beta oficial
 /* Torreta fixa balanceada (v0.9, aprovado por Gabriel): 20s de uso
    por carga, recarga de 25s, 260 de vida, respawn de 30s, dano 14 a
    cada 0,16s (~88 DPS; antes 16 a cada 0,13s, ~123 DPS). */
@@ -3490,7 +3490,10 @@ function afterUpdate(dt){
     if(!isFinite(f.y))f.y=WORLD.h/2;
     if(!isFinite(f.vx))f.vx=0;
     if(!isFinite(f.vy))f.vy=0;
-    f.x=clamp(f.x,24,WORLD.w-24);f.y=clamp(f.y,36,WORLD.h-36);
+    // beta.3: sem clamp inferior de y — prender em WORLD.h-36
+    // impedia a morte/respawn de quem caía no espaço (flutuava vivo).
+    f.x=clamp(f.x,24,WORLD.w-24);f.y=Math.max(f.y,36);
+    if(f.alive&&f.y-(f.h||62)/2>WORLD.h+40){f.hp=0;kill(f,null,null);}
     f.hp=isFinite(f.hp)?clamp(f.hp,0,f.hpMax||100):(f.hpMax||100);
   }
   for(const n of P.notices)n.t-=dt;
@@ -4120,6 +4123,11 @@ function applyRemoteInput(dt){
   const f=state.fighters.find(x=>x.remote);
   if(!f||!f.alive||!f.remoteInput)return;
   const inp=f.remoteInput;
+  // beta.3: sem pacote novo há >0,4s, o convidado para (antes o
+  // último move/firing valia para sempre se o envio travasse).
+  if(inp._at&&lanNowMs()-inp._at>400){
+    inp.move=0;inp.firing=false;inp.jump=false;
+  }
   // input chega a 30/s: suaviza degraus de movimento/mira entre pacotes
   // (resposta rápida, sem tranco visual no anfitrião nem no snapshot)
   const step=Math.max(0,Math.min(dt||0,0.1));
@@ -4647,6 +4655,7 @@ function handleLanMessage(msg){
       for(const k of ["dash","melee","ability","use"])
         if(f.remoteInput&&f.remoteInput[k])keep[k]=true;
       f.remoteInput=Object.assign({},f.remoteInput||{},msg.input||{},keep);
+      f.remoteInput._at=lanNowMs();
     }
     P.lan.lastInput=msg.input;
     applyRemoteSwordConfig(msg);

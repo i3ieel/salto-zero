@@ -86,8 +86,8 @@ gradle = read("app/build.gradle")
 for needle in [
     'namespace "com.gabriel.saltozero"',
     'applicationId "com.gabriel.saltozero"',
-    "gameVersionCode = 20",
-    '"0.9.6-beta.2"',
+    "gameVersionCode = 21",
+    '"0.9.6-beta.3"',
     "ANDROID_KEYSTORE_PATH",
     "signingConfigs.release",
     "useLegacyPackaging = true",
@@ -134,8 +134,8 @@ for needle in [
     "MAX_EVENT_QUEUE",
     "MAX_OUTBOUND_QUEUE",
     # Descoberta automática UDP (anúncio + escuta + validação)
-    '"0.9.6-beta.2"',
-    "VERSION_CODE = 19",
+    '"0.9.6-beta.3"',
+    "VERSION_CODE = 21",
     # Diagnóstico (privado.3): ponte, validação e destinos seguros
     "public String diagnosticInfo()",
     "public String saveDiagnostic(String filename, String content, String mime)",
@@ -227,7 +227,7 @@ for forbidden in ["MODE_WRITE_ONLY", "MODE_READ_WRITE", "ACTION_VIEW"]:
         errors.append(f"DiagnosticFileProvider.java com {forbidden!r}")
 
 readme = read("README.md")
-for needle in ["com.gabriel.saltozero", "versionCode 20", "0.9.6-beta.2",
+for needle in ["com.gabriel.saltozero", "versionCode 21", "0.9.6-beta.3",
                "lanHost", "lanPoll", "lanSetRoomInfo", "lanDiscoverStart",
                "lanDiscoverStop", "diagnosticInfo", "saveDiagnostic",
                "shareDiagnostic", "preferredDisplayModeId"]:
@@ -235,8 +235,8 @@ for needle in ["com.gabriel.saltozero", "versionCode 20", "0.9.6-beta.2",
         errors.append(f"README.md sem {needle!r}")
 
 changelog = read("CHANGELOG.md")
-if not changelog.startswith("# Changelog\n\n## v0.9.6-beta.2"):
-    errors.append("CHANGELOG.md sem a seção oficial v0.9.6-beta.2 no topo")
+if not changelog.startswith("# Changelog\n\n## v0.9.6-beta.3"):
+    errors.append("CHANGELOG.md sem a seção oficial v0.9.6-beta.3 no topo")
 
 copy_game = read("tools/copy-game.sh")
 for needle in ["'*.md'", "'tests/'", "'screenshots/'", "'*.apk'", "atlas"]:
@@ -248,8 +248,8 @@ if "--exclude 'atlas" in copy_game or '--exclude "atlas' in copy_game:
 index = read("app/src/main/assets/www/index.html")
 if "SALTO-ZERO-WRAPPER-PLACEHOLDER" in index:
     warnings.append("assets/www ainda é o PLACEHOLDER (jogo não copiado)")
-if "0.9.6-beta.2" not in index:
-    errors.append("assets/www/index.html sem a versão 0.9.6-beta.2 "
+if "0.9.6-beta.3" not in index:
+    errors.append("assets/www/index.html sem a versão 0.9.6-beta.3 "
                   "(jogo ainda não atualizado/copiado)")
 if re.search(r'(src|href)=["\']https?://', index):
     errors.append("index.html com recurso externo (CDN)")

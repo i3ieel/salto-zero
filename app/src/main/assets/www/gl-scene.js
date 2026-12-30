@@ -179,7 +179,7 @@ function uploadCanvas(key,cv,opts){
     if(!PL.active)miss("upload:"+String(key).split("|")[0]);
     return null;
   }
-  const tex=GL.upload(key,cv,{large:!!opts.large,
+  const tex=GL.upload(key,cv,{large:!!opts.large,kind:opts.kind,
     stalePrefix:opts.stalePrefix||undefined});
   if(tex&&opts.stalePrefix)rememberStale(opts.stalePrefix,key);
   return tex;
@@ -227,7 +227,11 @@ function bakeGlyph(ch,master,weight,stroke){
   const key=(stroke?"gs|":"g|")+master+"|"+weight+"|"+ch;
   const map=stroke?_glyphStroke:_glyphs;
   const mkey=master+"|"+weight+"|"+ch;
-  if(map.has(mkey))return map.get(mkey);
+  if(map.has(mkey)){
+    const hit=map.get(mkey);
+    if(hit&&GL.valid(hit.tex))return hit;
+    map.delete(mkey); // textura reciclada: re-assar no preload
+  }
   _measureCtx.font=weight+" "+master+"px system-ui,sans-serif";
   const adv=Math.max(1,_measureCtx.measureText(ch).width);
   const pad=Math.ceil(master*0.34)+3;
@@ -245,7 +249,7 @@ function bakeGlyph(ch,master,weight,stroke){
     g.fillStyle="#ffffff";
     g.fillText(ch,pad,master*1.08);
   }
-  const tex=uploadCanvas(key,cv,{});
+  const tex=uploadCanvas(key,cv,{kind:"t"});
   const entry=tex?{tex:tex,adv:adv,pad:pad,ss:SS,
     w:cv.width/SS,h:cv.height/SS,tint:isTintable(ch)}:null;
   if(entry)map.set(mkey,entry);
@@ -294,7 +298,8 @@ function fitSize(text,maxW,weight,start){
 function staticTextEntry(text,size,weight,color,stroke){
   const key="txt|"+weight+"|"+size+"|"+color+"|"+(stroke||"")+"|"+text;
   let e=_staticText.get(key);
-  if(e)return e;
+  if(e&&GL.valid(e.tex))return e;
+  if(e)_staticText.delete(key);
   if(!PL.active)return null;
   const SS=2;
   _measureCtx.font=weight+" "+size+"px system-ui,sans-serif";
@@ -311,7 +316,7 @@ function staticTextEntry(text,size,weight,color,stroke){
   }
   g.fillStyle=color;
   g.fillText(text,pad,size*1.08);
-  const tex=uploadCanvas(key,cv,{});
+  const tex=uploadCanvas(key,cv,{kind:"t"});
   if(!tex)return null;
   e={tex:tex,tw:tw,pad:pad,w:cv.width/SS,h:cv.height/SS};
   _staticText.set(key,e);
@@ -322,7 +327,8 @@ function drawTextGL(text,x,y,size,weight,color,align,alpha,stroke,world){
   weight=weight||900;color=color||"#fff";
   alpha=alpha==null?1:alpha;
   const key="txt|"+weight+"|"+size+"|"+color+"|"+(stroke||"")+"|"+text;
-  const st=_staticText.get(key);
+  let st=_staticText.get(key);
+  if(st&&!GL.valid(st.tex))st=null;
   const tw=st?st.tw:textWidth(text,size,weight);
   let dx=x;
   if(align==="center")dx=x-tw/2;
@@ -1308,7 +1314,7 @@ function drawPickupLabelGL(p,label){
 const _equipTex=new Map(); // "equip|"+key -> tex
 let _equipPreloadStats=null;
 function preloadEquipment(){
-  _equipTex.clear();
+  // beta.3: reusa partes válidas entre partidas (loading).
   const F=window.SaltoFeatures;
   if(!F||!F.preloadEquipmentForGL)return;
   let stats=null;
@@ -1317,6 +1323,8 @@ function preloadEquipment(){
   if(stats&&stats.entries){
     for(const item of stats.entries){
       if(!item||!item.entry||!item.entry.canvas)continue;
+      const hit=_equipTex.get(item.key);
+      if(hit&&GL.valid(hit))continue;
       const tex=uploadCanvas("equip|"+item.key,item.entry.canvas,
         {large:true});
       if(tex)_equipTex.set(item.key,tex);else miss("equip");
@@ -1328,7 +1336,9 @@ function preloadEquipment(){
       const spr=F.equipmentSpriteForGL(kind,obj);
       if(!spr||!spr.sequence)return;
       for(const item of spr.sequence){
-        if(item.kind!=="part"||_equipTex.has(item.key))continue;
+        if(item.kind!=="part")continue;
+        const hit=_equipTex.get(item.key);
+        if(hit&&GL.valid(hit))continue;
         const tex=uploadCanvas("equip|"+item.key,item.entry.canvas,
         {large:true});
         if(tex)_equipTex.set(item.key,tex);else miss("equipWarm");
@@ -1495,10 +1505,20 @@ function bakeFighterPose(f,desc){
   clone.meleeT=desc.melee!=null?(1-desc.melee)*0.46:0;
   clone.turretId=null;clone.vehicleId=null;
   clone.muzzle=0;clone.slowT=0;clone.hurtFlash=0;clone.invisibleT=0;
+  // beta.3 (loading): pose quantizada já assada/subida e ainda válida
+  // é reusada sem re-assar nem re-subir — vale entre partidas.
+  const specKey=fighterSpriteSpec(clone).key+"|body";
+  const cached=_fighterTexByKey.get(specKey);
+  if(cached&&GL.valid(cached.tex))
+    return {desc:desc,tex:cached.tex,pose:cached.pose,
+      bodyX:cached.bodyX,bodyY:cached.bodyY,bodyW:cached.bodyW,
+      bodyH:cached.bodyH};
+  if(cached)_fighterTexByKey.delete(specKey);
   const sprite=fighterSprite(clone);
   if(!sprite){miss("fighterSprite");return null;}
   const cacheKey=sprite.key+"|body";
   let entry=_fighterTexByKey.get(cacheKey);
+  if(entry&&!GL.valid(entry.tex)){_fighterTexByKey.delete(cacheKey);entry=null;}
   if(!entry){
     const cropped=fighterBodyCanvas(sprite);
     const tex=uploadCanvas("fighter|"+cacheKey,cropped.canvas,{});
@@ -1511,8 +1531,11 @@ function bakeFighterPose(f,desc){
     bodyX:entry.bodyX,bodyY:entry.bodyY,bodyW:entry.bodyW,
     bodyH:entry.bodyH};
 }
+const _fighterBankCache=new Map();
 function preloadFighters(){
-  _fighterBank.clear();_fighterTexByKey.clear();
+  _fighterBank.clear();
+  // beta.3: _fighterTexByKey NÃO é limpo — poses válidas são reusadas
+  // na próxima partida (loading bem mais rápido ao rejogar).
   const saved={time:state.time,view:cameraViewCurrent,
     budget:_spriteBakeBudget,lod:_fighterLod,bodyOnly:_fighterBodyOnly};
   state.time=0;cameraViewCurrent=1300;_fighterLod="normal";
@@ -1536,6 +1559,25 @@ function preloadFighters(){
   for(const f of roster){
     const sig=fighterBankSig(f);
     if(_fighterBank.has(sig))continue;
+    const human0=isHumanFighter(f);
+    const pref0=(f.personality&&f.personality.weaponPref)||[];
+    const cacheKey=sig+"|"+(human0?"H":pref0.join(","))+"|"+
+      (perf?"p":"q")+"|"+settings.quality;
+    const cachedBank=_fighterBankCache.get(cacheKey);
+    if(cachedBank&&cachedBank.length){
+      let valid=0;
+      for(const e of cachedBank)if(GL.valid(e.tex))valid++;
+      if(valid===cachedBank.length){
+        _fighterBank.set(sig,cachedBank);continue;
+      }
+      // só re-assar as poses cuja textura foi reciclada
+      for(let i=0;i<cachedBank.length;i++){
+        if(GL.valid(cachedBank[i].tex))continue;
+        const e=bakeFighterPose(f,cachedBank[i].desc);
+        if(e)cachedBank[i]=e;
+      }
+      _fighterBank.set(sig,cachedBank);continue;
+    }
     const bank=[];
     const add=desc=>{
       const e=bakeFighterPose(f,desc);
@@ -1614,6 +1656,11 @@ function preloadFighters(){
       add({alive:false,ground:false,facing:f.facing||1,dead:dp,
         weapon:mainWeapon});
     _fighterBank.set(sig,bank);
+    _fighterBankCache.set(cacheKey,bank);
+    if(_fighterBankCache.size>24){
+      const first=_fighterBankCache.keys().next().value;
+      if(first!==cacheKey)_fighterBankCache.delete(first);
+    }
   }
   state.time=saved.time;cameraViewCurrent=saved.view;
   _spriteBakeBudget=saved.budget;_fighterLod=saved.lod;
@@ -1639,6 +1686,7 @@ function pickFighterPose(f){
   let best=bank[0],bestScore=1e18;
   for(let i=0;i<bank.length;i++){
     const e=bank[i],bd=e.desc;
+    if(!GL.valid(e.tex))continue;
     let score=0;
     if((bd.alive!==false)!==!!d.alive)score+=200;
     if(d.dead!=null&&bd.dead!=null)
@@ -1666,7 +1714,7 @@ function pickFighterPose(f){
       score+=Math.abs((bd.vy||0)-d.vy)/420;
     if(score<bestScore){bestScore=score;best=e;}
   }
-  return best;
+  return GL.valid(best.tex)?best:null;
 }
 function fighterQuadRect(f,entry){
   const S=FIGHTER_BODY_SCALE*(f.featureScale||1);
@@ -1811,15 +1859,17 @@ function drawFighterBodyGL(f,entry){
 }
 const _labelTex=new Map();
 function preloadLabels(){
-  _labelTex.clear();
+  // beta.3: reusa rótulos válidos entre partidas (loading mais
+  // rápido) e guarda em página protegida "t" (nunca reciclada).
   for(const f of state.fighters){
     if(f.isPlayer)continue;
     for(const ally of [false,true]){
       const label=f.name+(ally?" · ALIADO":"");
       const key=label+"|"+(ally?1:0);
-      if(_labelTex.has(key))continue;
+      const hit=_labelTex.get(key);
+      if(hit&&GL.valid(hit.tex))continue;
       const ls=fighterLabelSprite(label,ally);
-      const tex=uploadCanvas("flabel|"+key,ls.canvas,{});
+      const tex=uploadCanvas("flabel|"+key,ls.canvas,{kind:"t"});
       if(tex)_labelTex.set(key,{tex:tex,w:ls.w,h:ls.h});
     }
   }
@@ -1896,7 +1946,7 @@ function drawFightersGL(){
       const label=f.name+(ally&&isHumanFighter(f)?" · ALIADO":"");
       const lt=_labelTex.get(label+"|"+(ally?1:0))||
         _labelTex.get(f.name+"|0");
-      if(lt)quadW(lt.tex,f.x-lt.w/2,f.y-72,lt.w,lt.h);
+      if(lt&&GL.valid(lt.tex))quadW(lt.tex,f.x-lt.w/2,f.y-72,lt.w,lt.h);
       else{
         const tw=textWidth(label,11,700)+14;
         roundRectW(f.x-tw/2,f.y-72,tw,15,7,"rgba(6,3,18,0.62)",1);
@@ -2437,31 +2487,38 @@ function drawEventOverlayGL(){
 /* ---------- HUD: assets pré-assados + desenho primitivo/glifo ---------- */
 let _portraitTex=null,_minimapTex=null;
 const _gunTex=new Map();
+let _portraitKey="";
 function preloadHUDAssets(){
-  _gunTex.clear();_portraitTex=null;_minimapTex=null;
+  // beta.3: HUD/texto em páginas protegidas "t" e reuso entre
+  // partidas — nada de vida/escudo/feed/arma pretos nem re-upload.
   if(player){
-    _portraitTex=GL.texture("portrait|"+lookKey(player.look)+"|"+
-      settings.quality,()=>{
+    const pk="portrait|"+lookKey(player.look)+"|"+settings.quality;
+    if(_portraitKey!==pk||!GL.valid(_portraitTex)){
+      _portraitKey=pk;
+    _portraitTex=GL.texture(pk,()=>{
         const cv=makeCanvas(75,75),g=cv.getContext("2d");
         g.scale(2.5,2.5);
         drawCharacterPortraitVector(g,player.look,15,15,15);
         return cv;
-      },{budget:false});
+      },{budget:false,kind:"t"});
+    }
     for(const id of WEAPON_ORDER){
-      const tex=GL.texture("gun|"+id+"|"+lookKey(player.look)+"|"+
-        settings.quality,()=>{
+      const gk="gun|"+id+"|"+lookKey(player.look)+"|"+settings.quality;
+      const hit=_gunTex.get(id);
+      if(hit&&hit.key===gk&&GL.valid(hit))continue;
+      const tex=GL.texture(gk,()=>{
           const B=GUN_SPRITE_BOUNDS,SS=2.2;
           const cv=makeCanvas(B.w*SS,B.h*SS),g=cv.getContext("2d");
           g.scale(SS,SS);g.translate(-B.x,-B.y);
           drawGunShapeVector(g,id,1,player.look);
           return cv;
-        },{budget:false});
+        },{budget:false,kind:"t"});
       if(tex)_gunTex.set(id,tex);else miss("gun");
     }
   }
   const mw=176,mh=mw*WORLD.h/WORLD.w;
   const mm=minimapPlatformSprite(mw,mh);
-  if(mm)_minimapTex=uploadCanvas("minimap|"+currentMap.id+"|"+mw,mm,{});
+  if(mm)_minimapTex=uploadCanvas("minimap|"+currentMap.id+"|"+mw,mm,{kind:"t"});
   // strings estáticas frequentes (1 quad cada; resto vai por glifos)
   const statics=[
     ["VIDA",10,800,"#cfc6ff"],["ESCUDO",10,800,"#9be9ff"],
@@ -2842,11 +2899,13 @@ function checkGLGen(){
   if(PL.gen===GL.gen)return;
   PL.gen=GL.gen;PL.done=false;PL.sig="";PL.bgSig="";PL.stats=null;
   _glyphs.clear();_glyphStroke.clear();_staticText.clear();
+  _labelTex.clear();_gunTex.clear();_portraitTex=null;_portraitKey="";
+  _minimapTex=null;_fighterBank.clear();_fighterBankCache.clear();
+  _fighterTexByKey.clear();_equipTex.clear();
   BG.skyTex=null;BG.silTex=null;BG.starTex=null;BG.planetTex=null;
 }
 function preloadMatchSteps(){
   return [
-    {label:"Preparando textos e HUD",weight:6,run:()=>{preloadGlyphs();preloadLabels();preloadHUDAssets();}},
     {label:"Preparando o céu do mapa",weight:8,run:preloadBackground},
     {label:"Preparando torretas e mechas",weight:12,run:preloadEquipment},
     {label:"Preparando portas e elevadores",weight:8,run:preloadDoorsElevators},
@@ -2855,6 +2914,9 @@ function preloadMatchSteps(){
     {label:"Preparando estruturas",weight:12,run:preloadStructures},
     {label:"Montando o mapa",weight:16,run:preloadChunks},
     {label:"Preparando lutadores e animações",weight:22,run:preloadFighters},
+    // beta.3: textos/HUD por ÚLTIMO, em páginas protegidas — o banco
+    // de poses não recicla mais as informações da tela.
+    {label:"Preparando textos e HUD",weight:6,run:()=>{preloadGlyphs();preloadLabels();preloadHUDAssets();}},
   ];
 }
 function preloadContextBegin(){
@@ -2935,7 +2997,6 @@ async function preloadMatchAsync(onProgress,isCancelled){
     try{step.run();}finally{preloadContextEnd(saved);}
     doneWeight+=step.weight;
     if(onProgress)onProgress(Math.round(doneWeight/total*100),step.label);
-    await tick();
   }
   if(isCancelled&&isCancelled())return null;
   const stats=preloadFinish(sig,t0,bakes0,uploads0);
